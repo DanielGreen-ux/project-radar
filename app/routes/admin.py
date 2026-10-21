@@ -82,7 +82,7 @@ async def login_submit(
         max_age=SESSION_LIFETIME_SECONDS,
         httponly=True,
         samesite="lax",
-        secure=False,  # set True in production
+        secure=settings.is_production,  # HTTPS-only cookie outside dev
         path="/",
     )
     return response

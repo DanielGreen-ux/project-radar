@@ -1,0 +1,78 @@
+{% from "_icons.html" import icon_radar, icon_dashboard, icon_reports, icon_opportunities, icon_external %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <link rel="icon" type="image/svg+xml" href="/static/img/favicon.svg" />
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{% block title %}Radar Console{% endblock %}</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        radar: {
+                            bg: "#0a0f0d",
+                            panel: "#0f1a16",
+                            border: "#1c2b26",
+                            accent: "#22c55e",
+                            accentSoft: "#16a34a",
+                            text: "#e5f2ec",
+                            muted: "#7a8f87",
+                        },
+                    },
+                    fontFamily: {
+                        sans: ["Inter", "system-ui", "sans-serif"],
+                    },
+                },
+            },
+        };
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+</head>
+<body class="bg-radar-bg text-radar-text font-sans min-h-screen flex flex-col">
+    <header class="border-b border-radar-border bg-radar-panel">
+        <nav class="max-w-7xl mx-auto flex items-center justify-between px-6 py-3">
+            <div class="flex items-center gap-6">
+                <a href="{{ settings.admin_url_prefix }}/" class="flex items-center gap-2 text-radar-accent">
+                    {{ icon_radar(class="w-5 h-5") }}
+                    <span class="font-semibold tracking-tight text-radar-text">Radar Console</span>
+                </a>
+                {% if admin is defined %}
+                    <div class="hidden md:flex items-center gap-4 text-sm text-radar-muted">
+                        <a href="{{ settings.admin_url_prefix }}/" class="hover:text-radar-text flex items-center gap-1.5">
+                            {{ icon_dashboard(class="w-4 h-4") }} Dashboard
+                        </a>
+                        <a href="{{ settings.admin_url_prefix }}/reports" class="hover:text-radar-text flex items-center gap-1.5">
+                            {{ icon_reports(class="w-4 h-4") }} Reports
+                        </a>
+                        <a href="{{ settings.admin_url_prefix }}/opportunities" class="hover:text-radar-text flex items-center gap-1.5">
+                            {{ icon_opportunities(class="w-4 h-4") }} Opportunities
+                        </a>
+                    </div>
+                {% endif %}
+            </div>
+            <div class="flex items-center gap-3 text-sm">
+                {% if admin is defined %}
+                    <span class="text-radar-muted text-xs">{{ admin.username }}</span>
+                    <a href="{{ settings.admin_url_prefix }}/logout" class="text-radar-muted hover:text-radar-text">Logout</a>
+                {% endif %}
+                <a href="/" class="text-xs text-radar-muted hover:text-radar-text">← Public site</a>
+            </div>
+        </nav>
+    </header>
+
+    <main class="flex-1 w-full max-w-7xl mx-auto px-6 py-8">
+        {% block content %}{% endblock %}
+    </main>
+
+    <footer class="border-t border-radar-border">
+        <div class="max-w-7xl mx-auto px-6 py-4 text-xs text-radar-muted flex justify-between">
+            <span>Radar Console — admin access only</span>
+            <span>Session expires after {{ settings.session_lifetime_hours }}h</span>
+        </div>
+    </footer>
+</body>
+</html>

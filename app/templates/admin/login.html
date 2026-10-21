@@ -1,0 +1,56 @@
+{% extends "admin_base.html" %}
+
+{% block title %}Login — Radar Console{% endblock %}
+
+{% block content %}
+<div class="max-w-md mx-auto mt-16">
+    <div class="border border-radar-border rounded-lg p-8 bg-radar-panel">
+        <h1 class="text-2xl font-bold mb-2">Sign in</h1>
+        <p class="text-radar-muted text-sm mb-6">Admin access only.</p>
+
+        {% if error %}
+            <div id="login-error" class="text-xs text-red-400 bg-red-400/5 border border-red-400/30 rounded-md p-3 mb-4">
+                {{ error }}
+            </div>
+        {% endif %}
+        <form method="post" action="{{ settings.admin_url_prefix }}/login" class="space-y-4">
+            <div>
+                <label class="block text-xs text-radar-muted mb-1">Username</label>
+                <input
+                    type="text"
+                    name="username"
+                    required
+                    autofocus
+                    autocomplete="username"
+                    class="w-full bg-radar-bg border border-radar-border rounded-md px-3 py-2 text-sm focus:border-radar-accent outline-none"
+                />
+            </div>
+            <div>
+                <label class="block text-xs text-radar-muted mb-1">Password</label>
+                <input
+                    type="password"
+                    name="password"
+                    required
+                    autocomplete="current-password"
+                    class="w-full bg-radar-bg border border-radar-border rounded-md px-3 py-2 text-sm focus:border-radar-accent outline-none"
+                />
+            </div>
+            <button
+                type="submit"
+                class="w-full bg-radar-accent text-black font-medium px-4 py-2 rounded-md hover:bg-radar-accentSoft text-sm"
+            >
+                Sign in
+            </button>
+        </form>
+    </div>
+</div>
+<script>
+    (function () {
+        const err = document.getElementById("login-error");
+        if (!err) return;
+        const clear = () => err.style.display = "none";
+        document.querySelector("input[name='username']").addEventListener("input", clear);
+        document.querySelector("input[name='password']").addEventListener("input", clear);
+    })();
+</script>
+{% endblock %}

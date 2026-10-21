@@ -1,0 +1,502 @@
+{% extends "base.html" %}
+
+{% block title %}{{ opp.name }} — Radar{% endblock %}
+{% block description %}{{ opp.name }} on Radar — {{ opp.description[:140] }}{% if opp.description|length > 140 %}…{% endif %}{% endblock %}
+{% block og_title %}{{ opp.name }} — Radar{% endblock %}
+{% block og_description %}{{ opp.description[:140] }}{% if opp.description|length > 140 %}…{% endif %}{% endblock %}
+
+{% block content %}
+{% from "_icons.html" import icon_shield, icon_source, icon_users, icon_chevron, icon_external, icon_coin, icon_banknote, icon_alert, icon_info, icon_check, icon_x %}
+{% from "_macros.html" import category_pill, status_pill_tinted, category_icon %}
+
+{# ---------- Derived values ---------- #}
+{% set has_official_source = opp.sources | selectattr('source_type.value', 'equalto', 'official') | selectattr('is_verified') | list | length > 0 %}
+{% set was_analyzed = opp.last_checked_at is not none %}
+{% set admin_review = 'completed' if opp.verification_status.value == 'verified' else ('partial' if opp.verification_status.value == 'partially_verified' else 'pending') %}
+{% set risk_count = sorted_risks | length %}
+{% set deposit_text = 'Requires deposit' if opp.requires_deposit else 'No deposit recorded' %}
+{% set domain = '' %}
+{% if opp.official_url %}
+    {% set domain = opp.official_url.replace('https://','').replace('http://','').split('/')[0] %}
+{% endif %}
+
+<section>
+    <!-- Back link -->
+    <div class="mb-5">
+        <a href="/opportunities" class="text-radar-muted text-sm hover:text-radar-text">
+            ← Back to opportunities
+        </a>
+    </div>
+
+    <!-- HEADER CARD -->
+    <header class="border border-radar-border rounded-lg p-6 bg-radar-panel mb-6">
+        <div class="flex flex-col md:flex-row gap-6">
+            <!-- Left column -->
+            <div class="flex-1 min-w-0">
+                <div class="flex items-start gap-4 mb-4">
+                    <div class="w-14 h-14 rounded-xl flex items-center justify-center shrink-0
+                        {% if opp.category %}
+                            {% if opp.category.slug == 'airdrop' %}bg-purple-500/20 text-purple-400 border border-purple-500/30
+                            {% elif opp.category.slug == 'crypto' %}bg-indigo-500/20 text-indigo-400 border border-indigo-500/30
+                            {% elif opp.category.slug == 'referral' %}bg-cyan-500/20 text-cyan-400 border border-cyan-500/30
+                            {% elif opp.category.slug == 'jobs' %}bg-blue-500/20 text-blue-400 border border-blue-500/30
+                            {% elif opp.category.slug == 'freelance' %}bg-teal-500/20 text-teal-400 border border-teal-500/30
+                            {% elif opp.category.slug == 'giveaway' %}bg-pink-500/20 text-pink-400 border border-pink-500/30
+                            {% elif opp.category.slug == 'web3' %}bg-cyan-500/20 text-cyan-400 border border-cyan-500/30
+                            {% elif opp.category.slug == 'course' %}bg-sky-500/20 text-sky-400 border border-sky-500/30
+                            {% else %}bg-slate-500/20 text-slate-300 border border-slate-500/30{% endif %}
+                        {% else %}bg-slate-500/20 text-slate-300 border border-slate-500/30{% endif %}">
+                        {% if opp.icon_url and opp.verification_status.value in ('verified', 'partially_verified') %}
+                            <img src="{{ opp.icon_url }}" alt="" class="w-full h-full object-cover rounded-xl" />
+                        {% elif opp.category %}
+                            {{ category_icon(opp.category.slug, class="w-7 h-7") }}
+                        {% else %}
+                            <span class="text-xl font-bold">{{ opp.name[:1] }}</span>
+                        {% endif %}
+                    </div>
+                    <div class="flex-1 min-w-0">
+                        <div class="flex flex-wrap items-center gap-2 mb-1.5">
+                            <h1 class="text-2xl md:text-3xl font-bold">{{ opp.name }}</h1>
+                            {% if opp.category %}{{ category_pill(opp.category) }}{% endif %}
+                        </div>
+                        <p class="text-sm text-radar-muted">
+                            {{ opp.description[:160] }}{% if opp.description|length > 160 %}…{% endif %}
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Key-points -->
+                <div class="space-y-2.5 mt-5 text-sm">
+                    <div class="text-[10px] text-radar-muted uppercase tracking-wider mb-1">As described by the listing</div>
+                    {% if opp.reward_info %}
+                        <div class="flex items-center gap-2.5">
+                            <span class="w-5 h-5 rounded-full bg-radar-accent/10 border border-radar-accent/30 flex items-center justify-center text-radar-accent shrink-0">
+                                {{ icon_coin(class="w-2.5 h-2.5") }}
+                            </span>
+                            <span class="text-radar-muted">Reward:</span>
+                            <span class="px-2 py-0.5 rounded-md bg-radar-bg border border-radar-border text-radar-text text-xs">{{ opp.reward_info.rstrip('.') }}</span>
+                        </div>
+                    {% endif %}
+                    <div class="flex items-center gap-2.5">
+                        <span class="w-5 h-5 rounded-full bg-radar-accent/10 border border-radar-accent/30 flex items-center justify-center text-radar-accent shrink-0">
+                            {{ icon_banknote(class="w-2.5 h-2.5") }}
+                        </span>
+                        <span class="text-radar-muted">Deposit:</span>
+                        <span class="px-2 py-0.5 rounded-md bg-radar-bg border border-radar-border text-xs
+                            {% if opp.requires_deposit %}text-yellow-400{% else %}text-radar-text{% endif %}">
+                            {{ deposit_text }}
+                        </span>
+                    </div>
+                    {% if opp.requires_kyc %}
+                        <div class="flex items-center gap-2.5">
+                            <span class="w-5 h-5 rounded-full bg-radar-accent/10 border border-radar-accent/30 flex items-center justify-center text-radar-accent shrink-0">
+                                {{ icon_shield(class="w-2.5 h-2.5") }}
+                            </span>
+                            <span class="text-radar-muted">Requires KYC:</span>
+                            <span class="text-yellow-400 text-xs">Yes</span>
+                        </div>
+                    {% endif %}
+                    {% if opp.official_url %}
+                        <div class="flex items-start gap-2.5 min-w-0">
+                            <span class="w-5 h-5 rounded-full bg-radar-accent/10 border border-radar-accent/30 flex items-center justify-center text-radar-accent shrink-0 mt-0.5">
+                                {{ icon_external(class="w-2.5 h-2.5") }}
+                            </span>
+                            <div class="min-w-0">
+                                <div class="flex flex-wrap items-center gap-1.5">
+                                    <span class="text-radar-muted">Link provided:</span>
+                                    <a href="{{ opp.official_url }}" target="_blank" rel="noopener noreferrer nofollow"
+                                       class="px-2 py-0.5 rounded-md bg-radar-bg border border-radar-border text-radar-accent hover:underline text-xs break-all">
+                                        {{ opp.official_url }}
+                                    </a>
+                                </div>
+                                <div class="text-[10px] text-radar-muted mt-1">Opens an external site</div>
+                            </div>
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- Right column -->
+            <div class="flex flex-col items-start md:items-end gap-4 md:w-64 shrink-0">
+                {{ status_pill_tinted(opp.status.value, status_meta.get(opp.status.value, {"label": opp.status.value}).label) }}
+                <div class="w-full border border-radar-border rounded-lg bg-radar-bg/40 p-3 space-y-3">
+                    <div class="flex items-center gap-3 text-xs">
+                        <span class="w-7 h-7 rounded-md bg-radar-accent/10 border border-radar-accent/20 flex items-center justify-center text-radar-accent shrink-0">
+                            {{ icon_source(class="w-3.5 h-3.5") }}
+                        </span>
+                        <div>
+                            <div class="text-radar-muted text-[10px]">First reported</div>
+                            <div class="text-radar-text font-medium">{{ opp.date_discovered.strftime("%b %d, %Y") }}</div>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-3 text-xs">
+                        <span class="w-7 h-7 rounded-md bg-radar-accent/10 border border-radar-accent/20 flex items-center justify-center text-radar-accent shrink-0">
+                            {{ icon_check(class="w-3.5 h-3.5") }}
+                        </span>
+                        <div>
+                            <div class="text-radar-muted text-[10px]">Last checked</div>
+                            <div class="text-radar-text font-medium">
+                                {% if opp.last_checked_at %}{{ opp.last_checked_at.strftime("%b %d, %Y") }}{% else %}Not yet{% endif %}
+                            </div>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-3 text-xs">
+                        <span class="w-7 h-7 rounded-md bg-radar-accent/10 border border-radar-accent/20 flex items-center justify-center text-radar-accent shrink-0">
+                            {{ icon_alert(class="w-3.5 h-3.5") }}
+                        </span>
+                        <div>
+                            <div class="text-radar-muted text-[10px]">Risk indicators</div>
+                            <div class="text-radar-text font-medium">{{ risk_count }} risk indicator{{ "" if risk_count == 1 else "s" }}</div>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-3 text-xs">
+                        <span class="w-7 h-7 rounded-md bg-radar-accent/10 border border-radar-accent/20 flex items-center justify-center text-radar-accent shrink-0">
+                            {{ icon_users(class="w-3.5 h-3.5") }}
+                        </span>
+                        <div>
+                            <div class="text-radar-muted text-[10px]">Community reports</div>
+                            <div class="text-radar-text font-medium">{{ total_approved }} report{{ "" if total_approved == 1 else "s" }}</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- TABS -->
+    <nav role="tablist" aria-label="Opportunity sections" class="flex flex-wrap gap-1 border-b border-radar-border mb-6 -mx-1">
+        <button role="tab" data-tab="overview" aria-selected="true" aria-controls="panel-overview" onclick="radarTab('overview'); return false;"
+                class="radar-tab px-3 py-2.5 text-sm font-medium border-b-2 border-radar-accent text-radar-accent transition rounded-t">
+            Overview
+        </button>
+        <button role="tab" data-tab="how-it-works" aria-selected="false" aria-controls="panel-how-it-works" onclick="radarTab('how-it-works'); return false;"
+                class="radar-tab px-3 py-2.5 text-sm font-medium border-b-2 border-transparent text-radar-muted hover:text-radar-text transition rounded-t">
+            How it works
+        </button>
+        <button role="tab" data-tab="requirements" aria-selected="false" aria-controls="panel-requirements" onclick="radarTab('requirements'); return false;"
+                class="radar-tab px-3 py-2.5 text-sm font-medium border-b-2 border-transparent text-radar-muted hover:text-radar-text transition rounded-t">
+            Requirements
+        </button>
+        <button role="tab" data-tab="reports" aria-selected="false" aria-controls="panel-reports" onclick="radarTab('reports'); return false;"
+                class="radar-tab px-3 py-2.5 text-sm font-medium border-b-2 border-transparent text-radar-muted hover:text-radar-text transition rounded-t">
+            Reports ({{ total_approved }})
+        </button>
+        <button role="tab" data-tab="sources" aria-selected="false" aria-controls="panel-sources" onclick="radarTab('sources'); return false;"
+                class="radar-tab px-3 py-2.5 text-sm font-medium border-b-2 border-transparent text-radar-muted hover:text-radar-text transition rounded-t">
+            Sources
+        </button>
+    </nav>
+
+    <!-- TWO-COLUMN -->
+    <div class="grid gap-6 md:grid-cols-3">
+        <div class="md:col-span-2">
+            <!-- Overview panel -->
+            <div role="tabpanel" id="panel-overview" data-panel="overview">
+                <p class="text-sm text-radar-muted whitespace-pre-line mb-6">{{ opp.description }}</p>
+
+                <div class="space-y-2 text-sm">
+                    <h3 class="text-sm font-semibold text-radar-text mb-2">Key points</h3>
+                    <div class="text-[10px] text-radar-muted uppercase tracking-wider mb-2">As described by the listing</div>
+                    {% if opp.reward_info %}
+                        <div class="flex items-start gap-2">
+                            <span class="text-radar-muted shrink-0 mt-0.5">•</span>
+                            <span class="text-radar-muted">{{ opp.reward_info.rstrip('.') }}</span>
+                        </div>
+                    {% endif %}
+                    {% if opp.is_free %}
+                        <div class="flex items-start gap-2">
+                            <span class="text-radar-muted shrink-0 mt-0.5">•</span>
+                            <span class="text-radar-muted">Free to participate</span>
+                        </div>
+                    {% endif %}
+                    {% if not opp.requires_deposit %}
+                        <div class="flex items-start gap-2">
+                            <span class="text-radar-muted shrink-0 mt-0.5">•</span>
+                            <span class="text-radar-muted">No deposit recorded</span>
+                        </div>
+                    {% endif %}
+                    {% if opp.requirements %}
+                        <div class="flex items-start gap-2">
+                            <span class="text-radar-muted shrink-0 mt-0.5">•</span>
+                            <span class="text-radar-muted">{{ opp.requirements[:120] }}{% if opp.requirements|length > 120 %}…{% endif %}</span>
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- How it works -->
+            <div role="tabpanel" id="panel-how-it-works" data-panel="how-it-works" class="hidden">
+                {% if opp.how_it_works %}
+                    <p class="text-sm text-radar-muted whitespace-pre-line">{{ opp.how_it_works }}</p>
+                {% else %}
+                    <p class="text-sm text-radar-muted">How it works has not been documented yet.</p>
+                {% endif %}
+            </div>
+
+            <!-- Requirements -->
+            <div role="tabpanel" id="panel-requirements" data-panel="requirements" class="hidden">
+                {% if opp.requirements %}
+                    <p class="text-sm text-radar-muted whitespace-pre-line">{{ opp.requirements }}</p>
+                {% else %}
+                    <p class="text-sm text-radar-muted">Requirements have not been documented yet.</p>
+                {% endif %}
+            </div>
+
+            <!-- Reports -->
+            <div role="tabpanel" id="panel-reports" data-panel="reports" class="hidden">
+                <div class="flex justify-between items-center mb-3">
+                    <h2 class="text-lg font-semibold">Community Reports ({{ total_approved }})</h2>
+                    <button type="button" id="open-report-modal" class="text-xs text-radar-accent hover:underline" data-opportunity-id="{{ opp.id }}">
+                        + Share your experience
+                    </button>
+                </div>
+
+                {% if approved_reports %}
+                    <div class="space-y-3">
+                        {% for report in approved_reports %}
+                            {% set initial = (report.display_name or "A")[0] | upper %}
+                            {% set color_list = ['purple','indigo','cyan','blue','teal','pink','sky','orange','rose','emerald'] %}
+                            {% set color = color_list[(report.id or 0) % color_list | length] %}
+                            <article class="border border-radar-border rounded-lg p-4 bg-radar-panel">
+                                <div class="flex items-start gap-3 mb-2">
+                                    <div class="w-8 h-8 rounded-full bg-{{ color }}-500/20 text-{{ color }}-400 flex items-center justify-center text-xs font-semibold shrink-0 border border-{{ color }}-500/30">
+                                        {{ initial }}
+                                    </div>
+                                    <div class="flex-1 min-w-0">
+                                        <div class="flex flex-wrap items-center gap-2">
+                                            <span class="text-xs text-radar-text font-medium">{{ report.display_name or "Anonymous" }}</span>
+                                            <span class="text-xs text-radar-muted">· {{ report.created_at.strftime("%b %d, %Y") }}</span>
+                                            <span class="text-[10px] text-radar-muted/70 uppercase tracking-wider">Unverified community experience</span>
+                                        </div>
+                                        <p class="text-sm text-radar-text mt-1.5">{{ report.body }}</p>
+                                    </div>
+                                </div>
+                            </article>
+                        {% endfor %}
+
+                        {% if total_approved > approved_reports|length %}
+                            <a href="/opportunities/{{ opp.slug }}/reports"
+                               class="block text-center text-xs text-radar-accent hover:underline border border-radar-accent/30 rounded-md py-2 hover:bg-radar-accent/5 transition">
+                                View all {{ total_approved }} reports →
+                            </a>
+                        {% endif %}
+                    </div>
+                {% else %}
+                    <div class="border border-radar-border rounded-lg p-6 text-center text-sm text-radar-muted">
+                        No community reports yet. Be the first to share your experience.
+                    </div>
+                {% endif %}
+            </div>
+
+            <!-- Sources -->
+            <div role="tabpanel" id="panel-sources" data-panel="sources" class="hidden">
+                {% if opp.sources %}
+                    <div class="space-y-2">
+                        {% for source in opp.sources %}
+                            <div class="border border-radar-border rounded-lg p-3 bg-radar-panel">
+                                <div class="flex items-center gap-2 mb-1">
+                                    <span class="text-xs px-2 py-0.5 rounded border
+                                        {% if source.source_type.value == 'official' %}border-green-400/30 text-green-400
+                                        {% elif source.source_type.value == 'automated' %}border-blue-400/30 text-blue-400
+                                        {% elif source.source_type.value == 'admin' %}border-yellow-400/30 text-yellow-400
+                                        {% else %}border-radar-border text-radar-muted{% endif %}">
+                                        {{ source.source_type.value }}
+                                    </span>
+                                    {% if source.is_verified %}
+                                        <span class="text-xs text-green-400">✓ verified</span>
+                                    {% endif %}
+                                </div>
+                                <div class="text-sm text-radar-text">{{ source.title or "Untitled source" }}</div>
+                                {% if source.url %}
+                                    <a href="{{ source.url }}" target="_blank" rel="noopener noreferrer nofollow"
+                                       class="text-xs text-radar-accent hover:underline truncate block">
+                                        {{ source.url }}
+                                    </a>
+                                {% endif %}
+                                {% if source.notes %}
+                                    <p class="text-xs text-radar-muted mt-1">{{ source.notes }}</p>
+                                {% endif %}
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <div class="border border-radar-border rounded-lg p-4 text-center text-sm text-radar-muted">
+                        No sources recorded for this opportunity.
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- RIGHT: Risk + Verification + Quick facts -->
+        <aside class="space-y-4">
+            <!-- Risk -->
+            <div class="border border-radar-border rounded-lg p-5 bg-radar-panel">
+                <div class="flex items-center justify-between mb-3">
+                    <h3 class="text-sm font-semibold">Risk Indicators</h3>
+                    <span class="text-xs text-radar-muted">{{ risk_count }} risk indicator{{ "" if risk_count == 1 else "s" }}</span>
+                </div>
+                {% if sorted_risks %}
+                    <div class="space-y-3">
+                        {% for risk in sorted_risks %}
+                            <div class="flex items-start gap-2.5 text-xs">
+                                <span class="mt-0.5 shrink-0
+                                    {% if risk.severity.value in ['high', 'medium'] %}text-yellow-400
+                                    {% elif risk.severity.value == 'low' %}text-blue-400
+                                    {% else %}text-radar-muted{% endif %}">
+                                    {% if risk.severity.value in ['high', 'medium'] %}{{ icon_alert(class="w-3.5 h-3.5") }}
+                                    {% else %}{{ icon_info(class="w-3.5 h-3.5") }}{% endif %}
+                                </span>
+                                <div class="flex-1 min-w-0">
+                                    <div class="text-radar-text">{{ risk.label }}</div>
+                                    {% if risk.detail %}<div class="text-radar-muted mt-0.5">{{ risk.detail }}</div>{% endif %}
+                                    <div class="text-[10px] text-radar-muted/70 uppercase tracking-wider mt-1">
+                                        {% if risk.source.value == 'community' %}Community report · unverified{% else %}{{ risk.source.value }}{% endif %}
+                                    </div>
+                                </div>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <p class="text-xs text-radar-muted">No risk indicators detected in the available data.</p>
+                {% endif %}
+            </div>
+
+            <!-- Verification with breakdown -->
+            <div class="border border-radar-border rounded-lg p-5 bg-radar-panel">
+                <h3 class="text-sm font-semibold mb-3">Verification</h3>
+                <ul class="space-y-2 text-xs">
+                    <li class="flex items-center gap-2">
+                        {% if has_official_source %}
+                            <span class="text-green-400">✓</span>
+                            <span class="text-radar-muted">Official source (checked)</span>
+                        {% else %}
+                            <span class="text-radar-muted">—</span>
+                            <span class="text-radar-muted">Official source (not found)</span>
+                        {% endif %}
+                    </li>
+                    <li class="flex items-center gap-2">
+                        {% if was_analyzed %}
+                            <span class="text-green-400">✓</span>
+                            <span class="text-radar-muted">Automated analysis
+                                {% if opp.last_checked_at %}· run {{ opp.last_checked_at.strftime("%b %d") }}{% endif %}
+                            </span>
+                        {% else %}
+                            <span class="text-radar-muted">—</span>
+                            <span class="text-radar-muted">Automated analysis · not yet run</span>
+                        {% endif %}
+                    </li>
+                    <li class="flex items-center gap-2">
+                        {% if admin_review == 'completed' %}
+                            <span class="text-green-400">✓</span>
+                            <span class="text-radar-muted">Administrator review · completed</span>
+                        {% elif admin_review == 'partial' %}
+                            <span class="text-yellow-400">◐</span>
+                            <span class="text-radar-muted">Administrator review · partial</span>
+                        {% else %}
+                            <span class="text-radar-muted">—</span>
+                            <span class="text-radar-muted">Administrator review · pending</span>
+                        {% endif %}
+                    </li>
+                </ul>
+                <p class="text-xs text-radar-muted mt-3 pt-3 border-t border-radar-border">
+                    Radar does not guarantee that this opportunity is legitimate. Always verify independently.
+                </p>
+            </div>
+
+            <!-- Quick Facts -->
+            <div class="border border-radar-border rounded-lg p-5 bg-radar-panel">
+                <h3 class="text-sm font-semibold mb-3">Quick Facts</h3>
+                <ul class="space-y-2 text-xs text-radar-muted">
+                    <li class="flex justify-between"><span>Domain</span><span class="text-radar-text truncate ml-2">{{ domain if domain else "—" }}</span></li>
+                    <li class="flex justify-between"><span>Last updated</span><span class="text-radar-text">{{ opp.updated_at.strftime("%b %d, %Y") }}</span></li>
+                    <li class="flex justify-between"><span>Sources</span><span class="text-radar-text">{{ opp.sources | length }} source{{ "" if opp.sources | length == 1 else "s" }}</span></li>
+                    <li class="flex justify-between"><span>Status</span><span class="text-radar-text capitalize">{{ opp.status.value.replace("_", " ") }}</span></li>
+                </ul>
+            </div>
+        </aside>
+    </div>
+</section>
+
+<!-- Report modal -->
+<div id="report-modal" class="hidden fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+    <div class="bg-radar-panel border border-radar-border rounded-lg max-w-lg w-full max-h-[90vh] overflow-y-auto">
+        <div class="flex items-center justify-between p-5 border-b border-radar-border">
+            <h3 class="text-base font-semibold">Share your experience</h3>
+            <button type="button" id="close-report-modal" class="text-radar-muted hover:text-radar-text text-xl leading-none">×</button>
+        </div>
+        <form id="report-form" class="p-5 space-y-4">
+            <input type="hidden" name="opportunity_id" value="{{ opp.id }}" />
+            <div style="position:absolute;left:-9999px;" aria-hidden="true">
+                <label>Website</label><input type="text" name="website" tabindex="-1" autocomplete="off" />
+            </div>
+            <div>
+                <label class="block text-xs text-radar-muted mb-1">Your report type</label>
+                <select name="report_type" required class="w-full bg-radar-bg border border-radar-border rounded-md px-3 py-2 text-sm focus:border-radar-accent outline-none">
+                    <option value="">Select...</option>
+                    <option value="payment_received">Payment received</option>
+                    <option value="withdrawal_issue">Withdrawal issue</option>
+                    <option value="account_problem">Account problem</option>
+                    <option value="referral_reward">Referral reward received</option>
+                    <option value="suspicious_activity">Suspicious activity</option>
+                    <option value="platform_closed">Platform closed</option>
+                    <option value="other">Other</option>
+                </select>
+            </div>
+            <div>
+                <label class="block text-xs text-radar-muted mb-1">Display name (optional)</label>
+                <input type="text" name="display_name" maxlength="40" placeholder="Anonymous"
+                       class="w-full bg-radar-bg border border-radar-border rounded-md px-3 py-2 text-sm focus:border-radar-accent outline-none" />
+            </div>
+            <div>
+                <label class="block text-xs text-radar-muted mb-1">What happened?</label>
+                <textarea name="body" required minlength="10" maxlength="2000" rows="5"
+                          placeholder="Describe your experience. Facts are more useful than opinions."
+                          class="w-full bg-radar-bg border border-radar-border rounded-md px-3 py-2 text-sm focus:border-radar-accent outline-none resize-y"></textarea>
+                <div class="text-xs text-radar-muted mt-1">Minimum 10 characters.</div>
+            </div>
+            <div id="report-error" class="hidden text-xs text-red-400 bg-red-400/5 border border-red-400/30 rounded-md p-3"></div>
+            <div id="report-success" class="hidden text-xs text-green-400 bg-green-400/5 border border-green-400/30 rounded-md p-3"></div>
+            <div class="flex justify-end gap-2 pt-2">
+                <button type="button" id="cancel-report" class="text-radar-muted hover:text-radar-text text-sm px-4 py-2">Cancel</button>
+                <button type="submit" id="submit-report" class="bg-radar-accent text-black font-medium px-4 py-2 rounded-md hover:bg-radar-accentSoft text-sm">Submit report</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/report-modal.js"></script>
+<script>
+window.radarTab = function(name) {
+    var panels = document.querySelectorAll('[data-panel]');
+    var tabs = document.querySelectorAll('[data-tab]');
+    if (!panels.length || !tabs.length) return false;
+    tabs.forEach(function(t) {
+        var active = t.dataset.tab === name;
+        t.classList.toggle('border-radar-accent', active);
+        t.classList.toggle('text-radar-accent', active);
+        t.classList.toggle('border-transparent', !active);
+        t.classList.toggle('text-radar-muted', !active);
+        t.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    panels.forEach(function(p) {
+        p.classList.toggle('hidden', p.dataset.panel !== name);
+    });
+    history.replaceState(null, '', '#' + name);
+    return false;
+};
+(function() {
+    function init() {
+        var hash = (window.location.hash || '#overview').slice(1);
+        if (!hash) hash = 'overview';
+        window.radarTab(hash);
+    }
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', init);
+    } else {
+        init();
+    }
+})();
+</script>
+{% endblock %}

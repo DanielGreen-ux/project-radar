@@ -1,0 +1,141 @@
+{% extends "admin_base.html" %}
+
+{% block title %}Dashboard — Radar Console{% endblock %}
+
+{% block content %}
+<header class="mb-6">
+    <h1 class="text-2xl font-bold mb-1">Dashboard</h1>
+    <p class="text-radar-muted text-sm">
+        Signed in as <span class="text-radar-text">{{ admin.username }}</span>
+    </p>
+</header>
+
+<!-- Stats cards -->
+<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 mb-8">
+    <div class="border border-radar-border rounded-lg p-5 bg-radar-panel">
+        <div class="text-xs text-radar-muted mb-2">Total opportunities</div>
+        <div class="text-2xl font-semibold text-radar-text mb-1">{{ stats.total_opportunities }}</div>
+        <a href="{{ settings.admin_url_prefix }}/opportunities" class="text-xs text-radar-accent hover:underline">
+            Manage →
+        </a>
+    </div>
+
+    <div class="border border-radar-border rounded-lg p-5 bg-radar-panel">
+        <div class="text-xs text-radar-muted mb-2">Active opportunities</div>
+        <div class="text-2xl font-semibold text-green-400 mb-1">{{ stats.active_opportunities }}</div>
+        <a href="{{ settings.admin_url_prefix }}/opportunities?status=active" class="text-xs text-radar-accent hover:underline">
+            View active →
+        </a>
+    </div>
+
+    <div class="border border-radar-border rounded-lg p-5 bg-radar-panel">
+        <div class="text-xs text-radar-muted mb-2">Under review</div>
+        <div class="text-2xl font-semibold text-yellow-400 mb-1">{{ stats.under_review }}</div>
+        <a href="{{ settings.admin_url_prefix }}/opportunities?status=needs_verification" class="text-xs text-radar-accent hover:underline">
+            Review →
+        </a>
+    </div>
+
+    <div class="border border-radar-border rounded-lg p-5 bg-radar-panel">
+        <div class="text-xs text-radar-muted mb-2">Pending reports</div>
+        <div class="text-2xl font-semibold {% if stats.pending_reports > 0 %}text-yellow-400{% else %}text-radar-text{% endif %} mb-1">
+            {{ stats.pending_reports }}
+        </div>
+        <a href="{{ settings.admin_url_prefix }}/reports?status=pending" class="text-xs text-radar-accent hover:underline">
+            Moderate →
+        </a>
+    </div>
+
+    <div class="border border-radar-border rounded-lg p-5 bg-radar-panel">
+        <div class="text-xs text-radar-muted mb-2">Total reports</div>
+        <div class="text-2xl font-semibold text-radar-text mb-1">{{ stats.total_reports }}</div>
+        <a href="{{ settings.admin_url_prefix }}/reports?status=approved" class="text-xs text-radar-accent hover:underline">
+            View all →
+        </a>
+    </div>
+
+    <div class="border border-radar-border rounded-lg p-5 bg-radar-panel">
+        <div class="text-xs text-radar-muted mb-2">URL analyses run</div>
+        <div class="text-2xl font-semibold text-radar-text mb-1">{{ stats.total_analyses }}</div>
+        <a href="/checker" target="_blank" class="text-xs text-radar-accent hover:underline">
+            Open checker ↗
+        </a>
+    </div>
+</div>
+
+<!-- Two-column activity feed -->
+<div class="grid gap-6 md:grid-cols-2">
+    <!-- Recent opportunities -->
+    <div class="border border-radar-border rounded-lg p-5 bg-radar-panel">
+        <div class="flex items-center justify-between mb-3">
+            <h2 class="text-sm font-semibold">Recently added</h2>
+            <a href="{{ settings.admin_url_prefix }}/opportunities" class="text-xs text-radar-muted hover:text-radar-text">
+                View all →
+            </a>
+        </div>
+        {% if recent_opps %}
+            <ul class="space-y-2">
+                {% for opp in recent_opps %}
+                    <li class="flex items-start justify-between gap-3 text-xs">
+                        <div class="min-w-0 flex-1">
+                            <a href="{{ settings.admin_url_prefix }}/opportunities/{{ opp.id }}/edit"
+                               class="text-radar-text hover:text-radar-accent truncate block">
+                                {{ opp.name }}
+                            </a>
+                            <div class="text-radar-muted">
+                                {{ opp.created_at.strftime("%b %d, %Y") }} · {{ opp.status.value.replace("_", " ") }}
+                            </div>
+                        </div>
+                        <a href="/opportunities/{{ opp.slug }}" target="_blank"
+                           class="text-radar-muted hover:text-radar-accent shrink-0">
+                            ↗
+                        </a>
+                    </li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <p class="text-xs text-radar-muted">No opportunities yet.</p>
+        {% endif %}
+    </div>
+
+    <!-- Recent pending reports -->
+    <div class="border border-radar-border rounded-lg p-5 bg-radar-panel">
+        <div class="flex items-center justify-between mb-3">
+            <h2 class="text-sm font-semibold">Pending reports</h2>
+            <a href="{{ settings.admin_url_prefix }}/reports?status=pending" class="text-xs text-radar-muted hover:text-radar-text">
+                Moderate →
+            </a>
+        </div>
+        {% if recent_reports %}
+            <ul class="space-y-2">
+                {% for report in recent_reports %}
+                    {% set opp = opp_map.get(report.opportunity_id) %}
+                    <li class="text-xs">
+                        <div class="flex items-start justify-between gap-3">
+                            <div class="min-w-0 flex-1">
+                                <div class="text-radar-text">
+                                    <span class="font-medium">{{ report.display_name or "Anonymous" }}</span>
+                                    on
+                                    {% if opp %}
+                                        <a href="/opportunities/{{ opp.slug }}" target="_blank"
+                                           class="text-radar-accent hover:underline">
+                                            {{ opp.name }}
+                                        </a>
+                                    {% else %}
+                                        <span class="text-radar-muted">(deleted)</span>
+                                    {% endif %}
+                                </div>
+                                <div class="text-radar-muted truncate">
+                                    {{ report.report_type.value.replace("_", " ") }} · {{ report.created_at.strftime("%b %d") }}
+                                </div>
+                            </div>
+                        </div>
+                    </li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <p class="text-xs text-radar-muted">No pending reports. 🎉</p>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

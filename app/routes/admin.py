@@ -1,0 +1,700 @@
+from datetime import datetime, timezone
+
+from app.services.icons import fetch_favicon
+from fastapi import APIRouter, Request, Depends, Form, HTTPException
+from fastapi.responses import HTMLResponse, RedirectResponse
+from sqlalchemy import select, func, or_
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.config import settings
+from app.database import get_session
+from app.models import (
+    AdminUser,
+    Opportunity,
+    Category,
+    CommunityReport,
+    ReportModeration,
+    OpportunityStatus,
+    VerificationStatus,
+)
+from app.services.auth import (
+    verify_password,
+    create_session_token,
+    current_admin,
+    COOKIE_NAME,
+    SESSION_LIFETIME_SECONDS,
+)
+from app.services.slugs import slugify
+from app.templates_config import templates
+
+
+router = APIRouter(prefix=settings.admin_url_prefix, tags=["admin"])
+
+
+# ---------- Login / Logout ----------
+
+@router.get("/login", response_class=HTMLResponse)
+async def login_page(request: Request):
+    return templates.TemplateResponse(
+        "admin/login.html",
+        {"request": request, "error": None},
+    )
+
+
+@router.post("/login", response_class=HTMLResponse)
+async def login_submit(
+    request: Request,
+    username: str = Form(...),
+    password: str = Form(...),
+    session: AsyncSession = Depends(get_session),
+):
+    result = await session.execute(
+        select(AdminUser).where(AdminUser.username == username)
+    )
+    admin = result.scalars().first()
+
+    if not admin or not verify_password(password, admin.password_hash):
+        return templates.TemplateResponse(
+            "admin/login.html",
+            {"request": request, "error": "Invalid credentials."},
+            status_code=401,
+        )
+
+    if not admin.is_active:
+        return templates.TemplateResponse(
+            "admin/login.html",
+            {"request": request, "error": "Account is disabled."},
+            status_code=403,
+        )
+
+    # Update last_login_at
+    from datetime import datetime, timezone
+    admin.last_login_at = datetime.now(timezone.utc)
+    session.add(admin)
+    await session.commit()
+
+    # Set session cookie
+    token = create_session_token(admin.id, admin.username)
+    response = RedirectResponse(url=f"{settings.admin_url_prefix}/", status_code=303)
+    response.set_cookie(
+        key=COOKIE_NAME,
+        value=token,
+        max_age=SESSION_LIFETIME_SECONDS,
+        httponly=True,
+        samesite="lax",
+        secure=False,  # set True in production
+        path="/",
+    )
+    return response
+
+
+@router.get("/logout")
+async def logout():
+    response = RedirectResponse(url=f"{settings.admin_url_prefix}/login", status_code=303)
+    response.delete_cookie(COOKIE_NAME, path="/")
+    return response
+
+
+# ---------- Dashboard (stub for now) ----------
+
+@router.get("/", response_class=HTMLResponse)
+async def dashboard(
+    request: Request,
+    admin: AdminUser = Depends(current_admin),
+    session: AsyncSession = Depends(get_session),
+):
+    from app.models import AnalysisRun
+
+    # Counts
+    async def count(model, *where):
+        q = select(model)
+        for clause in where:
+            q = q.where(clause)
+        result = await session.execute(q)
+        return len(result.scalars().all())
+
+    total_opportunities = await count(Opportunity)
+    active_opportunities = await count(Opportunity, Opportunity.status == OpportunityStatus.ACTIVE)
+    under_review = await count(Opportunity, Opportunity.status == OpportunityStatus.NEEDS_VERIFICATION)
+    pending_reports = await count(CommunityReport, CommunityReport.moderation_state == ReportModeration.PENDING)
+    total_reports = await count(CommunityReport)
+    total_analyses = await count(AnalysisRun)
+
+    # Recent opportunities
+    recent_opps_result = await session.execute(
+        select(Opportunity).order_by(Opportunity.created_at.desc()).limit(5)
+    )
+    recent_opps = recent_opps_result.scalars().all()
+
+    # Recent pending reports + their opportunities
+    recent_reports_result = await session.execute(
+        select(CommunityReport)
+        .where(CommunityReport.moderation_state == ReportModeration.PENDING)
+        .order_by(CommunityReport.created_at.desc())
+        .limit(5)
+    )
+    recent_reports = recent_reports_result.scalars().all()
+
+    # Look up opportunity names for the recent reports
+    opp_ids = {r.opportunity_id for r in recent_reports}
+    opp_map = {}
+    if opp_ids:
+        opp_result = await session.execute(
+            select(Opportunity).where(Opportunity.id.in_(opp_ids))
+        )
+        for opp in opp_result.scalars().all():
+            opp_map[opp.id] = opp
+
+    return templates.TemplateResponse(
+        "admin/dashboard.html",
+        {
+            "request": request,
+            "admin": admin,
+            "stats": {
+                "total_opportunities": total_opportunities,
+                "active_opportunities": active_opportunities,
+                "under_review": under_review,
+                "pending_reports": pending_reports,
+                "total_reports": total_reports,
+                "total_analyses": total_analyses,
+            },
+            "recent_opps": recent_opps,
+            "recent_reports": recent_reports,
+            "opp_map": opp_map,
+        },
+    )
+
+# ---------- Moderation Queue ----------
+
+@router.get("/reports", response_class=HTMLResponse)
+async def reports_list(
+    request: Request,
+    admin: AdminUser = Depends(current_admin),
+    session: AsyncSession = Depends(get_session),
+    status: str = "pending",
+):
+    # Validate the status filter
+    valid_statuses = {
+        "pending": ReportModeration.PENDING,
+        "approved": ReportModeration.APPROVED,
+        "rejected": ReportModeration.REJECTED,
+        "flagged": ReportModeration.FLAGGED,
+    }
+    current_filter = status if status in valid_statuses else "pending"
+
+    # Base query — eager-load opportunity so we can show the name
+    query = (
+        select(CommunityReport)
+        .order_by(CommunityReport.created_at.desc())
+        .limit(200)
+    )
+    if current_filter != "all":
+        query = query.where(CommunityReport.moderation_state == valid_statuses[current_filter])
+
+    result = await session.execute(query)
+    reports = result.scalars().all()
+
+    # Fetch related opportunity names (simple lookup)
+    opp_ids = {r.opportunity_id for r in reports}
+    opportunities_map = {}
+    if opp_ids:
+        opp_result = await session.execute(
+            select(Opportunity).where(Opportunity.id.in_(opp_ids))
+        )
+        for opp in opp_result.scalars().all():
+            opportunities_map[opp.id] = opp
+
+    # Counts per state for tab badges
+    counts = {}
+    for state in ["pending", "approved", "rejected", "flagged"]:
+        c = await session.execute(
+            select(CommunityReport)
+            .where(CommunityReport.moderation_state == valid_statuses[state])
+        )
+        counts[state] = len(c.scalars().all())
+
+    return templates.TemplateResponse(
+        "admin/reports.html",
+        {
+            "request": request,
+            "admin": admin,
+            "reports": reports,
+            "opportunities_map": opportunities_map,
+            "current_filter": current_filter,
+            "counts": counts,
+        },
+    )
+
+
+@router.post("/reports/{report_id}/approve")
+async def approve_report(
+    report_id: int,
+    request: Request,
+    admin: AdminUser = Depends(current_admin),
+    session: AsyncSession = Depends(get_session),
+    moderator_note: str = Form(""),
+):
+    result = await session.execute(
+        select(CommunityReport).where(CommunityReport.id == report_id)
+    )
+    report = result.scalars().first()
+    if not report:
+        raise HTTPException(status_code=404, detail="Report not found")
+
+    report.moderation_state = ReportModeration.APPROVED
+    report.moderator_note = moderator_note.strip() or None
+    session.add(report)
+    await session.commit()
+
+    return RedirectResponse(
+        url=f"{settings.admin_url_prefix}/reports?status=pending",
+        status_code=303,
+    )
+
+
+@router.post("/reports/{report_id}/reject")
+async def reject_report(
+    report_id: int,
+    request: Request,
+    admin: AdminUser = Depends(current_admin),
+    session: AsyncSession = Depends(get_session),
+    moderator_note: str = Form(""),
+):
+    result = await session.execute(
+        select(CommunityReport).where(CommunityReport.id == report_id)
+    )
+    report = result.scalars().first()
+    if not report:
+        raise HTTPException(status_code=404, detail="Report not found")
+
+    report.moderation_state = ReportModeration.REJECTED
+    report.moderator_note = moderator_note.strip() or None
+    session.add(report)
+    await session.commit()
+
+    return RedirectResponse(
+        url=f"{settings.admin_url_prefix}/reports?status=pending",
+        status_code=303,
+    )
+
+# ---------- Opportunity CRUD ----------
+
+@router.get("/opportunities", response_class=HTMLResponse)
+async def opportunities_list(
+    request: Request,
+    admin: AdminUser = Depends(current_admin),
+    session: AsyncSession = Depends(get_session),
+    status: str = "all",
+    q: str = "",
+):
+    query = (
+        select(Opportunity)
+        .order_by(Opportunity.created_at.desc())
+        .limit(200)
+    )
+
+    if status != "all":
+        try:
+            status_enum = OpportunityStatus(status)
+            query = query.where(Opportunity.status == status_enum)
+        except ValueError:
+            pass
+
+    if q.strip():
+        term = f"%{q.strip().lower()}%"
+        query = query.where(
+            or_(
+                func.lower(Opportunity.name).like(term),
+                func.lower(Opportunity.slug).like(term),
+            )
+        )
+
+    result = await session.execute(query)
+    opportunities = result.scalars().all()
+
+    # Counts for tabs
+    counts = {"all": 0}
+    for state in OpportunityStatus:
+        c = await session.execute(
+            select(Opportunity).where(Opportunity.status == state)
+        )
+        counts[state.value] = len(c.scalars().all())
+    counts["all"] = sum(counts.values())
+
+    return templates.TemplateResponse(
+        "admin/opportunities_list.html",
+        {
+            "request": request,
+            "admin": admin,
+            "opportunities": opportunities,
+            "counts": counts,
+            "current_filter": status,
+            "search_query": q,
+        },
+    )
+
+
+@router.get("/opportunities/new", response_class=HTMLResponse)
+async def opportunity_new_page(
+    request: Request,
+    admin: AdminUser = Depends(current_admin),
+    session: AsyncSession = Depends(get_session),
+):
+    cats = await session.execute(select(Category).order_by(Category.name))
+    categories = cats.scalars().all()
+
+    return templates.TemplateResponse(
+        "admin/opportunity_form.html",
+        {
+            "request": request,
+            "admin": admin,
+            "categories": categories,
+            "opportunity": None,  # create mode
+            "statuses": list(OpportunityStatus),
+            "verifications": list(VerificationStatus),
+            "error": None,
+        },
+    )
+
+
+@router.post("/opportunities/new", response_class=HTMLResponse)
+async def opportunity_new_submit(
+    request: Request,
+    admin: AdminUser = Depends(current_admin),
+    session: AsyncSession = Depends(get_session),
+    name: str = Form(...),
+    description: str = Form(...),
+    official_url: str = Form(""),
+    how_it_works: str = Form(""),
+    requirements: str = Form(""),
+    reward_info: str = Form(""),
+    category_id: str = Form(""),
+    status: str = Form("needs_verification"),
+    verification_status: str = Form("unverified"),
+    risk_score: str = Form(""),
+    is_free: str = Form(""),
+    requires_deposit: str = Form(""),
+    icon_url: str = Form(""),
+    requires_kyc: str = Form(""),
+):
+    # Validate required
+    errors = []
+    if not name.strip():
+        errors.append("Name is required.")
+    if not description.strip():
+        errors.append("Description is required.")
+
+    # Category
+    cat_id_int = None
+    if category_id.strip():
+        try:
+            cat_id_int = int(category_id)
+        except ValueError:
+            errors.append("Invalid category.")
+
+    # Status + verification
+    try:
+        status_enum = OpportunityStatus(status)
+    except ValueError:
+        errors.append("Invalid status.")
+        status_enum = OpportunityStatus.NEEDS_VERIFICATION
+
+    try:
+        verification_enum = VerificationStatus(verification_status)
+    except ValueError:
+        verification_enum = VerificationStatus.UNVERIFIED
+
+    # Risk score
+    risk_score_int = None
+    if risk_score.strip():
+        try:
+            risk_score_int = int(risk_score)
+            if risk_score_int < 0 or risk_score_int > 10:
+                errors.append("Risk score must be between 0 and 10.")
+        except ValueError:
+            errors.append("Risk score must be a number.")
+
+    # Generate unique slug
+    base_slug = slugify(name)
+    slug = base_slug
+    n = 2
+    while True:
+        existing = await session.execute(
+            select(Opportunity).where(Opportunity.slug == slug)
+        )
+        if not existing.scalars().first():
+            break
+        slug = f"{base_slug}-{n}"
+        n += 1
+
+    # On error, re-render form
+    if errors:
+        cats = await session.execute(select(Category).order_by(Category.name))
+        categories = cats.scalars().all()
+        return templates.TemplateResponse(
+            "admin/opportunity_form.html",
+            {
+                "request": request,
+                "admin": admin,
+                "categories": categories,
+                "opportunity": None,
+                "statuses": list(OpportunityStatus),
+                "verifications": list(VerificationStatus),
+                "error": " ".join(errors),
+                "form_data": {
+                    "name": name,
+                    "description": description,
+                    "official_url": official_url,
+                    "how_it_works": how_it_works,
+                    "requirements": requirements,
+                    "reward_info": reward_info,
+                    "category_id": cat_id_int,
+                    "status": status,
+                    "verification_status": verification_status,
+                    "risk_score": risk_score,
+                    "is_free": bool(is_free),
+                    "requires_deposit": bool(requires_deposit),
+                },
+            },
+            status_code=400,
+        )
+
+        # Best-effort favicon fetch if official_url is set
+    icon_url_value = None
+    clean_official = official_url.strip()
+    if clean_official:
+        try:
+            icon_url_value = await fetch_favicon(clean_official)
+        except Exception:
+            icon_url_value = None
+    opp = Opportunity(
+        name=name.strip(),
+        slug=slug,
+        description=description.strip(),
+        official_url=official_url.strip() or None,
+        how_it_works=how_it_works.strip() or None,
+        requirements=requirements.strip() or None,
+        reward_info=reward_info.strip() or None,
+        category_id=cat_id_int,
+        status=status_enum,
+        verification_status=verification_enum,
+        risk_score=risk_score_int,
+        is_free=bool(is_free),
+        requires_deposit=bool(requires_deposit),
+        icon_url=(icon_url.strip() or icon_url_value),
+        requires_kyc=bool(requires_kyc) if requires_kyc else None,
+    )
+    session.add(opp)
+    await session.commit()
+    await session.refresh(opp)
+
+    return RedirectResponse(
+        url=f"{settings.admin_url_prefix}/opportunities/{opp.id}/edit?created=1",
+        status_code=303,
+    )
+
+
+@router.get("/opportunities/{opp_id}/edit", response_class=HTMLResponse)
+async def opportunity_edit_page(
+    opp_id: int,
+    request: Request,
+    admin: AdminUser = Depends(current_admin),
+    session: AsyncSession = Depends(get_session),
+    created: str = "",
+):
+    result = await session.execute(
+        select(Opportunity).where(Opportunity.id == opp_id)
+    )
+    opp = result.scalars().first()
+    if not opp:
+        raise HTTPException(status_code=404, detail="Opportunity not found")
+
+    cats = await session.execute(select(Category).order_by(Category.name))
+    categories = cats.scalars().all()
+
+    return templates.TemplateResponse(
+        "admin/opportunity_form.html",
+        {
+            "request": request,
+            "admin": admin,
+            "categories": categories,
+            "opportunity": opp,
+            "statuses": list(OpportunityStatus),
+            "verifications": list(VerificationStatus),
+            "error": None,
+            "created": created == "1",
+        },
+    )
+
+
+@router.post("/opportunities/{opp_id}/edit", response_class=HTMLResponse)
+async def opportunity_edit_submit(
+    opp_id: int,
+    request: Request,
+    admin: AdminUser = Depends(current_admin),
+    session: AsyncSession = Depends(get_session),
+    name: str = Form(...),
+    slug: str = Form(...),
+    description: str = Form(...),
+    official_url: str = Form(""),
+    how_it_works: str = Form(""),
+    requirements: str = Form(""),
+    reward_info: str = Form(""),
+    category_id: str = Form(""),
+    status: str = Form("needs_verification"),
+    verification_status: str = Form("unverified"),
+    risk_score: str = Form(""),
+    is_free: str = Form(""),
+    requires_deposit: str = Form(""),
+    icon_url: str = Form(""),
+    requires_kyc: str = Form(""),
+):
+    result = await session.execute(
+        select(Opportunity).where(Opportunity.id == opp_id)
+    )
+    opp = result.scalars().first()
+    if not opp:
+        raise HTTPException(status_code=404, detail="Opportunity not found")
+
+    # Slug must be non-empty; auto-generate if blank
+    clean_slug = slugify(slug) if slug.strip() else slugify(name)
+
+    # Slug uniqueness check (excluding current)
+    dupe = await session.execute(
+        select(Opportunity)
+        .where(Opportunity.slug == clean_slug)
+        .where(Opportunity.id != opp_id)
+    )
+    if dupe.scalars().first():
+        cats = await session.execute(select(Category).order_by(Category.name))
+        return templates.TemplateResponse(
+            "admin/opportunity_form.html",
+            {
+                "request": request,
+                "admin": admin,
+                "categories": cats.scalars().all(),
+                "opportunity": opp,
+                "statuses": list(OpportunityStatus),
+                "verifications": list(VerificationStatus),
+                "error": f"Slug '{clean_slug}' is already used.",
+            },
+            status_code=400,
+        )
+
+    try:
+        status_enum = OpportunityStatus(status)
+    except ValueError:
+        status_enum = OpportunityStatus.NEEDS_VERIFICATION
+
+    try:
+        verification_enum = VerificationStatus(verification_status)
+    except ValueError:
+        verification_enum = VerificationStatus.UNVERIFIED
+
+    risk_score_int = None
+    if risk_score.strip():
+        try:
+            risk_score_int = int(risk_score)
+            risk_score_int = max(0, min(10, risk_score_int))
+        except ValueError:
+            risk_score_int = None
+
+    cat_id_int = None
+    if category_id.strip():
+        try:
+            cat_id_int = int(category_id)
+        except ValueError:
+            cat_id_int = None
+
+    # Auto-fetch icon only when:
+    #   - official_url changed, OR
+    #   - icon_url is currently empty AND official_url is set
+    clean_official = official_url.strip()
+    old_official = opp.official_url or ""
+    url_changed = clean_official != old_official
+
+    if clean_official and (url_changed or not opp.icon_url):
+        try:
+            fetched = await fetch_favicon(clean_official)
+            if fetched:
+                opp.icon_url = fetched
+        except Exception:
+            pass  # keep existing icon_url on failure
+
+        # Manual override: if the admin pasted an icon URL, use it
+    if icon_url.strip():
+        opp.icon_url = icon_url.strip()
+    opp.name = name.strip()
+    opp.slug = clean_slug
+    opp.description = description.strip()
+    opp.official_url = official_url.strip() or None
+    opp.how_it_works = how_it_works.strip() or None
+    opp.requirements = requirements.strip() or None
+    opp.reward_info = reward_info.strip() or None
+    opp.category_id = cat_id_int
+    opp.status = status_enum
+    opp.verification_status = verification_enum
+    opp.risk_score = risk_score_int
+    opp.is_free = bool(is_free)
+    opp.requires_deposit = bool(requires_deposit)
+    opp.requires_kyc = bool(requires_kyc) if requires_kyc else None
+    opp.updated_at = datetime.now(timezone.utc)
+
+    session.add(opp)
+    await session.commit()
+
+    return RedirectResponse(
+        url=f"{settings.admin_url_prefix}/opportunities/{opp.id}/edit?saved=1",
+        status_code=303,
+    )
+
+
+@router.post("/opportunities/{opp_id}/status")
+async def opportunity_status_change(
+    opp_id: int,
+    admin: AdminUser = Depends(current_admin),
+    session: AsyncSession = Depends(get_session),
+    new_status: str = Form(...),
+):
+    result = await session.execute(
+        select(Opportunity).where(Opportunity.id == opp_id)
+    )
+    opp = result.scalars().first()
+    if not opp:
+        raise HTTPException(status_code=404, detail="Opportunity not found")
+
+    try:
+        opp.status = OpportunityStatus(new_status)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid status")
+
+    opp.updated_at = datetime.now(timezone.utc)
+    session.add(opp)
+    await session.commit()
+
+    return RedirectResponse(
+        url=f"{settings.admin_url_prefix}/opportunities",
+        status_code=303,
+    )
+
+
+@router.post("/opportunities/{opp_id}/delete")
+async def opportunity_delete(
+    opp_id: int,
+    admin: AdminUser = Depends(current_admin),
+    session: AsyncSession = Depends(get_session),
+):
+    result = await session.execute(
+        select(Opportunity).where(Opportunity.id == opp_id)
+    )
+    opp = result.scalars().first()
+    if not opp:
+        raise HTTPException(status_code=404, detail="Opportunity not found")
+
+    await session.delete(opp)
+    await session.commit()
+
+    return RedirectResponse(
+        url=f"{settings.admin_url_prefix}/opportunities",
+        status_code=303,
+    )

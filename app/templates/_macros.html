@@ -1,0 +1,106 @@
+{# ============================================================
+   Shared macros for Radar templates.
+   ============================================================ #}
+
+{% from "_icons.html" import icon_airdrop, icon_crypto, icon_referral, icon_jobs, icon_freelance, icon_giveaway, icon_web3, icon_course, icon_grant, icon_other %}
+
+
+{# Colored category pill with a dot and label. #}
+{% macro category_pill(cat, size="sm") %}
+    {% if cat %}
+        {% set color_map = {
+            'airdrop':    'bg-purple-500/90 text-white',
+            'crypto':     'bg-indigo-500/90 text-white',
+            'referral':   'bg-cyan-500/90 text-white',
+            'jobs':       'bg-blue-500/90 text-white',
+            'freelance':  'bg-teal-500/90 text-white',
+            'giveaway':   'bg-pink-500/90 text-white',
+            'web3':       'bg-cyan-500/90 text-white',
+            'course':     'bg-sky-500/90 text-white',
+            'grant':      'bg-slate-500/90 text-white',
+            'other':      'bg-slate-500/90 text-white',
+        } %}
+        {% set classes = color_map.get(cat.slug, 'bg-slate-500/90 text-white') %}
+        {% set pad = 'px-2.5 py-1 text-[11px]' if size == 'sm' else 'px-2 py-0.5 text-[10px]' %}
+        <span class="inline-flex items-center gap-1.5 rounded-full {{ pad }} font-medium {{ classes }}">
+            <span class="w-1.5 h-1.5 rounded-full bg-white/80"></span>
+            {{ cat.name }}
+        </span>
+    {% endif %}
+{% endmacro %}
+
+
+{# Tinted status pill with a colored dot and text. #}
+{% macro status_pill_tinted(status, label) %}
+    {% set style_map = {
+        'active':             'bg-green-500/15 text-green-400 border-green-500/30',
+        'needs_verification': 'bg-yellow-500/15 text-yellow-400 border-yellow-500/30',
+        'high_risk':          'bg-red-500/15 text-red-400 border-red-500/30',
+        'closed':             'bg-red-500/15 text-red-400 border-red-500/30',
+        'information_only':   'bg-blue-500/15 text-blue-400 border-blue-500/30',
+    } %}
+    {% set dot_map = {
+        'active':             'bg-green-400',
+        'needs_verification': 'bg-yellow-400',
+        'high_risk':          'bg-red-400',
+        'closed':             'bg-red-400',
+        'information_only':   'bg-blue-400',
+    } %}
+    {% set classes = style_map.get(status, 'bg-slate-500/15 text-slate-300 border-slate-500/30') %}
+    {% set dot = dot_map.get(status, 'bg-slate-400') %}
+    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-[10px] font-medium {{ classes }}">
+        <span class="w-1.5 h-1.5 rounded-full {{ dot }}"></span>
+        {{ label }}
+    </span>
+{% endmacro %}
+
+
+{# Legacy simple status pill (kept for compatibility). #}
+{% macro status_pill(label, color="green") %}
+    {% set color_map = {
+        'green':  'bg-green-500/90 text-white',
+        'yellow': 'bg-yellow-500/90 text-black',
+        'red':    'bg-red-500/90 text-white',
+        'blue':   'bg-blue-500/90 text-white',
+        'gray':   'bg-slate-500/90 text-white',
+    } %}
+    {% set classes = color_map.get(color, 'bg-slate-500/90 text-white') %}
+    <span class="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-medium {{ classes }}">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-2.5 h-2.5" aria-hidden="true">
+            <path d="M13 2L3 14h7l-1 8 10-12h-7l1-8z"/>
+        </svg>
+        {{ label }}
+    </span>
+{% endmacro %}
+
+
+{# Renders a category icon SVG by slug. #}
+{% macro category_icon(slug, class="w-5 h-5") %}
+    {% if slug == 'airdrop' %}{{ icon_airdrop(class=class) }}
+    {% elif slug == 'crypto' %}{{ icon_crypto(class=class) }}
+    {% elif slug == 'referral' %}{{ icon_referral(class=class) }}
+    {% elif slug == 'jobs' %}{{ icon_jobs(class=class) }}
+    {% elif slug == 'freelance' %}{{ icon_freelance(class=class) }}
+    {% elif slug == 'giveaway' %}{{ icon_giveaway(class=class) }}
+    {% elif slug == 'web3' %}{{ icon_web3(class=class) }}
+    {% elif slug == 'course' %}{{ icon_course(class=class) }}
+    {% elif slug == 'grant' %}{{ icon_grant(class=class) }}
+    {% else %}{{ icon_other(class=class) }}
+    {% endif %}
+{% endmacro %}
+
+
+{# Returns a solid bg color class based on category slug. #}
+{% macro category_bg(slug) %}
+    {%- if slug == 'airdrop' -%}bg-purple-500
+    {%- elif slug == 'crypto' -%}bg-indigo-500
+    {%- elif slug == 'referral' -%}bg-cyan-500
+    {%- elif slug == 'jobs' -%}bg-blue-500
+    {%- elif slug == 'freelance' -%}bg-teal-500
+    {%- elif slug == 'giveaway' -%}bg-pink-500
+    {%- elif slug == 'web3' -%}bg-cyan-500
+    {%- elif slug == 'course' -%}bg-sky-500
+    {%- elif slug == 'grant' -%}bg-slate-500
+    {%- else -%}bg-slate-500
+    {%- endif -%}
+{% endmacro %}

@@ -1,0 +1,201 @@
+{% extends "base.html" %}
+
+{% block title %}Utility Toolbox — Radar{% endblock %}
+
+{% block content %}
+{% from "_icons.html" import icon_search, icon_arrow_right, icon_chevron, icon_password, icon_base64, icon_url, icon_hash, icon_uuid, icon_timestamp, icon_regex, icon_toolbox_grid %}
+{% from "_macros.html" import category_icon %}
+
+<section>
+    <!-- Two-column hero -->
+    <header class="mb-6 grid md:grid-cols-2 gap-6 md:gap-10 items-center">
+        <!-- Left: headline, description, search -->
+        <div>
+            <h1 class="text-3xl md:text-4xl font-bold mb-3">
+                What tool can Radar help you with today?
+            </h1>
+            <p class="text-radar-muted text-sm mb-6 max-w-lg">
+                A collection of useful tools for developers, security, and everyday tasks.
+                Everything runs in your browser — nothing is sent to our servers.
+            </p>
+
+            <form method="get" action="/tools" class="max-w-lg">
+                {% if current_category and current_category != 'all' %}
+                    <input type="hidden" name="category" value="{{ current_category }}" />
+                {% endif %}
+                <div class="flex gap-2">
+                    <input
+                        type="text"
+                        name="q"
+                        value="{{ search_query }}"
+                        placeholder="Search tools..."
+                        class="flex-1 bg-radar-panel border border-radar-border rounded-md px-4 py-2.5 text-sm focus:border-radar-accent outline-none"
+                    />
+                    <button
+                        type="submit"
+                        aria-label="Search tools"
+                        class="bg-radar-accent text-black px-4 rounded-md hover:bg-radar-accentSoft transition flex items-center justify-center"
+                    >
+                        {{ icon_search(class="w-4 h-4") }}
+                    </button>
+                </div>
+            </form>
+        </div>
+
+        <!-- Right: illustration -->
+        <div class="hidden md:flex items-center justify-center">
+            <div class="w-full max-w-xs">
+                {{ icon_toolbox_grid(class="w-full h-auto") }}
+            </div>
+        </div>
+    </header>
+
+    <!-- Category filter -->
+    <div class="flex flex-wrap items-center gap-2 mb-4">
+        {% for slug, label in categories %}
+            <a href="/tools{% if slug != 'all' %}?category={{ slug }}{% endif %}{% if search_query %}{% if slug != 'all' %}&{% else %}?{% endif %}q={{ search_query }}{% endif %}"
+               class="text-xs px-3 py-1.5 rounded-full border transition
+               {% if current_category == slug %}
+                   border-radar-accent text-radar-accent bg-radar-accent/10
+               {% else %}
+                   border-radar-border text-radar-muted hover:text-radar-text hover:border-radar-accent/50
+               {% endif %}">
+                {{ label }}
+            </a>
+        {% endfor %}
+    </div>
+
+    <!-- Result count -->
+    <div class="text-radar-muted text-sm mb-4">
+        {% if search_query or current_category != 'all' %}
+            {{ total }} tool{{ "" if total == 1 else "s" }} found
+        {% else %}
+            All Tools ({{ total }})
+        {% endif %}
+    </div>
+
+    <!-- Tool grid -->
+    {% if tools %}
+        <div class="grid grid-cols-2 md:grid-cols-3 gap-3 md:gap-4">
+            {% for tool in tools %}
+                <a href="/tools/{{ tool.slug }}"
+                   class="group border border-radar-accent/20 bg-radar-accent/5 rounded-lg p-5 hover:border-radar-accent/60 hover:bg-radar-accent/10 transition flex flex-col gap-3 min-h-[120px]">
+                    <div class="w-10 h-10 rounded-md bg-radar-accentSoft flex items-center justify-center text-black shrink-0">
+                        {% if tool.slug == 'password' %}{{ icon_password(class="w-5 h-5") }}
+                        {% elif tool.slug == 'base64' %}{{ icon_base64(class="w-5 h-5") }}
+                        {% elif tool.slug == 'url' %}{{ icon_url(class="w-5 h-5") }}
+                        {% elif tool.slug == 'hash' %}{{ icon_hash(class="w-5 h-5") }}
+                        {% elif tool.slug == 'uuid' %}{{ icon_uuid(class="w-5 h-5") }}
+                        {% elif tool.slug == 'timestamp' %}{{ icon_timestamp(class="w-5 h-5") }}
+                        {% elif tool.slug == 'regex' %}{{ icon_regex(class="w-5 h-5") }}
+                        {% endif %}
+                    </div>
+                    <div class="text-sm font-semibold text-radar-text group-hover:text-radar-accent transition">
+                        {{ tool.name }}
+                    </div>
+                </a>
+            {% endfor %}
+
+            <!-- Suggest a tool card -->
+            <button type="button" id="open-suggest-modal"
+                    class="border border-dashed border-radar-border rounded-lg p-5 hover:border-radar-accent/60 transition flex flex-col gap-3 min-h-[120px] text-left bg-radar-panel/40">
+                <div class="w-10 h-10 rounded-md bg-radar-accent/10 border border-radar-accent/30 flex items-center justify-center text-radar-accent shrink-0 text-lg font-bold">
+                    +
+                </div>
+                <div>
+                    <div class="text-sm font-semibold text-radar-text">Suggest a Tool</div>
+                    <div class="text-xs text-radar-muted mt-1">Help shape the Radar Toolbox.</div>
+                </div>
+            </button>
+        </div>
+    {% else %}
+        <div class="border border-radar-border rounded-lg p-8 text-center text-radar-muted">
+            <p class="mb-2">No tools match your search.</p>
+            <p class="text-xs">
+                <a href="/tools" class="text-radar-accent hover:underline">Clear search</a>
+                to see everything.
+            </p>
+        </div>
+    {% endif %}
+</section>
+
+<!-- Suggest a tool modal -->
+<div id="suggest-modal" class="hidden fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+    <div class="bg-radar-panel border border-radar-border rounded-lg max-w-lg w-full max-h-[90vh] overflow-y-auto">
+        <div class="flex items-center justify-between p-5 border-b border-radar-border">
+            <div>
+                <h3 class="text-base font-semibold">Suggest a Tool</h3>
+                <p class="text-xs text-radar-muted mt-1">Have an idea? Help shape the Radar Toolbox.</p>
+            </div>
+            <button type="button" id="close-suggest-modal" class="text-radar-muted hover:text-radar-text text-xl leading-none">×</button>
+        </div>
+
+        <form id="suggest-form" class="p-5 space-y-4">
+            <!-- Honeypot -->
+            <div style="position:absolute;left:-9999px;" aria-hidden="true">
+                <label>Website</label>
+                <input type="text" name="website" tabindex="-1" autocomplete="off" />
+            </div>
+
+            <div>
+                <label class="block text-xs text-radar-muted mb-1">Tool name (optional)</label>
+                <input type="text" name="tool_name" maxlength="100" placeholder="e.g., JWT Decoder"
+                       class="w-full bg-radar-bg border border-radar-border rounded-md px-3 py-2 text-sm focus:border-radar-accent outline-none" />
+            </div>
+
+            <div>
+                <label class="block text-xs text-radar-muted mb-1">Category</label>
+                <select name="category" required class="w-full bg-radar-bg border border-radar-border rounded-md px-3 py-2 text-sm focus:border-radar-accent outline-none">
+                    <option value="other">Other</option>
+                    <option value="security">Security</option>
+                    <option value="conversions">Conversions</option>
+                    <option value="developer">Developer</option>
+                </select>
+            </div>
+
+            <div>
+                <label class="block text-xs text-radar-muted mb-1">What should the tool do? <span class="text-red-400">*</span></label>
+                <textarea name="description" required minlength="10" maxlength="2000" rows="4"
+                          placeholder="Describe the tool and the problem it would solve."
+                          class="w-full bg-radar-bg border border-radar-border rounded-md px-3 py-2 text-sm focus:border-radar-accent outline-none resize-y"></textarea>
+                <div class="text-xs text-radar-muted mt-1">Minimum 10 characters.</div>
+            </div>
+
+            <div>
+                <label class="block text-xs text-radar-muted mb-1">Why would it help? (optional)</label>
+                <textarea name="reason" maxlength="1000" rows="2"
+                          placeholder="How would this improve your workflow?"
+                          class="w-full bg-radar-bg border border-radar-border rounded-md px-3 py-2 text-sm focus:border-radar-accent outline-none resize-y"></textarea>
+            </div>
+
+            <div>
+                <label class="block text-xs text-radar-muted mb-1">Reference URL (optional)</label>
+                <input type="url" name="reference_url" maxlength="500" placeholder="https://..."
+                       class="w-full bg-radar-bg border border-radar-border rounded-md px-3 py-2 text-sm font-mono focus:border-radar-accent outline-none" />
+            </div>
+
+            <div>
+                <label class="block text-xs text-radar-muted mb-1">Email (optional)</label>
+                <input type="email" name="email" maxlength="200" placeholder="Only if you'd like a reply"
+                       class="w-full bg-radar-bg border border-radar-border rounded-md px-3 py-2 text-sm focus:border-radar-accent outline-none" />
+            </div>
+
+            <p class="text-xs text-radar-muted">
+                Suggestions help guide future development. Submitting one doesn't guarantee the tool will be built.
+            </p>
+
+            <div id="suggest-error" class="hidden text-xs text-red-400 bg-red-400/5 border border-red-400/30 rounded-md p-3"></div>
+            <div id="suggest-success" class="hidden text-xs text-green-400 bg-green-400/5 border border-green-400/30 rounded-md p-3"></div>
+
+            <div class="flex justify-end gap-2 pt-2">
+                <button type="button" id="cancel-suggest" class="text-radar-muted hover:text-radar-text text-sm px-4 py-2">Cancel</button>
+                <button type="submit" id="submit-suggest" class="bg-radar-accent text-black font-medium px-4 py-2 rounded-md hover:bg-radar-accentSoft text-sm">Send suggestion</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/tool-suggestions.js"></script>
+{% endblock %}

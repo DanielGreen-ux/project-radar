@@ -1,0 +1,249 @@
+from fastapi import APIRouter, Request, Depends, Query, HTTPException
+from fastapi.responses import HTMLResponse
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select, func, or_, and_
+from sqlalchemy.orm import selectinload
+
+from app.database import get_session
+from app.models import Opportunity, Category, OpportunityStatus
+from app.templates_config import templates
+from app.services.times import relative_time
+
+router = APIRouter(prefix="/opportunities", tags=["opportunities"])
+
+
+STATUS_META = {
+    "active":              {"label": "Active",           "color": "text-green-400 border-green-400/30 bg-green-400/10"},
+    "needs_verification":  {"label": "Needs Verification","color": "text-yellow-400 border-yellow-400/30 bg-yellow-400/10"},
+    "closed":              {"label": "Closed",           "color": "text-red-400 border-red-400/30 bg-red-400/10"},
+    "high_risk":           {"label": "High Risk",        "color": "text-red-400 border-red-400/30 bg-red-400/10"},
+    "information_only":    {"label": "Information Only", "color": "text-blue-400 border-blue-400/30 bg-blue-400/10"},
+}
+
+PER_PAGE = 12
+
+PRIMARY_SLUGS = {"crypto", "airdrop", "referral", "jobs", "freelance", "course"}
+
+def compute_risk_level(score):
+    """Map a 0–10 risk_score to a label. Returns None if no score."""
+    if score is None:
+        return None
+    if score <= 3:
+        return "low"
+    if score <= 7:
+        return "medium"
+    return "high"
+
+
+@router.get("", response_class=HTMLResponse)
+async def list_opportunities(
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+    category: str | None = Query(None),
+    status: str | None = Query(None),
+    risk_level: str | None = Query(None),
+    sort: str = Query("newest"),
+    q: str | None = Query(None),
+    page: int = Query(1, ge=1),
+):
+    # --- Build the base query ---
+    query = select(Opportunity).options(selectinload(Opportunity.category))
+    count_query = select(func.count(Opportunity.id))
+
+    # Category filter
+    if category:
+        query = query.join(Category).where(Category.slug == category)
+        count_query = count_query.join(Category).where(Category.slug == category)
+
+    # Status filter
+    if status:
+        try:
+            status_enum = OpportunityStatus(status)
+            query = query.where(Opportunity.status == status_enum)
+            count_query = count_query.where(Opportunity.status == status_enum)
+        except ValueError:
+            pass
+
+    # Risk level filter (derived from risk_score)
+    if risk_level == "low":
+        clause = or_(
+            Opportunity.risk_score.is_(None),
+            Opportunity.risk_score <= 3,
+        )
+        query = query.where(clause)
+        count_query = count_query.where(clause)
+    elif risk_level == "medium":
+        clause = and_(
+            Opportunity.risk_score >= 4,
+            Opportunity.risk_score <= 7,
+        )
+        query = query.where(clause)
+        count_query = count_query.where(clause)
+    elif risk_level == "high":
+        clause = Opportunity.risk_score >= 8
+        query = query.where(clause)
+        count_query = count_query.where(clause)
+
+    # Text search
+    if q and q.strip():
+        term = f"%{q.strip().lower()}%"
+        search_clause = or_(
+            func.lower(Opportunity.name).like(term),
+            func.lower(Opportunity.description).like(term),
+        )
+        query = query.where(search_clause)
+        count_query = count_query.where(search_clause)
+
+    # --- Total count ---
+    total = (await session.execute(count_query)).scalar_one()
+
+    # --- Sort ---
+    if sort == "oldest":
+        query = query.order_by(Opportunity.created_at.asc())
+    elif sort == "name":
+        query = query.order_by(func.lower(Opportunity.name).asc())
+    else:
+        query = query.order_by(Opportunity.created_at.desc())
+
+    # --- Paginate ---
+    offset = (page - 1) * PER_PAGE
+    query = query.offset(offset).limit(PER_PAGE)
+    result = await session.execute(query)
+    opportunities = result.scalars().all()
+
+    total_pages = max(1, (total + PER_PAGE - 1) // PER_PAGE)
+
+    # --- Categories for filter pills ---
+    cat_result = await session.execute(select(Category).order_by(Category.name))
+    categories = cat_result.scalars().all()
+
+    primary_cats = [c for c in categories if c.slug in PRIMARY_SLUGS]
+    other_cats = [c for c in categories if c.slug not in PRIMARY_SLUGS]
+
+    # Compute risk level per opportunity (for display in cards)
+    risk_levels = {opp.id: compute_risk_level(opp.risk_score) for opp in opportunities}
+    # Compute relative times and risk indicator counts for each card
+    opp_times = {
+        opp.id: relative_time(opp.updated_at or opp.created_at)
+        for opp in opportunities
+    }
+
+    # Count risk indicators per opportunity (already loaded? no — need to load)
+    # We need to count without triggering N+1. Let's do a single grouped query.
+    from app.models import RiskIndicator
+    opp_ids = [opp.id for opp in opportunities]
+    risk_counts = {}
+    if opp_ids:
+        count_result = await session.execute(
+            select(RiskIndicator.opportunity_id, func.count(RiskIndicator.id))
+            .where(RiskIndicator.opportunity_id.in_(opp_ids))
+            .group_by(RiskIndicator.opportunity_id)
+        )
+        risk_counts = {row[0]: row[1] for row in count_result.all()}
+    return templates.TemplateResponse(
+        "opportunities/list.html",
+        {
+            "request": request,
+            "opportunities": opportunities,
+            "status_meta": STATUS_META,
+            "categories": categories,
+            "primary_categories": primary_cats,
+            "other_categories": other_cats,
+            "total": total,
+            "page": page,
+            "total_pages": total_pages,
+            "per_page": PER_PAGE,
+            "selected_category": category,
+            "selected_status": status,
+            "selected_risk": risk_level,
+            "selected_sort": sort,
+            "search_query": q or "",
+            "risk_levels": risk_levels,
+            "opp_times": opp_times,
+            "risk_counts": risk_counts,
+        },
+    )
+
+
+@router.get("/{slug}", response_class=HTMLResponse)
+async def opportunity_detail(
+    slug: str,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+):
+    result = await session.execute(
+        select(Opportunity)
+        .options(
+            selectinload(Opportunity.category),
+            selectinload(Opportunity.risk_indicators),
+            selectinload(Opportunity.sources),
+            selectinload(Opportunity.reports),
+        )
+        .where(Opportunity.slug == slug)
+    )
+    opportunity = result.scalars().first()
+
+    if not opportunity:
+        raise HTTPException(status_code=404, detail="Opportunity not found")
+
+    # Only show approved community reports publicly
+    approved_reports = [
+        r for r in opportunity.reports
+        if r.moderation_state.value == "approved"
+    ]
+    approved_reports.sort(key=lambda r: r.created_at, reverse=True)
+
+    total_approved = len(approved_reports)
+    approved_reports = approved_reports[:3]
+
+    # Sort risk indicators by severity (high first)
+    severity_order = {"high": 0, "medium": 1, "low": 2, "info": 3}
+    sorted_risks = sorted(
+        opportunity.risk_indicators,
+        key=lambda r: severity_order.get(r.severity.value, 99),
+    )
+
+    return templates.TemplateResponse(
+        "opportunities/detail.html",
+        {
+            "request": request,
+            "opp": opportunity,
+            "status_meta": STATUS_META,
+            "approved_reports": approved_reports,
+            "total_approved": total_approved,
+            "sorted_risks": sorted_risks,
+        },
+    )
+
+
+@router.get("/{slug}/reports", response_class=HTMLResponse)
+async def opportunity_reports(
+    slug: str,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+):
+    result = await session.execute(
+        select(Opportunity)
+        .options(selectinload(Opportunity.reports))
+        .where(Opportunity.slug == slug)
+    )
+    opportunity = result.scalars().first()
+
+    if not opportunity:
+        raise HTTPException(status_code=404, detail="Opportunity not found")
+
+    approved_reports = [
+        r for r in opportunity.reports
+        if r.moderation_state.value == "approved"
+    ]
+    approved_reports.sort(key=lambda r: r.created_at, reverse=True)
+
+    return templates.TemplateResponse(
+        "opportunities/reports.html",
+        {
+            "request": request,
+            "opp": opportunity,
+            "approved_reports": approved_reports,
+            "total_approved": len(approved_reports),
+        },
+    )

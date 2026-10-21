@@ -1,0 +1,122 @@
+{% extends "admin_base.html" %}
+
+{% block title %}Reports — Radar Console{% endblock %}
+
+{% block content %}
+<header class="mb-6">
+    <h1 class="text-2xl font-bold mb-1">Community Reports</h1>
+    <p class="text-radar-muted text-sm">Review and moderate submitted reports.</p>
+</header>
+
+<!-- Filter tabs -->
+<div class="flex flex-wrap gap-2 mb-6 border-b border-radar-border pb-3">
+    {% set tabs = [("pending", "Pending"), ("approved", "Approved"), ("rejected", "Rejected"), ("flagged", "Flagged")] %}
+    {% for key, label in tabs %}
+        <a href="{{ settings.admin_url_prefix }}/reports?status={{ key }}"
+           class="text-xs px-3 py-1.5 rounded-md border transition
+           {% if current_filter == key %}
+               border-radar-accent text-radar-accent bg-radar-accent/10
+           {% else %}
+               border-radar-border text-radar-muted hover:text-radar-text hover:border-radar-accent/40
+           {% endif %}">
+            {{ label }}
+            <span class="ml-1 opacity-70">{{ counts.get(key, 0) }}</span>
+        </a>
+    {% endfor %}
+</div>
+
+{% if not reports %}
+    <div class="border border-radar-border rounded-lg p-8 text-center bg-radar-panel">
+        <p class="text-sm text-radar-muted">No reports in this queue.</p>
+    </div>
+{% else %}
+    <div class="space-y-3">
+        {% for report in reports %}
+            {% set opp = opportunities_map.get(report.opportunity_id) %}
+            <article class="border border-radar-border rounded-lg p-4 bg-radar-panel">
+                <div class="flex flex-wrap items-start justify-between gap-3 mb-3">
+                    <div class="min-w-0 flex-1">
+                        <div class="flex flex-wrap items-center gap-2 mb-1">
+                            <span class="text-xs px-2 py-0.5 rounded border
+                                {% if report.report_type.value == 'payment_received' %}
+                                    border-green-400/30 text-green-400
+                                {% elif report.report_type.value in ['withdrawal_issue', 'suspicious_activity'] %}
+                                    border-red-400/30 text-red-400
+                                {% elif report.report_type.value == 'referral_reward' %}
+                                    border-blue-400/30 text-blue-400
+                                {% else %}
+                                    border-radar-border text-radar-muted
+                                {% endif %}">
+                                {{ report.report_type.value.replace("_", " ") }}
+                            </span>
+                            {% if opp %}
+                                <a href="/opportunities/{{ opp.slug }}" target="_blank"
+                                   class="text-xs text-radar-accent hover:underline">
+                                    {{ opp.name }} ↗
+                                </a>
+                            {% else %}
+                                <span class="text-xs text-radar-muted">(opportunity deleted)</span>
+                            {% endif %}
+                            <span class="text-xs text-radar-muted">
+                                · {{ report.created_at.strftime("%b %d, %Y %H:%M") }}
+                            </span>
+                        </div>
+                        <div class="text-xs text-radar-muted mb-2">
+                            {{ report.display_name or "Anonymous" }}
+                            {% if report.user_agent %}
+                                · <span class="opacity-60">{{ report.user_agent[:60] }}…</span>
+                            {% endif %}
+                        </div>
+                        <p class="text-sm text-radar-text whitespace-pre-line">{{ report.body }}</p>
+                        {% if report.moderator_note %}
+                            <div class="mt-2 text-xs text-radar-muted border-l-2 border-radar-border pl-3">
+                                <strong>Moderator note:</strong> {{ report.moderator_note }}
+                            </div>
+                        {% endif %}
+                    </div>
+                    <div class="text-xs text-radar-muted shrink-0">
+                        ID: {{ report.id }}
+                    </div>
+                </div>
+
+                {% if report.moderation_state.value == 'pending' %}
+                    <div class="flex flex-wrap gap-2 pt-3 border-t border-radar-border">
+                        <form method="post" action="{{ settings.admin_url_prefix }}/reports/{{ report.id }}/approve" class="flex flex-1 gap-2 min-w-[300px]">
+                            <input
+                                type="text"
+                                name="moderator_note"
+                                placeholder="Optional note (approval)"
+                                class="flex-1 bg-radar-bg border border-radar-border rounded-md px-3 py-1.5 text-xs focus:border-radar-accent outline-none"
+                            />
+                            <button type="submit" class="bg-green-500/20 border border-green-400/40 text-green-400 font-medium px-3 py-1.5 rounded-md text-xs hover:bg-green-500/30">
+                                ✓ Approve
+                            </button>
+                        </form>
+                        <form method="post" action="{{ settings.admin_url_prefix }}/reports/{{ report.id }}/reject" class="flex flex-1 gap-2 min-w-[300px]">
+                            <input
+                                type="text"
+                                name="moderator_note"
+                                placeholder="Optional note (rejection)"
+                                class="flex-1 bg-radar-bg border border-radar-border rounded-md px-3 py-1.5 text-xs focus:border-radar-accent outline-none"
+                            />
+                            <button type="submit" class="bg-red-500/20 border border-red-400/40 text-red-400 font-medium px-3 py-1.5 rounded-md text-xs hover:bg-red-500/30">
+                                ✕ Reject
+                            </button>
+                        </form>
+                    </div>
+                {% elif report.moderation_state.value == 'approved' %}
+                    <div class="pt-3 border-t border-radar-border text-xs text-green-400">
+                        ✓ Approved
+                        {% if report.moderator_note %} — {{ report.moderator_note }}{% endif %}
+                    </div>
+                {% elif report.moderation_state.value == 'rejected' %}
+                    <div class="pt-3 border-t border-radar-border text-xs text-red-400">
+                        ✕ Rejected
+                        {% if report.moderator_note %} — {{ report.moderator_note }}{% endif %}
+                    </div>
+                {% endif %}
+            </article>
+        {% endfor %}
+    </div>
+{% endif %}
+{% endblock %}

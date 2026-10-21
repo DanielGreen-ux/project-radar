@@ -1,0 +1,219 @@
+{% extends "admin_base.html" %}
+
+{% block title %}{{ "Edit" if opportunity else "New" }} Opportunity — Radar Console{% endblock %}
+
+{% block content %}
+{% if opportunity %}
+    {% set action = settings.admin_url_prefix ~ "/opportunities/" ~ opportunity.id ~ "/edit" %}
+    {% set v_name = opportunity.name %}
+    {% set v_slug = opportunity.slug %}
+    {% set v_icon_url = opportunity.icon_url or "" %}
+    {% set v_description = opportunity.description %}
+    {% set v_official_url = opportunity.official_url or "" %}
+    {% set v_how_it_works = opportunity.how_it_works or "" %}
+    {% set v_requirements = opportunity.requirements or "" %}
+    {% set v_reward_info = opportunity.reward_info or "" %}
+    {% set v_category_id = opportunity.category_id %}
+    {% set v_status = opportunity.status.value %}
+    {% set v_verification = opportunity.verification_status.value %}
+    {% set v_risk = opportunity.risk_score if opportunity.risk_score is not none else "" %}
+    {% set v_is_free = opportunity.is_free %}
+    {% set v_requires_deposit = opportunity.requires_deposit %}
+    {% set v_requires_kyc = opportunity.requires_kyc %}
+{% else %}
+    {% set action = settings.admin_url_prefix ~ "/opportunities/new" %}
+    {% set fd = form_data or {} %}
+    {% set v_name = fd.get("name", "") %}
+    {% set v_slug = "" %}
+    {% set v_icon_url = fd.get("icon_url", "") %}
+    {% set v_description = fd.get("description", "") %}
+    {% set v_official_url = fd.get("official_url", "") %}
+    {% set v_how_it_works = fd.get("how_it_works", "") %}
+    {% set v_requirements = fd.get("requirements", "") %}
+    {% set v_reward_info = fd.get("reward_info", "") %}
+    {% set v_category_id = fd.get("category_id") %}
+    {% set v_status = fd.get("status", "needs_verification") %}
+    {% set v_verification = fd.get("verification_status", "unverified") %}
+    {% set v_risk = fd.get("risk_score", "") %}
+    {% set v_is_free = fd.get("is_free", True) %}
+    {% set v_requires_deposit = fd.get("requires_deposit", False) %}
+    {% set v_requires_kyc = fd.get("requires_kyc", False) %}
+{% endif %}
+
+<div class="mb-6">
+    <a href="{{ settings.admin_url_prefix }}/opportunities" class="text-radar-muted text-sm hover:text-radar-text">
+        ← Back to opportunities
+    </a>
+</div>
+
+<header class="mb-6">
+    <h1 class="text-2xl font-bold mb-1">{{ "Edit Opportunity" if opportunity else "New Opportunity" }}</h1>
+    {% if opportunity %}
+        <p class="text-radar-muted text-sm">
+            Slug: <span class="text-radar-text">{{ opportunity.slug }}</span>
+            · <a href="/opportunities/{{ opportunity.slug }}" target="_blank" class="text-radar-accent hover:underline">View public page ↗</a>
+        </p>
+    {% endif %}
+</header>
+
+{% if created %}
+    <div class="text-xs text-green-400 bg-green-400/5 border border-green-400/30 rounded-md p-3 mb-4">
+        ✓ Opportunity created successfully.
+    </div>
+{% endif %}
+
+{% if request.query_params.get("saved") %}
+    <div class="text-xs text-green-400 bg-green-400/5 border border-green-400/30 rounded-md p-3 mb-4">
+        ✓ Changes saved.
+    </div>
+{% endif %}
+
+{% if error %}
+    <div class="text-xs text-red-400 bg-red-400/5 border border-red-400/30 rounded-md p-3 mb-4">
+        {{ error }}
+    </div>
+{% endif %}
+
+<form method="post" action="{{ action }}" class="space-y-6 max-w-3xl">
+    <div class="border border-radar-border rounded-lg p-5 bg-radar-panel space-y-4">
+        <h2 class="text-sm font-semibold">Core information</h2>
+
+        <div>
+            <label class="block text-xs text-radar-muted mb-1">Name <span class="text-red-400">*</span></label>
+            <input type="text" name="name" value="{{ v_name }}" required
+                   class="w-full bg-radar-bg border border-radar-border rounded-md px-3 py-2 text-sm focus:border-radar-accent outline-none" />
+        </div>
+
+        {% if opportunity %}
+            <div>
+                <label class="block text-xs text-radar-muted mb-1">Slug</label>
+                <input type="text" name="slug" value="{{ v_slug }}"
+                       class="w-full bg-radar-bg border border-radar-border rounded-md px-3 py-2 text-sm font-mono focus:border-radar-accent outline-none" />
+                <p class="text-xs text-radar-muted mt-1">Must be unique. Lowercase, hyphens only.</p>
+            </div>
+        {% endif %}
+
+        <div>
+            <label class="block text-xs text-radar-muted mb-1">Description <span class="text-red-400">*</span></label>
+            <textarea name="description" required rows="4"
+                      class="w-full bg-radar-bg border border-radar-border rounded-md px-3 py-2 text-sm focus:border-radar-accent outline-none resize-y">{{ v_description }}</textarea>
+        </div>
+
+        <div>
+            <label class="block text-xs text-radar-muted mb-1">Official URL</label>
+            <input type="url" name="official_url" value="{{ v_official_url }}" placeholder="https://example.com"
+                   class="w-full bg-radar-bg border border-radar-border rounded-md px-3 py-2 text-sm font-mono focus:border-radar-accent outline-none" />
+            <p class="text-xs text-radar-muted mt-1">
+                Radar will try to fetch the site's icon automatically when you save.
+            </p>
+        </div>
+
+        <div>
+            <label class="block text-xs text-radar-muted mb-1">Icon URL (optional override)</label>
+            <input type="url" name="icon_url" value="{{ v_icon_url or '' }}" placeholder="Leave blank to auto-detect"
+                   class="w-full bg-radar-bg border border-radar-border rounded-md px-3 py-2 text-sm font-mono focus:border-radar-accent outline-none" />
+            {% if opportunity and opportunity.icon_url %}
+                <div class="flex items-center gap-2 mt-2">
+                    <img src="{{ opportunity.icon_url }}" alt="" class="w-8 h-8 rounded-md object-cover border border-radar-border" />
+                    <span class="text-xs text-radar-muted">Current icon</span>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="border border-radar-border rounded-lg p-5 bg-radar-panel space-y-4">
+        <h2 class="text-sm font-semibold">Details</h2>
+
+        <div>
+            <label class="block text-xs text-radar-muted mb-1">How it works</label>
+            <textarea name="how_it_works" rows="3"
+                      class="w-full bg-radar-bg border border-radar-border rounded-md px-3 py-2 text-sm focus:border-radar-accent outline-none resize-y">{{ v_how_it_works }}</textarea>
+        </div>
+
+        <div>
+            <label class="block text-xs text-radar-muted mb-1">Requirements</label>
+            <textarea name="requirements" rows="3"
+                      class="w-full bg-radar-bg border border-radar-border rounded-md px-3 py-2 text-sm focus:border-radar-accent outline-none resize-y">{{ v_requirements }}</textarea>
+        </div>
+
+        <div>
+            <label class="block text-xs text-radar-muted mb-1">Reward info</label>
+            <input type="text" name="reward_info" value="{{ v_reward_info }}" placeholder="Up to 40% commission" maxlength="60"
+                   class="w-full bg-radar-bg border border-radar-border rounded-md px-3 py-2 text-sm focus:border-radar-accent outline-none" />
+            <p class="text-xs text-radar-muted mt-1">
+                Keep it short — max 60 characters. Details belong in the description.
+            </p>
+        </div>
+    </div>
+
+    <div class="border border-radar-border rounded-lg p-5 bg-radar-panel space-y-4">
+        <h2 class="text-sm font-semibold">Classification</h2>
+
+        <div class="grid md:grid-cols-2 gap-4">
+            <div>
+                <label class="block text-xs text-radar-muted mb-1">Category</label>
+                <select name="category_id" class="w-full bg-radar-bg border border-radar-border rounded-md px-3 py-2 text-sm focus:border-radar-accent outline-none">
+                    <option value="">— None —</option>
+                    {% for cat in categories %}
+                        <option value="{{ cat.id }}" {% if v_category_id == cat.id %}selected{% endif %}>
+                            {{ cat.icon }} {{ cat.name }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div>
+                <label class="block text-xs text-radar-muted mb-1">Status</label>
+                <select name="status" class="w-full bg-radar-bg border border-radar-border rounded-md px-3 py-2 text-sm focus:border-radar-accent outline-none">
+                    {% for s in statuses %}
+                        <option value="{{ s.value }}" {% if v_status == s.value %}selected{% endif %}>
+                            {{ s.value.replace("_", " ") }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div>
+                <label class="block text-xs text-radar-muted mb-1">Verification status</label>
+                <select name="verification_status" class="w-full bg-radar-bg border border-radar-border rounded-md px-3 py-2 text-sm focus:border-radar-accent outline-none">
+                    {% for v in verifications %}
+                        <option value="{{ v.value }}" {% if v_verification == v.value %}selected{% endif %}>
+                            {{ v.value.replace("_", " ") }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div>
+                <label class="block text-xs text-radar-muted mb-1">Risk score (0–10)</label>
+                <input type="number" name="risk_score" min="0" max="10" value="{{ v_risk }}"
+                       class="w-full bg-radar-bg border border-radar-border rounded-md px-3 py-2 text-sm focus:border-radar-accent outline-none" />
+            </div>
+        </div>
+
+        <div class="flex flex-wrap gap-6 text-sm pt-2">
+            <label class="flex items-center gap-2">
+                <input type="checkbox" name="is_free" value="1" {% if v_is_free %}checked{% endif %} class="accent-radar-accent" />
+                Free to participate
+            </label>
+            <label class="flex items-center gap-2">
+                <input type="checkbox" name="requires_deposit" value="1" {% if v_requires_deposit %}checked{% endif %} class="accent-radar-accent" />
+                Requires deposit
+            </label>
+            <label class="flex items-center gap-2">
+                <input type="checkbox" name="requires_kyc" value="1" {% if v_requires_kyc %}checked{% endif %} class="accent-radar-accent" />
+                Requires KYC
+            </label>
+        </div>
+    </div>
+
+    <div class="flex justify-between items-center pt-2">
+        <a href="{{ settings.admin_url_prefix }}/opportunities" class="text-radar-muted hover:text-radar-text text-sm">
+            Cancel
+        </a>
+        <button type="submit" class="bg-radar-accent text-black font-medium px-5 py-2 rounded-md hover:bg-radar-accentSoft text-sm">
+            {{ "Save changes" if opportunity else "Create opportunity" }}
+        </button>
+    </div>
+</form>
+{% endblock %}

@@ -1,0 +1,178 @@
+{% extends "base.html" %}
+
+{% block title %}Community — Radar{% endblock %}
+{% block description %}Community experiences and reports from Radar users. Unverified user submissions, checked only for spam and abuse.{% endblock %}
+
+{% block content %}
+{% from "_icons.html" import icon_external, icon_alert %}
+
+{# max-w-7xl + px-6 matches the nav width. If base.html already pads <main>, drop px-6 here. #}
+<section class="max-w-7xl mx-auto px-6">
+    <!-- HERO -->
+    <div class="mb-6">
+        <div class="text-xs text-radar-accent uppercase tracking-widest mb-2">Community</div>
+        <h1 class="text-3xl md:text-4xl font-bold mb-2">Community experiences</h1>
+        <p class="text-radar-muted text-base max-w-2xl">
+            What people report about the opportunities they research on Radar.
+        </p>
+    </div>
+
+    <!-- TRUST + DISPUTE NOTICE -->
+    <div id="dispute-info" class="border border-[#4a4226] bg-radar-panel rounded-xl px-5 py-4 mb-8 flex items-start gap-3.5 scroll-mt-20">
+        <span class="text-[#e0b866] shrink-0 mt-0.5">{{ icon_alert(class="w-5 h-5") }}</span>
+        <div class="text-sm text-radar-muted leading-relaxed">
+            <p>
+                <span class="text-radar-text font-semibold">Reports are unverified.</span>
+                They are personal experiences submitted by users and checked only for spam and abuse.
+                They are not proof of legitimacy or wrongdoing.
+            </p>
+            <p class="mt-1.5">
+                If a report is inaccurate or missing important context, email
+                <a href="mailto:radar.complaints@gmail.com" class="text-radar-accent hover:underline">hello@radar.ng</a>
+                with the report details. We may edit, annotate, or remove reports where warranted.
+                Disputes are handled by email only.
+            </p>
+        </div>
+    </div>
+
+    <!-- TWO-COLUMN BODY (columns end level on large screens) -->
+    <div class="grid lg:grid-cols-3 gap-6 mb-10 lg:items-stretch">
+        <!-- LEFT: Reports -->
+        <section class="lg:col-span-2 flex">
+            <div class="border border-radar-border rounded-xl bg-radar-panel overflow-hidden flex flex-col w-full">
+                <div class="p-5 border-b border-radar-border">
+                    <div class="flex items-baseline justify-between mb-3.5">
+                        <h2 class="text-xl font-semibold">Recent reports</h2>
+                        <span class="text-xs text-radar-muted">Newest first</span>
+                    </div>
+                    <div class="flex gap-2 overflow-x-auto md:flex-wrap -mx-5 px-5 md:mx-0 md:px-0">
+                        {% for f in filters %}
+                            <a href="/community{% if f.key != 'all' %}?type={{ f.key }}{% endif %}"
+                               {% if f.active %}aria-current="true"{% endif %}
+                               class="text-[13px] px-3.5 py-2.5 md:py-1.5 rounded-full border transition whitespace-nowrap shrink-0
+                               {% if f.active %}
+                                   bg-green-600 border-green-600 text-black font-semibold
+                               {% else %}
+                                   border-radar-border text-radar-muted hover:text-radar-text hover:border-radar-accent/50
+                               {% endif %}">
+                                {{ f.label }}
+                            </a>
+                        {% endfor %}
+                    </div>
+                </div>
+
+                {% if reports_list %}
+                    <div class="divide-y divide-radar-border flex-1">
+                        {% for report in reports_list %}
+                            <article class="px-5 py-[18px]">
+                                <div class="flex items-start gap-3.5">
+                                    <div class="w-9 h-9 rounded-full bg-[#1c2b25] flex items-center justify-center text-sm font-bold text-[#c9d9d0] shrink-0" aria-hidden="true">
+                                        {{ (report.display_name or "A")[0] | upper }}
+                                    </div>
+                                    <div class="flex-1 min-w-0">
+                                        <div class="flex flex-wrap items-center gap-2.5 mb-2">
+                                            <span class="text-xs px-2.5 py-0.5 rounded-full border border-[#3a5045] text-[#c9d9d0]">
+                                                {{ report.report_type_label }}
+                                            </span>
+                                            <span class="text-xs text-[#e0b866]">Unverified</span>
+                                            <span class="text-xs text-radar-muted">{{ report.time_ago }}</span>
+                                        </div>
+                                        <p class="text-[15px] text-radar-text mb-2.5 leading-normal">{{ report.body }}</p>
+                                        <div class="flex flex-wrap items-center gap-2.5 text-xs">
+                                            {% if report.opportunity_slug %}
+                                                <a href="/opportunities/{{ report.opportunity_slug }}#reports" class="text-radar-accent hover:underline">
+                                                    {{ report.opportunity_name }} →
+                                                </a>
+                                            {% endif %}
+                                            <a href="mailto:hello@radar.ng?subject=Dispute%20report%20{{ report.id }}" class="text-radar-muted hover:text-radar-text">
+                                                Dispute
+                                            </a>
+                                        </div>
+                                    </div>
+                                </div>
+                            </article>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <div class="p-8 text-center text-radar-muted text-sm flex-1">
+                        No published reports for this filter yet.
+                    </div>
+                {% endif %}
+            </div>
+        </section>
+
+        <!-- RIGHT: Sidebar (last card stretches so both columns end together) -->
+        <aside class="flex flex-col gap-6">
+            <!-- X card -->
+            <div class="border border-radar-border rounded-xl bg-radar-panel p-5">
+                <div class="flex items-center gap-3 mb-3">
+                    <div class="w-10 h-10 rounded-lg bg-black border border-radar-border flex items-center justify-center text-radar-text">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-5 h-5" aria-hidden="true">
+                            <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/>
+                        </svg>
+                    </div>
+                    <div>
+                        <div class="text-sm font-bold text-radar-text">Radar updates on X</div>
+                        <div class="text-xs text-radar-muted">@RadarDiscover</div>
+                    </div>
+                </div>
+                <p class="text-[13px] text-radar-muted leading-normal mb-3.5">
+                    New features and announcements. Radar will never DM you or ask for your wallet.
+                </p>
+                <a href="https://x.com/RadarDiscover" target="_blank" rel="noopener noreferrer nofollow"
+                   class="flex items-center justify-center gap-2 bg-radar-accent text-black font-bold px-3 py-2.5 rounded-lg hover:bg-radar-accentSoft text-sm">
+                    Follow on X
+                    {{ icon_external(class="w-3 h-3") }}
+                </a>
+            </div>
+
+            <!-- Community Pulse -->
+            <div class="border border-radar-border rounded-xl bg-radar-panel overflow-hidden">
+                <div class="px-5 pt-[18px] pb-3">
+                    <h3 class="text-[17px] font-bold">Community pulse</h3>
+                    <div class="text-xs text-radar-muted mt-0.5">Recent activity across Radar</div>
+                </div>
+                {% if pulse_activities %}
+                    <div class="divide-y divide-radar-border border-t border-radar-border">
+                        {% for a in pulse_activities %}
+                            <div class="flex items-center justify-between gap-3 px-5 py-3 text-[13px]">
+                                <span class="text-radar-text truncate">{{ a.label }}</span>
+                                <span class="text-radar-muted shrink-0">{{ a.time_ago }}</span>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <div class="px-5 py-3 text-xs text-radar-muted border-t border-radar-border">No recent activity.</div>
+                {% endif %}
+            </div>
+
+            <!-- How reports work (stretches to end level with the reports list) -->
+            <div class="border border-radar-border rounded-xl bg-radar-panel p-5 lg:flex-1">
+                <h3 class="text-[17px] font-bold mb-3">How reports work</h3>
+                <ol class="text-[13px] text-radar-muted leading-7 list-decimal list-inside">
+                    <li>A user submits their experience.</li>
+                    <li>Admins check it for spam and abuse only.</li>
+                    <li>It is published labelled as unverified.</li>
+                </ol>
+            </div>
+        </aside>
+    </div>
+
+    <!-- MISSION -->
+    <section class="mb-4">
+        <div class="border border-radar-border rounded-xl bg-radar-panel px-6 md:px-8 py-7 flex flex-col md:flex-row md:items-center gap-4 md:gap-10">
+            <div class="flex-1">
+                <h2 class="text-xl font-bold mb-2">Why Radar exists</h2>
+                <p class="text-sm text-radar-muted leading-relaxed max-w-3xl">
+                    Radar helps people research unfamiliar online opportunities with technical checks
+                    and shared experiences. It cannot guarantee that any opportunity is legitimate.
+                    Use it as one input to your own decision.
+                </p>
+            </div>
+            <div class="font-bold text-radar-accent md:whitespace-nowrap">
+                Discover. Check. Research. Decide.
+            </div>
+        </div>
+    </section>
+</section>
+{% endblock %}

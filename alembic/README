@@ -1,0 +1,62 @@
+# Radar
+
+An online opportunity intelligence and security utility platform for the Nigerian market (and beyond).
+
+Radar helps users discover, research, and assess online opportunities before they spend time or money on them. It does not promise that an opportunity is legitimate. It collects useful information, identifies risk indicators, provides community reports, and clearly distinguishes between verified information, user-submitted information, and automated analysis.
+
+**Discover. Check. Research. Decide.**
+
+---
+
+## Features
+
+- **Opportunity Radar** — browse, filter, and search opportunities across crypto, airdrops, referrals, jobs, freelance, giveaways, web3, courses, and grants
+- **Opportunity Checker** — paste any URL for automated analysis (HTTPS, redirects, domain age, page metadata, payment keywords, other risk signals)
+- **Community Reporting** — users share firsthand experiences; reports are moderated before going public
+- **Utility Toolbox** — 7 in-browser tools (password generator, base64, URL encoding, hashing, UUID, timestamp, regex)
+- **Admin Console** — dedicated `/radar-console/` for moderation, opportunity CRUD, and platform statistics
+
+## Tech Stack
+
+- **Python 3.12** + **FastAPI**
+- **SQLModel** (SQLAlchemy + Pydantic)
+- **SQLite** (async via aiosqlite) — designed to migrate to PostgreSQL
+- **Jinja2** templates + **Tailwind CSS** (CDN for MVP)
+- **httpx**, **python-whois**, **beautifulsoup4**, **tldextract** for URL analysis
+- **passlib[bcrypt]** for admin password hashing
+- **itsdangerous** for signed session cookies
+
+## Setup
+
+### Prerequisites
+
+- Python 3.11+
+- Windows (PowerShell) or Linux
+
+### Installation
+
+```powershell
+# Clone and enter
+cd project-radar
+
+# Create and activate virtual environment
+python -m venv venv
+.\venv\Scripts\Activate.ps1    # Windows
+# source venv/bin/activate     # Linux/macOS
+
+# Install dependencies
+pip install -r requirements.txt
+
+# Copy env template and set a real SECRET_KEY
+Copy-Item .env.example .env
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+# paste the output into .env as SECRET_KEY
+
+# Run migrations
+alembic upgrade head
+
+# Seed categories
+python -m scripts.seed
+
+# Create the first admin
+python -m scripts.create_admin

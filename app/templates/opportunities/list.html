@@ -1,0 +1,310 @@
+{% extends "base.html" %}
+
+{% block title %}Opportunities — Radar{% endblock %}
+
+{% block content %}
+{% from "_icons.html" import icon_search, icon_chevron, icon_coin, icon_banknote, icon_shield %}
+{% from "_macros.html" import category_pill, status_pill_tinted, category_icon %}
+
+<section>
+    <header class="mb-6">
+        <h1 class="text-3xl font-bold mb-2">All Opportunities</h1>
+        <p class="text-radar-muted text-sm">
+            Explore the latest and most relevant online opportunities.
+        </p>
+    </header>
+
+    <!-- Search bar -->
+    <form method="get" action="/opportunities" class="mb-4">
+        {% if selected_category %}<input type="hidden" name="category" value="{{ selected_category }}" />{% endif %}
+        {% if selected_status %}<input type="hidden" name="status" value="{{ selected_status }}" />{% endif %}
+        {% if selected_risk %}<input type="hidden" name="risk_level" value="{{ selected_risk }}" />{% endif %}
+        {% if selected_sort and selected_sort != 'newest' %}<input type="hidden" name="sort" value="{{ selected_sort }}" />{% endif %}
+
+        <div class="flex gap-2">
+            <input
+                type="text"
+                name="q"
+                value="{{ search_query }}"
+                placeholder="Search opportunities..."
+                class="flex-1 bg-radar-panel border border-radar-border rounded-md px-4 py-2.5 text-sm focus:border-radar-accent outline-none"
+            />
+            <button
+                type="submit"
+                aria-label="Search"
+                class="bg-radar-accent text-black px-4 rounded-md hover:bg-radar-accentSoft transition flex items-center justify-center"
+            >
+                {{ icon_search(class="w-4 h-4") }}
+            </button>
+        </div>
+    </form>
+
+    <!-- Category pills -->
+    <div class="flex flex-wrap items-center gap-2 mb-4">
+        {% set qs_parts = [] %}
+        {% if selected_status %}{% set _ = qs_parts.append("status=" ~ selected_status) %}{% endif %}
+        {% if selected_risk %}{% set _ = qs_parts.append("risk_level=" ~ selected_risk) %}{% endif %}
+        {% if search_query %}{% set _ = qs_parts.append("q=" ~ search_query) %}{% endif %}
+        {% set shared_qs = qs_parts | join("&") %}
+        {% set shared_prefix = "&" if shared_qs else "" %}
+
+        <a href="/opportunities{% if shared_qs %}?{{ shared_qs }}{% endif %}"
+           class="text-xs px-3 py-1.5 rounded-full border transition
+           {% if not selected_category %}
+               border-radar-accent text-radar-accent bg-radar-accent/10
+           {% else %}
+               border-radar-border text-radar-muted hover:text-radar-text hover:border-radar-accent/50
+           {% endif %}">
+            All
+        </a>
+        {% for cat in primary_categories %}
+            <a href="/opportunities?category={{ cat.slug }}{{ shared_prefix }}{{ shared_qs }}"
+               class="text-xs px-3 py-1.5 rounded-full border transition
+               {% if selected_category == cat.slug %}
+                   border-radar-accent text-radar-accent bg-radar-accent/10
+               {% else %}
+                   border-radar-border text-radar-muted hover:text-radar-text hover:border-radar-accent/50
+               {% endif %}">
+                {{ cat.name }}
+            </a>
+        {% endfor %}
+
+        {% if other_categories %}
+            <details class="relative inline-block">
+                <summary class="text-xs px-3 py-1.5 rounded-full border border-radar-border text-radar-muted hover:text-radar-text hover:border-radar-accent/50 cursor-pointer list-none">
+                    More ▾
+                </summary>
+                <div class="absolute z-20 mt-1 left-0 bg-radar-panel border border-radar-border rounded-md shadow-xl p-1 min-w-[140px]">
+                    {% for cat in other_categories %}
+                        <a href="/opportunities?category={{ cat.slug }}{{ shared_prefix }}{{ shared_qs }}"
+                           class="block text-xs px-3 py-1.5 rounded hover:bg-radar-bg text-radar-muted hover:text-radar-text">
+                            {{ cat.name }}
+                        </a>
+                    {% endfor %}
+                </div>
+            </details>
+        {% endif %}
+    </div>
+
+    <!-- Dropdowns -->
+    <form method="get" action="/opportunities" class="flex flex-wrap gap-3 mb-4">
+        {% if selected_category %}<input type="hidden" name="category" value="{{ selected_category }}" />{% endif %}
+        {% if search_query %}<input type="hidden" name="q" value="{{ search_query }}" />{% endif %}
+
+        <div class="flex-1 min-w-[140px]">
+            <label class="block text-xs text-radar-muted mb-1">Status</label>
+            <select name="status" onchange="this.form.submit()" class="w-full bg-radar-panel border border-radar-border rounded-md px-3 py-2 text-sm focus:border-radar-accent outline-none">
+                <option value="">All</option>
+                <option value="active" {% if selected_status == "active" %}selected{% endif %}>Active</option>
+                <option value="needs_verification" {% if selected_status == "needs_verification" %}selected{% endif %}>Needs Verification</option>
+                <option value="high_risk" {% if selected_status == "high_risk" %}selected{% endif %}>High Risk</option>
+                <option value="closed" {% if selected_status == "closed" %}selected{% endif %}>Closed</option>
+                <option value="information_only" {% if selected_status == "information_only" %}selected{% endif %}>Information Only</option>
+            </select>
+        </div>
+
+        <div class="flex-1 min-w-[140px]">
+            <label class="block text-xs text-radar-muted mb-1">Risk Level</label>
+            <select name="risk_level" onchange="this.form.submit()" class="w-full bg-radar-panel border border-radar-border rounded-md px-3 py-2 text-sm focus:border-radar-accent outline-none">
+                <option value="">All</option>
+                <option value="low" {% if selected_risk == "low" %}selected{% endif %}>Low</option>
+                <option value="medium" {% if selected_risk == "medium" %}selected{% endif %}>Medium</option>
+                <option value="high" {% if selected_risk == "high" %}selected{% endif %}>High</option>
+            </select>
+        </div>
+
+        <div class="flex-1 min-w-[140px]">
+            <label class="block text-xs text-radar-muted mb-1">Sort By</label>
+            <select name="sort" onchange="this.form.submit()" class="w-full bg-radar-panel border border-radar-border rounded-md px-3 py-2 text-sm focus:border-radar-accent outline-none">
+                <option value="newest" {% if selected_sort == "newest" or not selected_sort %}selected{% endif %}>Newest</option>
+                <option value="oldest" {% if selected_sort == "oldest" %}selected{% endif %}>Oldest</option>
+                <option value="name" {% if selected_sort == "name" %}selected{% endif %}>Name A–Z</option>
+            </select>
+        </div>
+
+        <div class="flex items-end gap-2">
+            {% if selected_category or selected_status or selected_risk or search_query or selected_sort != 'newest' %}
+                <a href="/opportunities" class="text-radar-muted text-sm hover:text-radar-text py-2">
+                    Clear filters
+                </a>
+            {% endif %}
+        </div>
+    </form>
+
+    <!-- Result count -->
+    <div class="text-radar-muted text-sm mb-6">
+        {{ total }} opportunit{{ "y" if total == 1 else "ies" }} found
+        {% if total_pages > 1 %}
+            — page {{ page }} of {{ total_pages }}
+        {% endif %}
+    </div>
+
+    <!-- Cards -->
+    {% if opportunities %}
+        <div class="divide-y divide-radar-border border-t border-b border-radar-border">
+            {% for opp in opportunities %}
+                {% set meta = status_meta.get(opp.status.value, {"label": opp.status.value}) %}
+                {% set is_verified = opp.verification_status.value in ('verified', 'partially_verified') %}
+                {% set risk_count = risk_counts.get(opp.id, 0) %}
+                {% set was_analyzed = opp.last_checked_at is not none or risk_count > 0 %}
+                {% set updated_ago = opp_times.get(opp.id, "") %}
+
+                <a href="/opportunities/{{ opp.slug }}"
+                   class="group flex items-center gap-4 py-5 px-2 hover:bg-radar-panel/40 transition">
+
+                    <!-- Icon (tinted background, matching category colour) -->
+                    <div class="w-12 h-12 rounded-lg flex items-center justify-center shrink-0 overflow-hidden
+                        {% if opp.category %}
+                            {% if opp.category.slug == 'airdrop' %}bg-purple-500/15 text-purple-400
+                            {% elif opp.category.slug == 'crypto' %}bg-indigo-500/15 text-indigo-400
+                            {% elif opp.category.slug == 'referral' %}bg-cyan-500/15 text-cyan-400
+                            {% elif opp.category.slug == 'jobs' %}bg-blue-500/15 text-blue-400
+                            {% elif opp.category.slug == 'freelance' %}bg-teal-500/15 text-teal-400
+                            {% elif opp.category.slug == 'giveaway' %}bg-pink-500/15 text-pink-400
+                            {% elif opp.category.slug == 'web3' %}bg-cyan-500/15 text-cyan-400
+                            {% elif opp.category.slug == 'course' %}bg-sky-500/15 text-sky-400
+                            {% elif opp.category.slug == 'grant' %}bg-slate-500/15 text-slate-300
+                            {% else %}bg-slate-500/15 text-slate-300
+                            {% endif %}
+                        {% else %}bg-slate-500/15 text-slate-300{% endif %}">
+                        {% if opp.icon_url and is_verified %}
+                            <img src="{{ opp.icon_url }}" alt="" class="w-full h-full object-cover rounded-lg" loading="lazy" />
+                        {% elif opp.category %}
+                            {{ category_icon(opp.category.slug, class="w-6 h-6") }}
+                        {% else %}
+                            <span class="text-lg font-bold">{{ opp.name[:1] }}</span>
+                        {% endif %}
+                    </div>
+
+                    <!-- Middle: title+tag → description → meta -->
+                    <div class="flex-1 min-w-0">
+                        <div class="flex flex-wrap items-center gap-2 mb-1">
+                            <h2 class="text-base font-semibold text-radar-text group-hover:text-radar-accent transition truncate">
+                                {{ opp.name }}
+                            </h2>
+                            {% if opp.category %}
+                                <span class="text-[10px] px-2 py-0.5 rounded-full
+                                    {% if opp.category.slug == 'airdrop' %}bg-purple-500/20 text-purple-300
+                                    {% elif opp.category.slug == 'crypto' %}bg-indigo-500/20 text-indigo-300
+                                    {% elif opp.category.slug == 'referral' %}bg-cyan-500/20 text-cyan-300
+                                    {% elif opp.category.slug == 'jobs' %}bg-blue-500/20 text-blue-300
+                                    {% elif opp.category.slug == 'freelance' %}bg-teal-500/20 text-teal-300
+                                    {% elif opp.category.slug == 'giveaway' %}bg-pink-500/20 text-pink-300
+                                    {% elif opp.category.slug == 'web3' %}bg-cyan-500/20 text-cyan-300
+                                    {% elif opp.category.slug == 'course' %}bg-sky-500/20 text-sky-300
+                                    {% elif opp.category.slug == 'grant' %}bg-slate-500/20 text-slate-300
+                                    {% else %}bg-slate-500/20 text-slate-300
+                                    {% endif %}">
+                                    {{ opp.category.name }}
+                                </span>
+                            {% else %}
+                                <span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-500/20 text-slate-300">
+                                    Uncategorized
+                                </span>
+                            {% endif %}
+                        </div>
+
+                        <p class="text-xs text-radar-muted line-clamp-1 mb-2">
+                            {{ opp.description[:140] }}{% if opp.description|length > 140 %}…{% endif %}
+                        </p>
+
+                        <div class="flex flex-wrap items-center gap-2 text-xs text-radar-muted">
+                            <span class="flex items-center gap-1">
+                                {{ icon_coin(class="w-3.5 h-3.5") }}
+                                {% if opp.reward_info %}{{ opp.reward_info }}{% else %}Reward not listed{% endif %}
+                            </span>
+                            <span class="text-radar-muted/40">·</span>
+                            <span class="flex items-center gap-1 {% if opp.requires_deposit %}text-yellow-400{% endif %}">
+                                {{ icon_banknote(class="w-3.5 h-3.5") }}
+                                {% if opp.requires_deposit %}Requires deposit{% else %}No deposit recorded{% endif %}
+                            </span>
+                            {% if opp.requires_kyc %}
+                                <span class="text-radar-muted/40">·</span>
+                                <span class="flex items-center gap-1 text-yellow-400">
+                                    {{ icon_shield(class="w-3.5 h-3.5") }}
+                                    Requires KYC
+                                </span>
+                            {% endif %}
+                            <span class="text-radar-muted/40">·</span>
+                            {% if risk_count > 0 %}
+                                <span class="flex items-center gap-1">
+                                    <span class="w-1.5 h-1.5 rounded-full bg-yellow-400"></span>
+                                    {{ risk_count }} risk indicator{{ "" if risk_count == 1 else "s" }}
+                                </span>
+                            {% elif was_analyzed %}
+                                <span class="flex items-center gap-1">
+                                    <span class="w-1.5 h-1.5 rounded-full bg-green-400"></span>
+                                    No indicators detected
+                                </span>
+                            {% else %}
+                                <span class="flex items-center gap-1">
+                                    <span class="w-1.5 h-1.5 rounded-full bg-radar-muted"></span>
+                                    Not yet assessed
+                                </span>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    <!-- Right column: pill+time (stacked) · chevron -->
+                    <div class="flex items-center gap-4 shrink-0">
+                        <div class="flex flex-col items-end gap-1">
+                            {{ status_pill_tinted(opp.status.value, meta.label) }}
+                            {% if updated_ago %}
+                                <span class="text-[10px] text-radar-muted">Updated {{ updated_ago }}</span>
+                            {% endif %}
+                        </div>
+                        <span class="text-radar-muted group-hover:text-radar-accent transition">
+                            {{ icon_chevron(class="w-4 h-4") }}
+                        </span>
+                    </div>
+                </a>
+            {% endfor %}
+        </div>
+
+        {% if total_pages > 1 %}
+            {% set base_params = [] %}
+            {% if selected_category %}{% set _ = base_params.append("category=" ~ selected_category) %}{% endif %}
+            {% if selected_status %}{% set _ = base_params.append("status=" ~ selected_status) %}{% endif %}
+            {% if selected_risk %}{% set _ = base_params.append("risk_level=" ~ selected_risk) %}{% endif %}
+            {% if search_query %}{% set _ = base_params.append("q=" ~ search_query) %}{% endif %}
+            {% set base_query = base_params | join("&") %}
+
+            <nav class="flex justify-between items-center mt-8 text-sm">
+                {% if page > 1 %}
+                    <a href="/opportunities?{{ base_query }}{% if base_query %}&{% endif %}page={{ page - 1 }}"
+                       class="px-3 py-1.5 rounded-md border border-radar-border hover:border-radar-accent">
+                        ← Previous
+                    </a>
+                {% else %}
+                    <span class="px-3 py-1.5 rounded-md border border-radar-border text-radar-muted opacity-50">
+                        ← Previous
+                    </span>
+                {% endif %}
+
+                <span class="text-radar-muted">
+                    Page {{ page }} / {{ total_pages }}
+                </span>
+
+                {% if page < total_pages %}
+                    <a href="/opportunities?{{ base_query }}{% if base_query %}&{% endif %}page={{ page + 1 }}"
+                       class="px-3 py-1.5 rounded-md border border-radar-border hover:border-radar-accent">
+                        Next →
+                    </a>
+                {% else %}
+                    <span class="px-3 py-1.5 rounded-md border border-radar-border text-radar-muted opacity-50">
+                        Next →
+                    </span>
+                {% endif %}
+            </nav>
+        {% endif %}
+    {% else %}
+        <div class="border border-radar-border rounded-lg p-8 text-center text-radar-muted">
+            <p class="mb-2">No opportunities match your filters.</p>
+            <p class="text-xs">
+                <a href="/opportunities" class="text-radar-accent hover:underline">Clear all filters</a>
+                to see everything.
+            </p>
+        </div>
+    {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+
+{% block title %}Reports for {{ opp.name }} — Radar{% endblock %}
+
+{% block content %}
+<section>
+    <div class="mb-6">
+        <a href="/opportunities/{{ opp.slug }}" class="text-radar-muted text-sm hover:text-radar-text">
+            ← Back to {{ opp.name }}
+        </a>
+    </div>
+
+    <header class="mb-8">
+        <h1 class="text-2xl font-bold mb-1">Community Reports</h1>
+        <p class="text-radar-muted text-sm">
+            All {{ total_approved }} approved report{{ "" if total_approved == 1 else "s" }} for
+            <span class="text-radar-text">{{ opp.name }}</span>
+        </p>
+    </header>
+
+    {% if approved_reports %}
+        <div class="space-y-3">
+            {% for report in approved_reports %}
+                <article class="border border-radar-border rounded-lg p-5 bg-radar-panel">
+                    <div class="flex justify-between items-start mb-3">
+                        <div class="text-xs text-radar-muted">
+                            {{ report.display_name or "Anonymous" }}
+                            · {{ report.created_at.strftime("%b %d, %Y") }}
+                        </div>
+                        <span class="text-xs px-2 py-0.5 rounded border
+                            {% if report.report_type.value == 'payment_received' %}
+                                border-green-400/30 text-green-400
+                            {% elif report.report_type.value == 'withdrawal_issue' or report.report_type.value == 'suspicious_activity' %}
+                                border-red-400/30 text-red-400
+                            {% elif report.report_type.value == 'referral_reward' %}
+                                border-blue-400/30 text-blue-400
+                            {% else %}
+                                border-radar-border text-radar-muted
+                            {% endif %}">
+                            {{ report.report_type.value.replace("_", " ") }}
+                        </span>
+                    </div>
+                    <p class="text-sm text-radar-text whitespace-pre-line">{{ report.body }}</p>
+                </article>
+            {% endfor %}
+        </div>
+    {% else %}
+        <div class="border border-radar-border rounded-lg p-8 text-center text-radar-muted">
+            No approved reports yet.
+        </div>
+    {% endif %}
+
+    <div class="mt-8 text-center">
+        <a href="/opportunities/{{ opp.slug }}" class="text-xs text-radar-muted hover:text-radar-text">
+            ← Back to opportunity
+        </a>
+    </div>
+</section>
+{% endblock %}

@@ -1,0 +1,112 @@
+{% from "_icons.html" import icon_radar, icon_search %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{% block title %}{{ app_name }}{% endblock %}</title>
+
+    <meta name="description" content="{% block description %}Radar helps you discover online opportunities and understand their risks before you participate.{% endblock %}" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="{% block og_title %}Radar — Discover. Check. Research. Decide.{% endblock %}" />
+    <meta property="og:description" content="{% block og_description %}Discover online opportunities and understand their risks before you participate.{% endblock %}" />
+    <meta property="og:site_name" content="Radar" />
+
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="Radar — Discover. Check. Research. Decide." />
+    <meta name="twitter:description" content="Discover online opportunities and understand their risks before you participate." />
+
+    <link rel="icon" type="image/svg+xml" href="/static/img/favicon.svg" />
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        radar: {
+                            bg: "#0a0f0d",
+                            panel: "#0f1a16",
+                            border: "#1c2b26",
+                            accent: "#22c55e",
+                            accentSoft: "#16a34a",
+                            text: "#e5f2ec",
+                            muted: "#9db3aa",
+                        },
+                    },
+                    fontFamily: {
+                        sans: ["Inter", "system-ui", "sans-serif"],
+                    },
+                },
+            },
+        };
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+        rel="stylesheet"
+    />
+    <style>
+        @keyframes radar-sweep {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+        .radar-sweep {
+            transform-origin: 100px 100px;
+            animation: radar-sweep 6s linear infinite;
+        }
+        @keyframes radar-pulse {
+            0%, 100% { opacity: 0.4; r: 2; }
+            50% { opacity: 1; r: 3; }
+        }
+        .radar-blip {
+            animation: radar-pulse 2s ease-in-out infinite;
+        }
+        .radar-blip-2 {
+            animation: radar-pulse 2s ease-in-out infinite;
+            animation-delay: 0.7s;
+        }
+        .radar-blip-3 {
+            animation: radar-pulse 2s ease-in-out infinite;
+            animation-delay: 1.4s;
+        }
+        button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible {
+            outline: 2px solid #22c55e;
+            outline-offset: 2px;
+        }
+    </style>
+</head>
+<body class="bg-radar-bg text-radar-text font-sans min-h-screen flex flex-col overflow-x-hidden">
+    <header class="border-b border-radar-border">
+            <nav class="max-w-7xl mx-auto flex items-center justify-between px-4 sm:px-6 py-4">
+            <a href="/" class="flex items-center gap-2 text-radar-accent">
+                {{ icon_radar(class="w-5 h-5") }}
+                <span class="font-semibold tracking-tight text-radar-text">{{ app_name }}</span>
+            </a>
+            <div class="hidden md:flex items-center gap-6 text-sm text-radar-muted">
+                <a href="/" class="hover:text-radar-text">Home</a>
+                <a href="/opportunities" class="hover:text-radar-text">Opportunities</a>
+                <a href="/tools" class="hover:text-radar-text">Tools</a>
+                <a href="/checker" class="hover:text-radar-text">Checker</a>
+                <a href="/community" class="hover:text-radar-text">Community</a>
+            </div>
+            <div class="flex items-center gap-3 text-sm">
+                <a href="/radar-console/login" class="text-radar-muted hover:text-radar-text text-xs">Admin</a>
+            </div>
+        </nav>
+    </header>
+
+    <main class="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 py-6 overflow-x-hidden">
+        {% block content %}{% endblock %}
+    </main>
+
+    <footer class="border-t border-radar-border mt-16">
+        <div class="max-w-7xl mx-auto px-6 py-6 text-xs text-radar-muted flex flex-col md:flex-row md:justify-between gap-2">
+            <span>© {{ app_name }} — Better information. Safer decisions.</span>
+            <span>Opportunity Intelligence · Security Tools · Community-Driven</span>
+        </div>
+    </footer>
+
+    {% block scripts %}{% endblock %}
+</body>
+</html>

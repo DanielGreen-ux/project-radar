@@ -8,17 +8,18 @@
 {# Colored category pill with a dot and label. #}
 {% macro category_pill(cat, size="sm") %}
     {% if cat %}
+        {# -700 shades: all pass WCAG AA (>=4.5:1) against white text. #}
         {% set color_map = {
-            'airdrop':    'bg-purple-500/90 text-white',
-            'crypto':     'bg-indigo-500/90 text-white',
-            'referral':   'bg-cyan-500/90 text-white',
-            'jobs':       'bg-blue-500/90 text-white',
-            'freelance':  'bg-teal-500/90 text-white',
-            'giveaway':   'bg-pink-500/90 text-white',
-            'web3':       'bg-cyan-500/90 text-white',
-            'course':     'bg-sky-500/90 text-white',
-            'grant':      'bg-slate-500/90 text-white',
-            'other':      'bg-slate-500/90 text-white',
+            'airdrop':    'bg-purple-700 text-white',
+            'crypto':     'bg-indigo-700 text-white',
+            'referral':   'bg-cyan-700 text-white',
+            'jobs':       'bg-blue-700 text-white',
+            'freelance':  'bg-teal-700 text-white',
+            'giveaway':   'bg-pink-700 text-white',
+            'web3':       'bg-cyan-700 text-white',
+            'course':     'bg-sky-700 text-white',
+            'grant':      'bg-slate-700 text-white',
+            'other':      'bg-slate-700 text-white',
         } %}
         {% set classes = color_map.get(cat.slug, 'bg-slate-500/90 text-white') %}
         {% set pad = 'px-2.5 py-1 text-[11px]' if size == 'sm' else 'px-2 py-0.5 text-[10px]' %}

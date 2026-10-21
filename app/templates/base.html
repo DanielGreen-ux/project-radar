@@ -70,6 +70,9 @@
             animation: radar-pulse 2s ease-in-out infinite;
             animation-delay: 1.4s;
         }
+        .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+        .scrollbar-hide::-webkit-scrollbar { display: none; }
+        html { overflow-x: clip; }
         button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible {
             outline: 2px solid #22c55e;
             outline-offset: 2px;

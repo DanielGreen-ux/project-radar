@@ -4,52 +4,54 @@
 
 {% block content %}
 {% from "_icons.html" import icon_password, icon_base64, icon_hash, icon_search, icon_shield, icon_source, icon_users, icon_arrow_right, icon_radar, icon_tools %}
-{% from "_macros.html" import category_pill, status_pill %}
+{% from "_macros.html" import category_pill, status_pill_tinted %}
 
 <!-- Hero -->
 <section class="pt-0 pb-0 md:pt-2 md:pb-2">
     <div class="grid grid-cols-1 md:grid-cols-2 gap-8 md:gap-12 items-start w-full">
         <!-- Left column -->
         <div class="text-center md:text-left">
-            <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-radar-accent/30 bg-radar-accent/5 mb-5">
+            <div class="hidden md:inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-radar-accent/30 bg-radar-accent/5 mb-4 md:mb-5">
                 <span class="w-1.5 h-1.5 rounded-full bg-radar-accent"></span>
                 <span class="text-radar-accent text-[10px] md:text-xs font-medium tracking-widest">
                     DISCOVER · CHECK · RESEARCH · DECIDE
                 </span>
             </div>
-            <h1 class="text-4xl md:text-6xl font-bold tracking-tight mb-4">Radar</h1>
-            <p class="text-radar-text text-base md:text-lg font-medium max-w-xl mx-auto md:mx-0 mb-3">
+            <h1 class="text-2xl md:text-5xl font-bold tracking-tight mb-3 max-w-xl mx-auto md:mx-0">
                 Discover online opportunities and understand their risks before you participate.
-            </p>
-            <p class="text-radar-muted text-sm max-w-xl mx-auto md:mx-0 mb-8">
+            </h1>
+            <p class="hidden sm:block text-radar-muted text-sm max-w-xl mx-auto md:mx-0 mb-4 md:mb-6">
                 We surface publicly available signals, flag risk indicators, and give you useful tools — all in one place.
             </p>
 
             <!-- Updated Form for Mobile -->
-            <form method="get" action="/opportunities" class="w-full sm:max-w-xl mx-auto md:mx-0 flex flex-col sm:flex-row gap-2 mt-6">
+            <form method="get" action="/opportunities" class="w-full sm:max-w-xl mx-auto md:mx-0 flex flex-row gap-2 mt-5">
                 <input
                     type="text"
                     name="q"
-                    placeholder="Search for opportunities, platforms, or paste a URL..."
-                    class="flex-1 w-full bg-radar-panel border border-radar-border rounded-md px-4 py-3 text-sm focus:border-radar-accent outline-none"
+                    placeholder="Search opportunities or paste a URL"
+                    class="flex-1 min-w-0 w-full bg-radar-panel border border-radar-border rounded-md px-4 py-3 text-sm focus:border-radar-accent outline-none"
                 />
                 <button
                     type="submit"
-                    class="w-full sm:w-auto bg-radar-accent text-black font-medium px-6 py-3 rounded-md hover:bg-radar-accentSoft text-sm flex items-center justify-center gap-2"
+                    class="shrink-0 min-h-[44px] bg-radar-accent text-black font-medium px-4 sm:px-6 py-3 rounded-md hover:bg-radar-accentSoft text-sm flex items-center justify-center gap-2"
                 >
                     {{ icon_search(class="w-4 h-4") }}
                     Search
                 </button>
             </form>
 
-            <!-- Updated Popular Tags for Mobile (Horizontal Scroll) -->
-            <div class="flex overflow-x-auto whitespace-nowrap gap-2 text-xs mt-5 pb-2 scrollbar-hide justify-start md:justify-start">
-                <span class="text-radar-muted mr-1 py-1">Popular:</span>
-                <a href="/opportunities?q=airdrop" class="px-3 py-1 rounded-full border border-radar-border text-radar-muted hover:text-radar-text hover:border-radar-accent/50 transition">Airdrop</a>
-                <a href="/opportunities?q=crypto" class="px-3 py-1 rounded-full border border-radar-border text-radar-muted hover:text-radar-text hover:border-radar-accent/50 transition">Crypto</a>
-                <a href="/opportunities?q=referral" class="px-3 py-1 rounded-full border border-radar-border text-radar-muted hover:text-radar-text hover:border-radar-accent/50 transition">Referral</a>
-                <a href="/opportunities?q=jobs" class="px-3 py-1 rounded-full border border-radar-border text-radar-muted hover:text-radar-text hover:border-radar-accent/50 transition">Jobs</a>
-                <a href="/opportunities?q=free" class="px-3 py-1 rounded-full border border-radar-border text-radar-muted hover:text-radar-text hover:border-radar-accent/50 transition">Free</a>
+            <!-- Popular tags: horizontal scroll on mobile, with edge fade to signal scrollability -->
+            <div class="relative mt-4 -mx-4 px-4 md:mx-0 md:px-0">
+                <div class="flex overflow-x-auto whitespace-nowrap gap-2 text-xs pb-1 scrollbar-hide">
+                    <span class="text-radar-muted mr-1 self-center">Popular:</span>
+                    <a href="/opportunities?q=airdrop" class="inline-flex items-center min-h-[44px] px-3 rounded-full border border-radar-border text-radar-muted hover:text-radar-text hover:border-radar-accent/50 transition">Airdrop</a>
+                    <a href="/opportunities?q=crypto" class="inline-flex items-center min-h-[44px] px-3 rounded-full border border-radar-border text-radar-muted hover:text-radar-text hover:border-radar-accent/50 transition">Crypto</a>
+                    <a href="/opportunities?q=referral" class="inline-flex items-center min-h-[44px] px-3 rounded-full border border-radar-border text-radar-muted hover:text-radar-text hover:border-radar-accent/50 transition">Referral</a>
+                    <a href="/opportunities?q=jobs" class="inline-flex items-center min-h-[44px] px-3 rounded-full border border-radar-border text-radar-muted hover:text-radar-text hover:border-radar-accent/50 transition">Jobs</a>
+                    <a href="/opportunities?q=free" class="inline-flex items-center min-h-[44px] px-3 rounded-full border border-radar-border text-radar-muted hover:text-radar-text hover:border-radar-accent/50 transition">Free</a>
+                </div>
+                <div class="pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-radar-bg to-transparent md:hidden"></div>
             </div>
         </div>
 
@@ -97,41 +99,41 @@
     </div>
 </section>
 
-<!-- Four feature tiles -->
-<section class="mb-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 w-full">
-    <a href="/opportunities" class="group w-full overflow-hidden border border-radar-border rounded-lg p-5 bg-radar-panel hover:border-radar-accent/50 transition flex flex-col">
-        <div class="w-10 h-10 rounded-md bg-radar-accentSoft flex items-center justify-center text-black mb-4 shrink-0">
-            {{ icon_radar(class="w-5 h-5") }}
+<!-- Four feature tiles: 2x2 on mobile, 4-across on desktop -->
+<section class="mb-8 sm:mb-10 grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 w-full">
+    <a href="/opportunities" class="group w-full overflow-hidden border border-radar-border rounded-lg p-4 bg-radar-panel hover:border-radar-accent/50 transition flex flex-col">
+        <div class="w-9 h-9 rounded-md bg-radar-accent/10 border border-radar-accent/30 flex items-center justify-center text-radar-accent mb-3 shrink-0">
+            {{ icon_radar(class="w-4.5 h-4.5") }}
         </div>
-        <h3 class="text-sm font-semibold text-radar-text mb-2">Opportunity Radar</h3>
-        <p class="text-xs text-radar-muted leading-relaxed mb-4 flex-1 break-words">Find the latest online opportunities across different categories.</p>
+        <h3 class="text-sm font-semibold text-radar-text mb-1.5">Opportunity Radar</h3>
+        <p class="hidden sm:block text-xs text-radar-muted leading-relaxed mb-3 flex-1 break-words line-clamp-3">Find the latest online opportunities across different categories.</p>
         <span class="text-xs text-radar-accent group-hover:underline flex items-center gap-1">Explore {{ icon_arrow_right(class="w-3 h-3") }}</span>
     </a>
 
-    <a href="/checker" class="group w-full overflow-hidden border border-radar-border rounded-lg p-5 bg-radar-panel hover:border-radar-accent/50 transition flex flex-col">
-        <div class="w-10 h-10 rounded-md bg-radar-accentSoft flex items-center justify-center text-black mb-4 shrink-0">
-            {{ icon_search(class="w-5 h-5") }}
+    <a href="/checker" class="group w-full overflow-hidden border border-radar-border rounded-lg p-4 bg-radar-panel hover:border-radar-accent/50 transition flex flex-col">
+        <div class="w-9 h-9 rounded-md bg-radar-accent/10 border border-radar-accent/30 flex items-center justify-center text-radar-accent mb-3 shrink-0">
+            {{ icon_search(class="w-4.5 h-4.5") }}
         </div>
-        <h3 class="text-sm font-semibold text-radar-text mb-2">Opportunity Checker</h3>
-        <p class="text-xs text-radar-muted leading-relaxed mb-4 flex-1 break-words">Analyze links and platforms for risk indicators.</p>
+        <h3 class="text-sm font-semibold text-radar-text mb-1.5">Opportunity Checker</h3>
+        <p class="hidden sm:block text-xs text-radar-muted leading-relaxed mb-3 flex-1 break-words line-clamp-3">Analyze links and platforms for risk indicators.</p>
         <span class="text-xs text-radar-accent group-hover:underline flex items-center gap-1">Check now {{ icon_arrow_right(class="w-3 h-3") }}</span>
     </a>
 
-    <a href="/community" class="group w-full overflow-hidden border border-radar-border rounded-lg p-5 bg-radar-panel hover:border-radar-accent/50 transition flex flex-col">
-        <div class="w-10 h-10 rounded-md bg-radar-accentSoft flex items-center justify-center text-black mb-4 shrink-0">
-            {{ icon_users(class="w-5 h-5") }}
+    <a href="/community" class="group w-full overflow-hidden border border-radar-border rounded-lg p-4 bg-radar-panel hover:border-radar-accent/50 transition flex flex-col">
+        <div class="w-9 h-9 rounded-md bg-radar-accent/10 border border-radar-accent/30 flex items-center justify-center text-radar-accent mb-3 shrink-0">
+            {{ icon_users(class="w-4.5 h-4.5") }}
         </div>
-        <h3 class="text-sm font-semibold text-radar-text mb-2">Community Reports</h3>
-        <p class="text-xs text-radar-muted leading-relaxed mb-4 flex-1 break-words">See real user experiences and feedback.</p>
+        <h3 class="text-sm font-semibold text-radar-text mb-1.5">Community Reports</h3>
+        <p class="hidden sm:block text-xs text-radar-muted leading-relaxed mb-3 flex-1 break-words line-clamp-3">See real user experiences and feedback.</p>
         <span class="text-xs text-radar-accent group-hover:underline flex items-center gap-1">View reports {{ icon_arrow_right(class="w-3 h-3") }}</span>
     </a>
 
-    <a href="/tools" class="group w-full overflow-hidden border border-radar-border rounded-lg p-5 bg-radar-panel hover:border-radar-accent/50 transition flex flex-col">
-        <div class="w-10 h-10 rounded-md bg-radar-accentSoft flex items-center justify-center text-black mb-4 shrink-0">
-            {{ icon_tools(class="w-5 h-5") }}
+    <a href="/tools" class="group w-full overflow-hidden border border-radar-border rounded-lg p-4 bg-radar-panel hover:border-radar-accent/50 transition flex flex-col">
+        <div class="w-9 h-9 rounded-md bg-radar-accent/10 border border-radar-accent/30 flex items-center justify-center text-radar-accent mb-3 shrink-0">
+            {{ icon_tools(class="w-4.5 h-4.5") }}
         </div>
-        <h3 class="text-sm font-semibold text-radar-text mb-2">Utility Toolbox</h3>
-        <p class="text-xs text-radar-muted leading-relaxed mb-4 flex-1 break-words">Useful tools for developers, crypto, and everyday needs.</p>
+        <h3 class="text-sm font-semibold text-radar-text mb-1.5">Utility Toolbox</h3>
+        <p class="hidden sm:block text-xs text-radar-muted leading-relaxed mb-3 flex-1 break-words line-clamp-3">Useful tools for developers, crypto, and everyday needs.</p>
         <span class="text-xs text-radar-accent group-hover:underline flex items-center gap-1">Explore tools {{ icon_arrow_right(class="w-3 h-3") }}</span>
     </a>
 </section>
@@ -139,9 +141,9 @@
 <!-- Featured opportunities -->
 {% if featured %}
     <section class="mb-2">
-        <div class="flex items-center justify-between mb-4">
-            <h2 class="text-xl font-semibold">Featured Opportunities</h2>
-            <a href="/opportunities" class="text-xs text-radar-accent hover:underline">View all →</a>
+        <div class="flex items-center justify-between mb-4 gap-3">
+            <h2 class="text-lg sm:text-xl font-semibold">Featured Opportunities</h2>
+            <a href="/opportunities" class="inline-flex items-center min-h-[44px] text-xs text-radar-accent hover:underline shrink-0">View all →</a>
         </div>
         <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {% for opp in featured %}
@@ -154,14 +156,18 @@
                         </span>
                     </div>
 
-                    <!-- Added break-words here -->
-                    <h3 class="text-sm font-semibold text-radar-text mb-2 line-clamp-2 min-h-[2.5rem] break-words">
+                    <h3 class="text-sm font-semibold text-radar-text mb-2 line-clamp-2 break-words">
                         {{ opp.name }}
                     </h3>
 
                     <div class="text-xs text-radar-muted leading-relaxed flex-1 mb-4">
                         {% if opp.reward_info %}
-                            <div class="mb-1">{{ opp.reward_info }}</div>
+                            {# Only show reward_info when it isn't just the opening of the description #}
+                            {% set _r = opp.reward_info|lower|replace('.', '')|replace(',', '')|trim %}
+                            {% set _d = opp.description|lower|replace('.', '')|replace(',', '')|trim %}
+                            {% if _r not in _d %}
+                                <div class="mb-1 text-radar-text">{{ opp.reward_info }}</div>
+                            {% endif %}
                         {% endif %}
                         <div class="line-clamp-2">
                             {{ opp.description[:90] }}{% if opp.description|length > 90 %}…{% endif %}
@@ -169,7 +175,7 @@
                     </div>
 
                     <div class="flex items-center justify-between gap-2 pt-3 border-t border-radar-border">
-                        {{ status_pill("Active", "green") }}
+                        {{ status_pill_tinted(opp.status.value, status_meta[opp.status.value].label) }}
                         <span class="text-[10px] text-radar-muted shrink-0">
                             Updated {{ featured_times.get(opp.id, "") }}
                         </span>

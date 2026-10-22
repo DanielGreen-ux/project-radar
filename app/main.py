@@ -34,6 +34,28 @@ app = FastAPI(title=settings.app_name, lifespan=lifespan)
 
 app.mount("/static", StaticFiles(directory="app/static"), name="static")
 
+# ---------------------------------------------------------------------------
+# Error pages
+#
+# 404.html existed but nothing rendered it: unknown routes and HTTPException(404)
+# both returned raw JSON ({"detail":"Not Found"}), which looks like a malfunction
+# to anyone who mistypes a URL or follows a stale link.
+# ---------------------------------------------------------------------------
+from fastapi.exceptions import RequestValidationError
+from starlette.exceptions import HTTPException as StarletteHTTPException
+from fastapi.responses import JSONResponse
+
+
+@app.exception_handler(StarletteHTTPException)
+async def http_exception_handler(request: Request, exc: StarletteHTTPException):
+    # Only HTML routes get the HTML page; API clients keep JSON responses.
+    accepts_html = "text/html" in request.headers.get("accept", "")
+    if exc.status_code == 404 and accepts_html:
+        return templates.TemplateResponse(
+            "404.html", {"request": request}, status_code=404
+        )
+    return JSONResponse({"detail": exc.detail}, status_code=exc.status_code)
+
 # Routers
 app.include_router(opportunities_routes.router)
 app.include_router(checker_routes.router)

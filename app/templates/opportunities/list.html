@@ -150,10 +150,10 @@
                 {% set updated_ago = opp_times.get(opp.id, "") %}
 
                 <a href="/opportunities/{{ opp.slug }}"
-                   class="group flex items-center gap-4 py-5 px-2 hover:bg-radar-panel/40 transition">
+                   class="group flex items-start sm:items-center gap-3 sm:gap-4 py-4 sm:py-5 px-2 hover:bg-radar-panel/40 transition">
 
                     <!-- Icon (tinted background, matching category colour) -->
-                    <div class="w-12 h-12 rounded-lg flex items-center justify-center shrink-0 overflow-hidden
+                    <div class="w-10 h-10 sm:w-12 sm:h-12 rounded-lg flex items-center justify-center shrink-0 overflow-hidden
                         {% if opp.category %}
                             {% if opp.category.slug == 'airdrop' %}bg-purple-500/15 text-purple-400
                             {% elif opp.category.slug == 'crypto' %}bg-indigo-500/15 text-indigo-400
@@ -179,7 +179,7 @@
                     <!-- Middle: title+tag → description → meta -->
                     <div class="flex-1 min-w-0">
                         <div class="flex flex-wrap items-center gap-2 mb-1">
-                            <h2 class="text-base font-semibold text-radar-text group-hover:text-radar-accent transition truncate">
+                            <h2 class="text-base font-semibold text-radar-text group-hover:text-radar-accent transition break-words sm:truncate">
                                 {{ opp.name }}
                             </h2>
                             {% if opp.category %}
@@ -243,10 +243,19 @@
                                 </span>
                             {% endif %}
                         </div>
+
+                        {# Mobile only: the right-hand status column is pinned on desktop, which
+                           squeezed the text column at 390px. Inline it here instead. #}
+                        <div class="flex items-center gap-2 mt-2.5 sm:hidden">
+                            {{ status_pill_tinted(opp.status.value, meta.label) }}
+                            {% if updated_ago %}
+                                <span class="text-[10px] text-radar-muted">Updated {{ updated_ago }}</span>
+                            {% endif %}
+                        </div>
                     </div>
 
                     <!-- Right column: pill+time (stacked) · chevron -->
-                    <div class="flex items-center gap-4 shrink-0">
+                    <div class="hidden sm:flex items-center gap-4 shrink-0">
                         <div class="flex flex-col items-end gap-1">
                             {{ status_pill_tinted(opp.status.value, meta.label) }}
                             {% if updated_ago %}

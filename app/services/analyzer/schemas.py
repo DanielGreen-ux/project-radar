@@ -13,7 +13,10 @@ class Signal(BaseModel):
     weight: int = Field(..., ge=0, le=10)
 
 class NetworkInfo(BaseModel):
-    https_available: bool = False
+    # None = "not yet determined". Must not default to False: the success path in
+    # network.py only overwrites this when it is None, so a False default made every
+    # successful check report a spurious "No HTTPS" risk signal.
+    https_available: Optional[bool] = None
     final_url: Optional[str] = None
     redirect_chain: List[str] = Field(default_factory=list)
     redirect_summary: Optional[dict] = None

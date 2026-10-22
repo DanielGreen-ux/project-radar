@@ -12,7 +12,8 @@ beautifulsoup4==4.12.3
 tldextract==5.1.2
 python-whois==0.9.4
 dnspython==2.7.0
-itsdangerous==2.2.0 
+itsdangerous==2.2.0
 passlib[bcrypt]==1.7.4
-ADMIN_URL_PREFIX=/radar-console
-SESSION_LIFETIME_HOURS=12
+# Pinned: passlib 1.7.4 is incompatible with bcrypt>=4.1 (removed _bcrypt.__about__)
+# and crashes on bcrypt 5.x. Without this pin, admin login fails on a fresh install.
+bcrypt==4.0.1

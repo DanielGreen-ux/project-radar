@@ -26,11 +26,20 @@ from app.routes import community as community_routes
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    settings.validate_for_runtime()
     await init_db()
     yield
 
 
-app = FastAPI(title=settings.app_name, lifespan=lifespan)
+# Interactive API docs are disabled in production: they publish the full schema.
+_docs_enabled = not settings.is_production
+app = FastAPI(
+    title=settings.app_name,
+    lifespan=lifespan,
+    docs_url="/docs" if _docs_enabled else None,
+    redoc_url="/redoc" if _docs_enabled else None,
+    openapi_url="/openapi.json" if _docs_enabled else None,
+)
 
 app.mount("/static", StaticFiles(directory="app/static"), name="static")
 

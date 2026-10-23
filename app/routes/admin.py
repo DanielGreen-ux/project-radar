@@ -18,6 +18,9 @@ from app.models import (
     ReportModeration,
     OpportunityStatus,
     VerificationStatus,
+    Submission,
+    SubmissionKind,
+    SubmissionStatus,
 )
 from app.services.csrf import validate_csrf_token, CSRF_FORM_FIELD
 from app.services.auth import (
@@ -786,4 +789,85 @@ async def opportunity_delete(
     return RedirectResponse(
         url=f"{settings.admin_url_prefix}/opportunities",
         status_code=303,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Submissions inbox
+#
+# Everything the public sends lands here: feedback, corrections and disputes,
+# and opportunity suggestions. The note field is deliberate — six months later
+# the reason for a decision is worth more than the decision.
+# ---------------------------------------------------------------------------
+@router.get("/submissions", response_class=HTMLResponse)
+async def submissions_list(
+    request: Request,
+    admin: AdminUser = Depends(current_admin),
+    session: AsyncSession = Depends(get_session),
+    kind: str = "all",
+    status: str = "all",
+):
+    valid_kinds = {k.value for k in SubmissionKind} | {"all"}
+    current_kind = kind if kind in valid_kinds else "all"
+    valid_status = {s.value for s in SubmissionStatus} | {"all"}
+    current_status = status if status in valid_status else "all"
+
+    query = select(Submission).order_by(Submission.created_at.desc()).limit(200)
+    if current_kind != "all":
+        query = query.where(Submission.kind == SubmissionKind(current_kind))
+    if current_status != "all":
+        query = query.where(Submission.status == SubmissionStatus(current_status))
+
+    submissions = (await session.execute(query)).scalars().all()
+
+    counts = {"total": 0, "unread": 0}
+    for k in SubmissionKind:
+        counts[k.value] = 0
+    for row in (await session.execute(select(Submission))).scalars().all():
+        counts["total"] += 1
+        counts[row.kind.value] = counts.get(row.kind.value, 0) + 1
+        if row.status == SubmissionStatus.NEW:
+            counts["unread"] += 1
+
+    return templates.TemplateResponse(
+        "admin/submissions.html",
+        {
+            "request": request,
+            "admin": admin,
+            "submissions": submissions,
+            "current_kind": current_kind,
+            "current_status": current_status,
+            "counts": counts,
+        },
+    )
+
+
+@router.post("/submissions/{submission_id}/update")
+async def submission_update(
+    submission_id: int,
+    admin: AdminUser = Depends(current_admin),
+    session: AsyncSession = Depends(get_session),
+    status: str = Form("read"),
+    admin_note: str = Form(""),
+    _csrf: None = Depends(verify_csrf),
+):
+    submission = (
+        await session.execute(select(Submission).where(Submission.id == submission_id))
+    ).scalars().first()
+    if not submission:
+        raise HTTPException(status_code=404, detail="Submission not found")
+
+    try:
+        submission.status = SubmissionStatus(status)
+    except ValueError:
+        submission.status = SubmissionStatus.READ
+
+    submission.admin_note = (admin_note or "").strip()[:1000] or None
+    submission.handled_by = admin.username
+    submission.updated_at = datetime.now(timezone.utc)
+    session.add(submission)
+    await session.commit()
+
+    return RedirectResponse(
+        url=f"{settings.admin_url_prefix}/submissions?updated=1", status_code=303
     )

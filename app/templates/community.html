@@ -28,7 +28,7 @@
             </p>
             <p class="mt-1.5">
                 If a report is inaccurate or missing important context,
-                <a href="/dispute" class="relative inline-flex items-center min-h-[44px] text-radar-accent hover:underline">tell us here</a>
+                <a href="/feedback?kind=dispute" class="relative inline-flex items-center min-h-[44px] text-radar-accent hover:underline">tell us here</a>
                 with the report details. We may edit, annotate, or remove reports where warranted.
             </p>
         </div>
@@ -83,7 +83,7 @@
                                                     {{ report.opportunity_name }} →
                                                 </a>
                                             {% endif %}
-                                            <a href="/dispute" class="relative inline-flex items-center min-h-[44px] text-radar-muted hover:text-radar-text">
+                                            <a href="/feedback?kind=dispute&report={{ report.id }}" class="relative inline-flex items-center min-h-[44px] text-radar-muted hover:text-radar-text">
                                                 Dispute
                                             </a>
                                         </div>

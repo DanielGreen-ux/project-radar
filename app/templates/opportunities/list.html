@@ -9,6 +9,13 @@
 <section>
     <header class="mb-6">
         <h1 class="text-3xl font-bold mb-2">All Opportunities</h1>
+
+        {# The content pipeline needs a front door. Suggestions land in the admin
+           console as pending; nothing appears publicly without review. #}
+        <a href="/feedback?kind=opportunity"
+           class="inline-flex items-center gap-1.5 min-h-[44px] mt-3 text-sm text-radar-accent hover:underline">
+            Suggest an opportunity →
+        </a>
         <p class="text-radar-muted text-sm">
             Explore the latest and most relevant online opportunities.
         </p>

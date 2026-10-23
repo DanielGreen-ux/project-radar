@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_session
 from app.models import AnalysisRun
+from app.services.provenance import link_run_to_opportunity
 from app.services.analyzer.orchestrator import analyze_url
 from app.services.reports import client_ip  # reuse the IP helper
 from app.templates_config import templates
@@ -87,6 +88,9 @@ async def run_checker(
         )
         session.add(run)
         await session.commit()
+        # Same best-effort block: a run for a listed opportunity refreshes its
+        # "last checked" stamp and automated source date. Never blocks the response.
+        await link_run_to_opportunity(session, run)
     except Exception:
         await session.rollback()
 

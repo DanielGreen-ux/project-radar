@@ -105,3 +105,13 @@
     {%- else -%}bg-slate-500
     {%- endif -%}
 {% endmacro %}
+
+{# Relative timestamp with the absolute UTC value in the title attribute,
+   so "3d ago" on a phone still has an exact date on hover/tap-and-hold. #}
+{% macro timestamp(dt, empty="—") %}
+    {%- if dt -%}
+        <time datetime="{{ dt.strftime('%Y-%m-%dT%H:%M:%SZ') }}" title="{{ dt.strftime('%Y-%m-%d %H:%M UTC') }}">{{ relative_time(dt) if relative_time(dt) else dt.strftime('%b %d, %Y') }}</time>
+    {%- else -%}
+        {{ empty }}
+    {%- endif -%}
+{% endmacro %}

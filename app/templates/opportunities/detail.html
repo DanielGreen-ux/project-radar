@@ -7,11 +7,11 @@
 
 {% block content %}
 {% from "_icons.html" import icon_shield, icon_source, icon_users, icon_chevron, icon_external, icon_coin, icon_banknote, icon_alert, icon_info, icon_check, icon_x %}
-{% from "_macros.html" import category_pill, status_pill_tinted, category_icon %}
+{% from "_macros.html" import category_pill, status_pill_tinted, category_icon, timestamp %}
 
 {# ---------- Derived values ---------- #}
 {% set has_official_source = opp.sources | selectattr('source_type.value', 'equalto', 'official') | selectattr('is_verified') | list | length > 0 %}
-{% set was_analyzed = opp.last_checked_at is not none %}
+{% set was_analyzed = analysis_checked_at is not none %}
 {% set admin_review = 'completed' if opp.verification_status.value == 'verified' else ('partial' if opp.verification_status.value == 'partially_verified' else 'pending') %}
 {% set risk_count = sorted_risks | length %}
 {% set deposit_text = 'Requires deposit' if opp.requires_deposit else 'No deposit recorded' %}
@@ -136,7 +136,7 @@
                         <div>
                             <div class="text-radar-muted text-[10px]">Last checked</div>
                             <div class="text-radar-text font-medium">
-                                {% if opp.last_checked_at %}{{ opp.last_checked_at.strftime("%b %d, %Y") }}{% else %}Not yet{% endif %}
+                                {% if analysis_checked_at %}{{ timestamp(analysis_checked_at) }}{% else %}Not yet{% endif %}
                             </div>
                         </div>
                     </div>
@@ -290,6 +290,7 @@
 
             <!-- Sources -->
             <div role="tabpanel" id="panel-sources" data-panel="sources" class="hidden">
+                {% set source_labels = {"official": "Official source", "automated": "Automated check", "admin": "Admin entry", "community": "Community report"} %}
                 {% if opp.sources %}
                     <div class="space-y-2">
                         {% for source in opp.sources %}
@@ -300,7 +301,7 @@
                                         {% elif source.source_type.value == 'automated' %}border-blue-400/30 text-blue-400
                                         {% elif source.source_type.value == 'admin' %}border-yellow-400/30 text-yellow-400
                                         {% else %}border-radar-border text-radar-muted{% endif %}">
-                                        {{ source.source_type.value }}
+                                        {{ source_labels.get(source.source_type.value, source.source_type.value) }}
                                     </span>
                                     {% if source.is_verified %}
                                         <span class="text-xs text-green-400">✓ verified</span>
@@ -316,6 +317,12 @@
                                 {% if source.notes %}
                                     <p class="text-xs text-radar-muted mt-1">{{ source.notes }}</p>
                                 {% endif %}
+                                <div class="flex flex-wrap items-center gap-x-3 gap-y-1 mt-2 text-[11px] text-radar-muted/80">
+                                    <span>Added {{ timestamp(source.created_at) }}</span>
+                                    {% if source.last_checked_at %}
+                                        <span>Checked {{ timestamp(source.last_checked_at) }}</span>
+                                    {% endif %}
+                                </div>
                             </div>
                         {% endfor %}
                     </div>
@@ -365,36 +372,61 @@
             <div class="border border-radar-border rounded-lg p-5 bg-radar-panel">
                 <h3 class="text-sm font-semibold mb-3">Verification</h3>
                 <ul class="space-y-2 text-xs">
-                    <li class="flex items-center gap-2">
+                    <li class="flex items-start gap-2">
                         {% if has_official_source %}
-                            <span class="text-green-400">✓</span>
-                            <span class="text-radar-muted">Official source (checked)</span>
+                            <span class="text-green-400 mt-0.5">✓</span>
+                            <div class="min-w-0">
+                                <div class="text-radar-muted">Official source</div>
+                                <div class="text-[10px] text-radar-muted/70 mt-0.5">
+                                    {% if official_checked_at %}link checked {{ timestamp(official_checked_at) }}
+                                    {% else %}on file · check date not recorded{% endif %}
+                                </div>
+                            </div>
                         {% else %}
-                            <span class="text-radar-muted">—</span>
-                            <span class="text-radar-muted">Official source (not found)</span>
+                            <span class="text-radar-muted mt-0.5">—</span>
+                            <div class="min-w-0">
+                                <div class="text-radar-muted">Official source</div>
+                                <div class="text-[10px] text-radar-muted/70 mt-0.5">no verified official link on file</div>
+                            </div>
                         {% endif %}
                     </li>
-                    <li class="flex items-center gap-2">
+                    <li class="flex items-start gap-2">
                         {% if was_analyzed %}
-                            <span class="text-green-400">✓</span>
-                            <span class="text-radar-muted">Automated analysis
-                                {% if opp.last_checked_at %}· run {{ opp.last_checked_at.strftime("%b %d") }}{% endif %}
-                            </span>
+                            <span class="text-green-400 mt-0.5">✓</span>
+                            <div class="min-w-0">
+                                <div class="text-radar-muted">Automated analysis</div>
+                                <div class="text-[10px] text-radar-muted/70 mt-0.5">
+                                    last run {{ timestamp(analysis_checked_at) }}
+                                    {% if latest_run and latest_run.risk_score is not none %}· risk {{ latest_run.risk_score }}/10{% endif %}
+                                </div>
+                            </div>
                         {% else %}
-                            <span class="text-radar-muted">—</span>
-                            <span class="text-radar-muted">Automated analysis · not yet run</span>
+                            <span class="text-radar-muted mt-0.5">—</span>
+                            <div class="min-w-0">
+                                <div class="text-radar-muted">Automated analysis</div>
+                                <div class="text-[10px] text-radar-muted/70 mt-0.5">not yet run on this listing</div>
+                            </div>
                         {% endif %}
                     </li>
-                    <li class="flex items-center gap-2">
+                    <li class="flex items-start gap-2">
                         {% if admin_review == 'completed' %}
-                            <span class="text-green-400">✓</span>
-                            <span class="text-radar-muted">Administrator review · completed</span>
+                            <span class="text-green-400 mt-0.5">✓</span>
+                            <div class="min-w-0">
+                                <div class="text-radar-muted">Administrator review · completed</div>
+                                <div class="text-[10px] text-radar-muted/70 mt-0.5">{% if opp.verified_at %}verified {{ timestamp(opp.verified_at) }}{% else %}date not recorded{% endif %}</div>
+                            </div>
                         {% elif admin_review == 'partial' %}
-                            <span class="text-yellow-400">◐</span>
-                            <span class="text-radar-muted">Administrator review · partial</span>
+                            <span class="text-yellow-400 mt-0.5">◐</span>
+                            <div class="min-w-0">
+                                <div class="text-radar-muted">Administrator review · partial</div>
+                                <div class="text-[10px] text-radar-muted/70 mt-0.5">{% if opp.verified_at %}verified {{ timestamp(opp.verified_at) }}{% else %}date not recorded{% endif %}</div>
+                            </div>
                         {% else %}
-                            <span class="text-radar-muted">—</span>
-                            <span class="text-radar-muted">Administrator review · pending</span>
+                            <span class="text-radar-muted mt-0.5">—</span>
+                            <div class="min-w-0">
+                                <div class="text-radar-muted">Administrator review · pending</div>
+                                <div class="text-[10px] text-radar-muted/70 mt-0.5">no admin verdict yet</div>
+                            </div>
                         {% endif %}
                     </li>
                 </ul>
@@ -411,6 +443,7 @@
                     <li class="flex justify-between"><span>Last updated</span><span class="text-radar-text">{{ opp.updated_at.strftime("%b %d, %Y") }}</span></li>
                     <li class="flex justify-between"><span>Sources</span><span class="text-radar-text">{{ opp.sources | length }} source{{ "" if opp.sources | length == 1 else "s" }}</span></li>
                     <li class="flex justify-between"><span>Status</span><span class="text-radar-text capitalize">{{ opp.status.value.replace("_", " ") }}</span></li>
+                    <li class="flex justify-between"><span>Verified</span><span class="text-radar-text">{% if opp.verified_at %}{{ timestamp(opp.verified_at) }}{% else %}—{% endif %}</span></li>
                 </ul>
             </div>
         </aside>

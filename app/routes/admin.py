@@ -554,6 +554,12 @@ async def opportunity_new_submit(
         requires_deposit=bool(requires_deposit),
         icon_url=(icon_url.strip() or icon_url_value),
         requires_kyc=bool(requires_kyc) if requires_kyc else None,
+        verified_at=(
+            datetime.now(timezone.utc)
+            if verification_enum
+            in (VerificationStatus.VERIFIED, VerificationStatus.PARTIALLY_VERIFIED)
+            else None
+        ),
     )
     session.add(opp)
     await session.commit()
@@ -705,6 +711,15 @@ async def opportunity_edit_submit(
     opp.reward_info = reward_info.strip() or None
     opp.category_id = cat_id_int
     opp.status = status_enum
+    if verification_enum != opp.verification_status:
+        # Stamp only when the verification verdict actually changes, so an
+        # unrelated description edit does not look like a re-verification.
+        opp.verified_at = (
+            datetime.now(timezone.utc)
+            if verification_enum
+            in (VerificationStatus.VERIFIED, VerificationStatus.PARTIALLY_VERIFIED)
+            else None
+        )
     opp.verification_status = verification_enum
     opp.risk_score = risk_score_int
     opp.is_free = bool(is_free)

@@ -178,6 +178,7 @@ async def opportunity_detail(
             selectinload(Opportunity.risk_indicators),
             selectinload(Opportunity.sources),
             selectinload(Opportunity.reports),
+            selectinload(Opportunity.analysis_runs),
         )
         .where(Opportunity.slug == slug)
     )
@@ -203,6 +204,25 @@ async def opportunity_detail(
         key=lambda r: severity_order.get(r.severity.value, 99),
     )
 
+    # Provenance: every status on the page carries a date, so show where each
+    # date comes from rather than an undated "verified" badge.
+    latest_run = (
+        max(opportunity.analysis_runs, key=lambda r: r.created_at)
+        if opportunity.analysis_runs
+        else None
+    )
+    analysis_checked_at = (
+        latest_run.created_at if latest_run else opportunity.last_checked_at
+    )
+    official_checked_at = max(
+        (
+            s.last_checked_at
+            for s in opportunity.sources
+            if s.source_type.value == "official" and s.last_checked_at is not None
+        ),
+        default=None,
+    )
+
     return templates.TemplateResponse(
         "opportunities/detail.html",
         {
@@ -212,6 +232,9 @@ async def opportunity_detail(
             "approved_reports": approved_reports,
             "total_approved": total_approved,
             "sorted_risks": sorted_risks,
+            "latest_run": latest_run,
+            "analysis_checked_at": analysis_checked_at,
+            "official_checked_at": official_checked_at,
         },
     )
 

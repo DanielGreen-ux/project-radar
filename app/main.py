@@ -23,6 +23,7 @@ from app.routes import tools as tools_routes
 from app.routes import admin as admin_routes
 from app.templates_config import templates
 from app.routes import community as community_routes
+from app.routes import legal as legal_routes
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -72,6 +73,7 @@ app.include_router(reports_routes.router)
 app.include_router(tools_routes.router)
 app.include_router(admin_routes.router)
 app.include_router(community_routes.router)
+app.include_router(legal_routes.router)
 
 # Reuse status meta from opportunities route
 STATUS_META = opportunities_routes.STATUS_META

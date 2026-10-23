@@ -135,8 +135,15 @@
     </main>
 
     <footer class="border-t border-radar-border mt-16">
-        <div class="max-w-7xl mx-auto px-6 py-6 text-xs text-radar-muted flex flex-col md:flex-row md:justify-between gap-2">
+        <div class="max-w-7xl mx-auto px-6 py-6 text-xs text-radar-muted flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
             <span>© {{ app_name }} — Better information. Safer decisions.</span>
+            {# Trust column: Terms, Privacy and the dispute route have to be reachable
+               from every page, not just from the homepage. #}
+            <nav aria-label="Trust" class="flex flex-wrap items-center gap-x-5 gap-y-0">
+                <a href="/terms" class="inline-flex items-center min-h-[44px] md:min-h-[24px] hover:text-radar-text">Terms of Use</a>
+                <a href="/privacy" class="inline-flex items-center min-h-[44px] md:min-h-[24px] hover:text-radar-text">Privacy</a>
+                <a href="/dispute" class="inline-flex items-center min-h-[44px] md:min-h-[24px] hover:text-radar-text">Corrections &amp; disputes</a>
+            </nav>
             <span>Opportunity Intelligence · Security Tools · Community-Driven</span>
         </div>
     </footer>

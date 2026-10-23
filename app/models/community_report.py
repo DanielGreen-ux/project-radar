@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional, TYPE_CHECKING
 from sqlmodel import SQLModel, Field, Relationship, Column
 from sqlalchemy import Enum as SAEnum
@@ -37,7 +37,7 @@ class CommunityReport(SQLModel, table=True):
     ip_hash: Optional[str] = None    # Hashed, never the raw IP
     user_agent: Optional[str] = None
 
-    created_at: datetime = Field(default_factory=datetime.utcnow, index=True)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), index=True)
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
     opportunity: Optional["Opportunity"] = Relationship(back_populates="reports")

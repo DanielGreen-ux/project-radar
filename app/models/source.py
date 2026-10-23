@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional, TYPE_CHECKING
 from sqlmodel import SQLModel, Field, Relationship, Column
 from sqlalchemy import Enum as SAEnum
@@ -34,7 +34,7 @@ class Source(SQLModel, table=True):
     # Trust metadata
     is_verified: bool = Field(default=False)
     last_checked_at: Optional[datetime] = None
-    created_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
     opportunity: Optional["Opportunity"] = Relationship(back_populates="sources")
     analysis_run: Optional["AnalysisRun"] = Relationship(back_populates="sources")

@@ -27,12 +27,12 @@
                 name="q"
                 value="{{ search_query }}"
                 placeholder="Search opportunities..."
-                class="flex-1 bg-radar-panel border border-radar-border rounded-md px-4 py-2.5 text-sm focus:border-radar-accent outline-none"
+                class="flex-1 min-h-[44px] bg-radar-panel border border-radar-border rounded-md px-4 py-2.5 text-sm focus:border-radar-accent outline-none"
             />
             <button
                 type="submit"
                 aria-label="Search"
-                class="bg-radar-accent text-black px-4 rounded-md hover:bg-radar-accentSoft transition flex items-center justify-center"
+                class="min-h-[44px] min-w-[44px] bg-radar-accent text-black px-4 rounded-md hover:bg-radar-accentSoft transition flex items-center justify-center"
             >
                 {{ icon_search(class="w-4 h-4") }}
             </button>
@@ -49,7 +49,7 @@
         {% set shared_prefix = "&" if shared_qs else "" %}
 
         <a href="/opportunities{% if shared_qs %}?{{ shared_qs }}{% endif %}"
-           class="text-xs px-3 py-1.5 rounded-full border transition
+           class="inline-flex items-center min-h-[44px] md:min-h-[30px] text-xs px-3 py-1.5 rounded-full border transition
            {% if not selected_category %}
                border-radar-accent text-radar-accent bg-radar-accent/10
            {% else %}
@@ -59,7 +59,7 @@
         </a>
         {% for cat in primary_categories %}
             <a href="/opportunities?category={{ cat.slug }}{{ shared_prefix }}{{ shared_qs }}"
-               class="text-xs px-3 py-1.5 rounded-full border transition
+               class="inline-flex items-center min-h-[44px] md:min-h-[30px] text-xs px-3 py-1.5 rounded-full border transition
                {% if selected_category == cat.slug %}
                    border-radar-accent text-radar-accent bg-radar-accent/10
                {% else %}
@@ -71,13 +71,13 @@
 
         {% if other_categories %}
             <details class="relative inline-block">
-                <summary class="text-xs px-3 py-1.5 rounded-full border border-radar-border text-radar-muted hover:text-radar-text hover:border-radar-accent/50 cursor-pointer list-none">
+                <summary class="inline-flex items-center min-h-[44px] md:min-h-[30px] text-xs px-3 py-1.5 rounded-full border border-radar-border text-radar-muted hover:text-radar-text hover:border-radar-accent/50 cursor-pointer list-none">
                     More ▾
                 </summary>
                 <div class="absolute z-20 mt-1 left-0 bg-radar-panel border border-radar-border rounded-md shadow-xl p-1 min-w-[140px]">
                     {% for cat in other_categories %}
                         <a href="/opportunities?category={{ cat.slug }}{{ shared_prefix }}{{ shared_qs }}"
-                           class="block text-xs px-3 py-1.5 rounded hover:bg-radar-bg text-radar-muted hover:text-radar-text">
+                           class="flex items-center min-h-[44px] text-xs px-3 py-1.5 rounded hover:bg-radar-bg text-radar-muted hover:text-radar-text">
                             {{ cat.name }}
                         </a>
                     {% endfor %}
@@ -92,8 +92,8 @@
         {% if search_query %}<input type="hidden" name="q" value="{{ search_query }}" />{% endif %}
 
         <div class="flex-1 min-w-[140px]">
-            <label class="block text-xs text-radar-muted mb-1">Status</label>
-            <select name="status" onchange="this.form.submit()" class="w-full bg-radar-panel border border-radar-border rounded-md px-3 py-2 text-sm focus:border-radar-accent outline-none">
+            <label for="status" class="block text-xs text-radar-muted mb-1">Status</label>
+            <select id="status" name="status" onchange="this.form.submit()" class="w-full min-h-[44px] bg-radar-panel border border-radar-border rounded-md px-3 py-2 text-sm focus:border-radar-accent outline-none">
                 <option value="">All</option>
                 <option value="active" {% if selected_status == "active" %}selected{% endif %}>Active</option>
                 <option value="needs_verification" {% if selected_status == "needs_verification" %}selected{% endif %}>Needs Verification</option>
@@ -104,8 +104,8 @@
         </div>
 
         <div class="flex-1 min-w-[140px]">
-            <label class="block text-xs text-radar-muted mb-1">Risk Level</label>
-            <select name="risk_level" onchange="this.form.submit()" class="w-full bg-radar-panel border border-radar-border rounded-md px-3 py-2 text-sm focus:border-radar-accent outline-none">
+            <label for="risk_level" class="block text-xs text-radar-muted mb-1">Risk Level</label>
+            <select id="risk_level" name="risk_level" onchange="this.form.submit()" class="w-full min-h-[44px] bg-radar-panel border border-radar-border rounded-md px-3 py-2 text-sm focus:border-radar-accent outline-none">
                 <option value="">All</option>
                 <option value="low" {% if selected_risk == "low" %}selected{% endif %}>Low</option>
                 <option value="medium" {% if selected_risk == "medium" %}selected{% endif %}>Medium</option>
@@ -114,8 +114,8 @@
         </div>
 
         <div class="flex-1 min-w-[140px]">
-            <label class="block text-xs text-radar-muted mb-1">Sort By</label>
-            <select name="sort" onchange="this.form.submit()" class="w-full bg-radar-panel border border-radar-border rounded-md px-3 py-2 text-sm focus:border-radar-accent outline-none">
+            <label for="sort" class="block text-xs text-radar-muted mb-1">Sort By</label>
+            <select id="sort" name="sort" onchange="this.form.submit()" class="w-full min-h-[44px] bg-radar-panel border border-radar-border rounded-md px-3 py-2 text-sm focus:border-radar-accent outline-none">
                 <option value="newest" {% if selected_sort == "newest" or not selected_sort %}selected{% endif %}>Newest</option>
                 <option value="oldest" {% if selected_sort == "oldest" %}selected{% endif %}>Oldest</option>
                 <option value="name" {% if selected_sort == "name" %}selected{% endif %}>Name A–Z</option>

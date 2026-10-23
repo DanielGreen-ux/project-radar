@@ -28,7 +28,7 @@
             </p>
             <p class="mt-1.5">
                 If a report is inaccurate or missing important context, email
-                <a href="mailto:radar.complaints@gmail.com" class="text-radar-accent hover:underline">hello@radar.ng</a>
+                <a href="mailto:radar.complaints@gmail.com" class="relative inline-flex items-center min-h-[44px] text-radar-accent hover:underline">hello@radar.ng</a>
                 with the report details. We may edit, annotate, or remove reports where warranted.
                 Disputes are handled by email only.
             </p>
@@ -49,7 +49,7 @@
                         {% for f in filters %}
                             <a href="/community{% if f.key != 'all' %}?type={{ f.key }}{% endif %}"
                                {% if f.active %}aria-current="true"{% endif %}
-                               class="text-[13px] px-3.5 py-2.5 md:py-1.5 rounded-full border transition whitespace-nowrap shrink-0
+                               class="inline-flex items-center min-h-[44px] md:min-h-0 text-[13px] px-3.5 py-2.5 md:py-1.5 rounded-full border transition whitespace-nowrap shrink-0
                                {% if f.active %}
                                    bg-green-600 border-green-600 text-black font-semibold
                                {% else %}
@@ -80,11 +80,11 @@
                                         <p class="text-[15px] text-radar-text mb-2.5 leading-normal">{{ report.body }}</p>
                                         <div class="flex flex-wrap items-center gap-2.5 text-xs">
                                             {% if report.opportunity_slug %}
-                                                <a href="/opportunities/{{ report.opportunity_slug }}#reports" class="text-radar-accent hover:underline">
+                                                <a href="/opportunities/{{ report.opportunity_slug }}#reports" class="relative inline-flex items-center min-h-[44px] text-radar-accent hover:underline">
                                                     {{ report.opportunity_name }} →
                                                 </a>
                                             {% endif %}
-                                            <a href="mailto:hello@radar.ng?subject=Dispute%20report%20{{ report.id }}" class="text-radar-muted hover:text-radar-text">
+                                            <a href="mailto:hello@radar.ng?subject=Dispute%20report%20{{ report.id }}" class="relative inline-flex items-center min-h-[44px] text-radar-muted hover:text-radar-text">
                                                 Dispute
                                             </a>
                                         </div>
@@ -120,7 +120,7 @@
                     New features and announcements. Radar will never DM you or ask for your wallet.
                 </p>
                 <a href="https://x.com/RadarDiscover" target="_blank" rel="noopener noreferrer nofollow"
-                   class="flex items-center justify-center gap-2 bg-radar-accent text-black font-bold px-3 py-2.5 rounded-lg hover:bg-radar-accentSoft text-sm">
+                   class="flex items-center justify-center min-h-[44px] gap-2 bg-radar-accent text-black font-bold px-3 py-2.5 rounded-lg hover:bg-radar-accentSoft text-sm">
                     Follow on X
                     {{ icon_external(class="w-3 h-3") }}
                 </a>

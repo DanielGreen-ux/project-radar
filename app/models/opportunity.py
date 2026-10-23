@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional, List, TYPE_CHECKING
 from sqlmodel import SQLModel, Field, Relationship, Column
 from sqlalchemy import Enum as SAEnum
@@ -53,10 +53,10 @@ class Opportunity(SQLModel, table=True):
     is_free: bool = Field(default=True)
 
     # Timestamps
-    date_discovered: datetime = Field(default_factory=datetime.utcnow)
+    date_discovered: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     last_checked_at: Optional[datetime] = None
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
     # Reserved for post-MVP user accounts
     created_by_user_id: Optional[int] = Field(default=None)

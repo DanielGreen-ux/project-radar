@@ -75,6 +75,7 @@
 {% endif %}
 
 <form method="post" action="{{ action }}" class="space-y-6 max-w-3xl">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
     <div class="border border-radar-border rounded-lg p-5 bg-radar-panel space-y-4">
         <h2 class="text-sm font-semibold">Core information</h2>
 

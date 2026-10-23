@@ -14,6 +14,7 @@
             </div>
         {% endif %}
         <form method="post" action="{{ settings.admin_url_prefix }}/login" class="space-y-4">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
             <div>
                 <label class="block text-xs text-radar-muted mb-1">Username</label>
                 <input

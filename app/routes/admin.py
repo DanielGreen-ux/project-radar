@@ -1,4 +1,6 @@
+from collections import defaultdict
 from datetime import datetime, timezone
+import time
 
 from app.services.icons import fetch_favicon
 from fastapi import APIRouter, Request, Depends, Form, HTTPException
@@ -17,6 +19,7 @@ from app.models import (
     OpportunityStatus,
     VerificationStatus,
 )
+from app.services.csrf import validate_csrf_token, CSRF_FORM_FIELD
 from app.services.auth import (
     verify_password,
     create_session_token,
@@ -30,6 +33,56 @@ from app.templates_config import templates
 
 router = APIRouter(prefix=settings.admin_url_prefix, tags=["admin"])
 
+
+# ---------------------------------------------------------------------------
+# CSRF
+#
+# All console state-changing endpoints are plain HTML form POSTs, so a valid
+# token is required. Rejecting with 403 rather than silently redirecting makes
+# a broken form obvious during development instead of failing quietly.
+# ---------------------------------------------------------------------------
+
+async def verify_csrf(request: Request) -> None:
+    form = await request.form()
+    if not validate_csrf_token(form.get(CSRF_FORM_FIELD)):
+        raise HTTPException(
+            status_code=403,
+            detail="Your session expired or the form was not submitted from Radar. Reload the page and try again.",
+        )
+
+
+# ---------------------------------------------------------------------------
+# Login throttle
+#
+# Login was previously unlimited, so the console could be brute-forced at
+# whatever rate the attacker liked. Counts failures per client IP and per
+# attempted username, whichever is hit first.
+#
+# In-memory and therefore per worker, matching the checker limiter. A shared
+# store (Redis) is needed once more than one worker runs.
+# ---------------------------------------------------------------------------
+LOGIN_MAX_FAILURES = 5
+LOGIN_WINDOW_SECONDS = 15 * 60
+_login_failures: dict[str, list[float]] = defaultdict(list)
+
+
+def _login_key(request: Request, username: str) -> str:
+    host = request.client.host if request.client else "unknown"
+    return f"{host}|{username.strip().lower()}"
+
+
+def _recent_failures(key: str) -> int:
+    now = time.time()
+    _login_failures[key] = [t for t in _login_failures[key] if now - t < LOGIN_WINDOW_SECONDS]
+    return len(_login_failures[key])
+
+
+def _record_failure(key: str) -> None:
+    _login_failures[key].append(time.time())
+
+
+def _clear_failures(key: str) -> None:
+    _login_failures.pop(key, None)
 
 # ---------- Login / Logout ----------
 
@@ -47,18 +100,33 @@ async def login_submit(
     username: str = Form(...),
     password: str = Form(...),
     session: AsyncSession = Depends(get_session),
+    _csrf: None = Depends(verify_csrf),
 ):
+    throttle_key = _login_key(request, username)
+    if _recent_failures(throttle_key) >= LOGIN_MAX_FAILURES:
+        return templates.TemplateResponse(
+            "admin/login.html",
+            {
+                "request": request,
+                "error": "Too many failed sign-in attempts. Please try again in 15 minutes.",
+            },
+            status_code=429,
+        )
+
     result = await session.execute(
         select(AdminUser).where(AdminUser.username == username)
     )
     admin = result.scalars().first()
 
     if not admin or not verify_password(password, admin.password_hash):
+        _record_failure(throttle_key)
         return templates.TemplateResponse(
             "admin/login.html",
             {"request": request, "error": "Invalid credentials."},
             status_code=401,
         )
+
+    _clear_failures(throttle_key)
 
     if not admin.is_active:
         return templates.TemplateResponse(
@@ -233,6 +301,7 @@ async def approve_report(
     admin: AdminUser = Depends(current_admin),
     session: AsyncSession = Depends(get_session),
     moderator_note: str = Form(""),
+    _csrf: None = Depends(verify_csrf),
 ):
     result = await session.execute(
         select(CommunityReport).where(CommunityReport.id == report_id)
@@ -259,6 +328,7 @@ async def reject_report(
     admin: AdminUser = Depends(current_admin),
     session: AsyncSession = Depends(get_session),
     moderator_note: str = Form(""),
+    _csrf: None = Depends(verify_csrf),
 ):
     result = await session.execute(
         select(CommunityReport).where(CommunityReport.id == report_id)
@@ -376,6 +446,7 @@ async def opportunity_new_submit(
     requires_deposit: str = Form(""),
     icon_url: str = Form(""),
     requires_kyc: str = Form(""),
+    _csrf: None = Depends(verify_csrf),
 ):
     # Validate required
     errors = []
@@ -548,6 +619,7 @@ async def opportunity_edit_submit(
     requires_deposit: str = Form(""),
     icon_url: str = Form(""),
     requires_kyc: str = Form(""),
+    _csrf: None = Depends(verify_csrf),
 ):
     result = await session.execute(
         select(Opportunity).where(Opportunity.id == opp_id)
@@ -655,6 +727,7 @@ async def opportunity_status_change(
     admin: AdminUser = Depends(current_admin),
     session: AsyncSession = Depends(get_session),
     new_status: str = Form(...),
+    _csrf: None = Depends(verify_csrf),
 ):
     result = await session.execute(
         select(Opportunity).where(Opportunity.id == opp_id)
@@ -683,6 +756,7 @@ async def opportunity_delete(
     opp_id: int,
     admin: AdminUser = Depends(current_admin),
     session: AsyncSession = Depends(get_session),
+    _csrf: None = Depends(verify_csrf),
 ):
     result = await session.execute(
         select(Opportunity).where(Opportunity.id == opp_id)

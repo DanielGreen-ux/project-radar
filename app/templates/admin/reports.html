@@ -82,6 +82,7 @@
                 {% if report.moderation_state.value == 'pending' %}
                     <div class="flex flex-wrap gap-2 pt-3 border-t border-radar-border">
                         <form method="post" action="{{ settings.admin_url_prefix }}/reports/{{ report.id }}/approve" class="flex flex-1 gap-2 min-w-[300px]">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
                             <input
                                 type="text"
                                 name="moderator_note"
@@ -93,6 +94,7 @@
                             </button>
                         </form>
                         <form method="post" action="{{ settings.admin_url_prefix }}/reports/{{ report.id }}/reject" class="flex flex-1 gap-2 min-w-[300px]">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
                             <input
                                 type="text"
                                 name="moderator_note"

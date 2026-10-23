@@ -87,6 +87,7 @@
                     <div class="flex items-center gap-2 shrink-0">
                         <!-- Quick status change -->
                         <form method="post" action="{{ settings.admin_url_prefix }}/opportunities/{{ opp.id }}/status" class="flex gap-1">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
                             <select name="new_status" class="bg-radar-bg border border-radar-border rounded-md px-2 py-1 text-xs focus:border-radar-accent outline-none">
                                 {% for s in [("active", "Active"), ("needs_verification", "Needs Verification"), ("high_risk", "High Risk"), ("closed", "Closed"), ("information_only", "Information Only")] %}
                                     <option value="{{ s[0] }}" {% if opp.status.value == s[0] %}selected{% endif %}>{{ s[1] }}</option>
@@ -101,6 +102,7 @@
                             Edit
                         </a>
                         <form method="post" action="{{ settings.admin_url_prefix }}/opportunities/{{ opp.id }}/delete"
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
                               onsubmit="return confirm('Delete {{ opp.name }}? This cannot be undone.')">
                             <button type="submit" class="text-xs border border-red-400/40 text-red-400 rounded-md px-3 py-1.5 hover:bg-red-500/10">
                                 Delete

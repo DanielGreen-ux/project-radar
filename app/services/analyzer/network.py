@@ -248,8 +248,11 @@ def probe_domain(registered_domain: str) -> tuple[Optional[DomainInfo], list[Sig
                             break
                 if "notAfter" in cert:
                     try:
-                        expires = datetime.strptime(cert["notAfter"], "%b %d %H:%M:%S %Y %Z")
-                        info.cert_valid_days = (expires - datetime.utcnow()).days
+                        # %Z here is always GMT, so attach UTC before subtracting.
+                        expires = datetime.strptime(
+                            cert["notAfter"], "%b %d %H:%M:%S %Y %Z"
+                        ).replace(tzinfo=timezone.utc)
+                        info.cert_valid_days = (expires - datetime.now(timezone.utc)).days
                     except Exception:
                         pass
     except Exception:

@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional, List, TYPE_CHECKING
 from sqlmodel import SQLModel, Field, Relationship
 
@@ -41,7 +41,7 @@ class AnalysisRun(SQLModel, table=True):
     # Meta
     duration_ms: Optional[int] = None
     error: Optional[str] = None
-    created_at: datetime = Field(default_factory=datetime.utcnow, index=True)
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), index=True)
 
     opportunity: Optional["Opportunity"] = Relationship(back_populates="analysis_runs")
     sources: List["Source"] = Relationship(back_populates="analysis_run")

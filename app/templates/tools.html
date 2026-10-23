@@ -29,12 +29,12 @@
                         name="q"
                         value="{{ search_query }}"
                         placeholder="Search tools..."
-                        class="flex-1 bg-radar-panel border border-radar-border rounded-md px-4 py-2.5 text-sm focus:border-radar-accent outline-none"
+                        class="flex-1 min-h-[44px] bg-radar-panel border border-radar-border rounded-md px-4 py-2.5 text-sm focus:border-radar-accent outline-none"
                     />
                     <button
                         type="submit"
                         aria-label="Search tools"
-                        class="bg-radar-accent text-black px-4 rounded-md hover:bg-radar-accentSoft transition flex items-center justify-center"
+                        class="min-h-[44px] min-w-[44px] bg-radar-accent text-black px-4 rounded-md hover:bg-radar-accentSoft transition flex items-center justify-center"
                     >
                         {{ icon_search(class="w-4 h-4") }}
                     </button>
@@ -54,7 +54,7 @@
     <div class="flex flex-wrap items-center gap-2 mb-4">
         {% for slug, label in categories %}
             <a href="/tools{% if slug != 'all' %}?category={{ slug }}{% endif %}{% if search_query %}{% if slug != 'all' %}&{% else %}?{% endif %}q={{ search_query }}{% endif %}"
-               class="text-xs px-3 py-1.5 rounded-full border transition
+               class="inline-flex items-center min-h-[44px] md:min-h-[30px] text-xs px-3 py-1.5 rounded-full border transition
                {% if current_category == slug %}
                    border-radar-accent text-radar-accent bg-radar-accent/10
                {% else %}
@@ -144,8 +144,8 @@
             </div>
 
             <div>
-                <label class="block text-xs text-radar-muted mb-1">Category</label>
-                <select name="category" required class="w-full bg-radar-bg border border-radar-border rounded-md px-3 py-2 text-sm focus:border-radar-accent outline-none">
+                <label for="category" class="block text-xs text-radar-muted mb-1">Category</label>
+                <select id="category" name="category" required class="w-full bg-radar-bg border border-radar-border rounded-md px-3 py-2 text-sm focus:border-radar-accent outline-none">
                     <option value="other">Other</option>
                     <option value="security">Security</option>
                     <option value="conversions">Conversions</option>

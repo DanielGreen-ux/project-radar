@@ -10,16 +10,36 @@
 <section class="pt-0 pb-0 md:pt-2 md:pb-2">
     <div class="grid grid-cols-1 md:grid-cols-2 gap-8 md:gap-12 items-start w-full">
         <!-- Left column -->
-        <div class="text-center md:text-left">
+        <div class="relative text-center md:text-left">
+            {# Mobile has no radar graphic (that column is md-only), so the hero was pure
+               text. This is a static, very low-contrast watermark sized to the headline
+               itself: it costs no vertical space, cannot spill behind the search field
+               or the tag chips, and does not animate. Purely decorative. #}
+            <div class="relative">
             <div class="hidden md:inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-radar-accent/30 bg-radar-accent/5 mb-4 md:mb-5">
                 <span class="w-1.5 h-1.5 rounded-full bg-radar-accent"></span>
                 <span class="text-radar-accent text-[10px] md:text-xs font-medium tracking-widest">
                     DISCOVER · CHECK · RESEARCH · DECIDE
                 </span>
             </div>
-            <h1 class="text-2xl md:text-5xl font-bold tracking-tight mb-3 max-w-xl mx-auto md:mx-0">
-                Discover online opportunities and understand their risks before you participate.
-            </h1>
+            <div class="relative">
+                <div class="md:hidden pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+                    <svg viewBox="0 0 200 200" class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[300px] h-[300px] opacity-[0.10]" fill="none">
+                        <circle cx="100" cy="100" r="95" stroke="#22c55e" stroke-width="1"/>
+                        <circle cx="100" cy="100" r="68" stroke="#22c55e" stroke-width="1"/>
+                        <circle cx="100" cy="100" r="42" stroke="#22c55e" stroke-width="1"/>
+                        <circle cx="100" cy="100" r="16" stroke="#22c55e" stroke-width="1"/>
+                        <line x1="100" y1="5"   x2="100" y2="195" stroke="#22c55e" stroke-width="0.7"/>
+                        <line x1="5"   y1="100" x2="195" y2="100" stroke="#22c55e" stroke-width="0.7"/>
+                        <path d="M100 100 L100 5 A95 95 0 0 1 178 45 Z" fill="#22c55e" fill-opacity="0.20"/>
+                        <circle cx="140" cy="70"  r="2.5" fill="#22c55e"/>
+                        <circle cx="66"  cy="132" r="2"   fill="#22c55e"/>
+                    </svg>
+                </div>
+                <h1 class="relative text-2xl md:text-5xl font-bold tracking-tight mb-3 max-w-xl mx-auto md:mx-0">
+                    Discover online opportunities and understand their risks before you participate.
+                </h1>
+            </div>
             <p class="hidden sm:block text-radar-muted text-sm max-w-xl mx-auto md:mx-0 mb-4 md:mb-6">
                 We surface publicly available signals, flag risk indicators, and give you useful tools — all in one place.
             </p>
@@ -52,6 +72,7 @@
                     <a href="/opportunities?q=free" class="inline-flex items-center min-h-[44px] px-3 rounded-full border border-radar-border text-radar-muted hover:text-radar-text hover:border-radar-accent/50 transition">Free</a>
                 </div>
                 <div class="pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-radar-bg to-transparent md:hidden"></div>
+            </div>
             </div>
         </div>
 
@@ -101,7 +122,7 @@
 
 <!-- Four feature tiles: 2x2 on mobile, 4-across on desktop -->
 <section class="mb-8 sm:mb-10 grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 w-full">
-    <a href="/opportunities" class="group w-full overflow-hidden border border-radar-border rounded-lg p-4 bg-radar-panel hover:border-radar-accent/50 transition flex flex-col">
+    <a href="/opportunities" style="transition-delay:0ms" class="reveal group w-full overflow-hidden border border-radar-border rounded-lg p-4 bg-radar-panel hover:border-radar-accent/50 md:hover:-translate-y-0.5 active:scale-[0.985] active:bg-radar-panel/80 transition flex flex-col">
         <div class="w-9 h-9 rounded-md bg-radar-accent/10 border border-radar-accent/30 flex items-center justify-center text-radar-accent mb-3 shrink-0">
             {{ icon_radar(class="w-4.5 h-4.5") }}
         </div>
@@ -110,7 +131,7 @@
         <span class="text-xs text-radar-accent group-hover:underline flex items-center gap-1">Explore {{ icon_arrow_right(class="w-3 h-3") }}</span>
     </a>
 
-    <a href="/checker" class="group w-full overflow-hidden border border-radar-border rounded-lg p-4 bg-radar-panel hover:border-radar-accent/50 transition flex flex-col">
+    <a href="/checker" style="transition-delay:60ms" class="reveal group w-full overflow-hidden border border-radar-border rounded-lg p-4 bg-radar-panel hover:border-radar-accent/50 md:hover:-translate-y-0.5 active:scale-[0.985] active:bg-radar-panel/80 transition flex flex-col">
         <div class="w-9 h-9 rounded-md bg-radar-accent/10 border border-radar-accent/30 flex items-center justify-center text-radar-accent mb-3 shrink-0">
             {{ icon_search(class="w-4.5 h-4.5") }}
         </div>
@@ -119,7 +140,7 @@
         <span class="text-xs text-radar-accent group-hover:underline flex items-center gap-1">Check now {{ icon_arrow_right(class="w-3 h-3") }}</span>
     </a>
 
-    <a href="/community" class="group w-full overflow-hidden border border-radar-border rounded-lg p-4 bg-radar-panel hover:border-radar-accent/50 transition flex flex-col">
+    <a href="/community" style="transition-delay:120ms" class="reveal group w-full overflow-hidden border border-radar-border rounded-lg p-4 bg-radar-panel hover:border-radar-accent/50 md:hover:-translate-y-0.5 active:scale-[0.985] active:bg-radar-panel/80 transition flex flex-col">
         <div class="w-9 h-9 rounded-md bg-radar-accent/10 border border-radar-accent/30 flex items-center justify-center text-radar-accent mb-3 shrink-0">
             {{ icon_users(class="w-4.5 h-4.5") }}
         </div>
@@ -128,7 +149,7 @@
         <span class="text-xs text-radar-accent group-hover:underline flex items-center gap-1">View reports {{ icon_arrow_right(class="w-3 h-3") }}</span>
     </a>
 
-    <a href="/tools" class="group w-full overflow-hidden border border-radar-border rounded-lg p-4 bg-radar-panel hover:border-radar-accent/50 transition flex flex-col">
+    <a href="/tools" style="transition-delay:180ms" class="reveal group w-full overflow-hidden border border-radar-border rounded-lg p-4 bg-radar-panel hover:border-radar-accent/50 md:hover:-translate-y-0.5 active:scale-[0.985] active:bg-radar-panel/80 transition flex flex-col">
         <div class="w-9 h-9 rounded-md bg-radar-accent/10 border border-radar-accent/30 flex items-center justify-center text-radar-accent mb-3 shrink-0">
             {{ icon_tools(class="w-4.5 h-4.5") }}
         </div>
@@ -142,13 +163,14 @@
 {% if featured %}
     <section class="mb-2">
         <div class="flex items-center justify-between mb-4 gap-3">
-            <h2 class="text-lg sm:text-xl font-semibold">Featured Opportunities</h2>
+            <h2 class="reveal text-lg sm:text-xl font-semibold">Featured Opportunities</h2>
             <a href="/opportunities" class="inline-flex items-center min-h-[44px] text-xs text-radar-accent hover:underline shrink-0">View all →</a>
         </div>
         <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {% for opp in featured %}
                 <a href="/opportunities/{{ opp.slug }}"
-                   class="group border border-radar-border rounded-lg p-4 bg-radar-panel hover:border-radar-accent/50 transition flex flex-col w-full overflow-hidden">
+                   style="transition-delay:{{ loop.index0 * 60 }}ms"
+                   class="reveal group border border-radar-border rounded-lg p-4 bg-radar-panel hover:border-radar-accent/50 md:hover:-translate-y-0.5 active:scale-[0.985] active:bg-radar-panel/80 transition flex flex-col w-full overflow-hidden">
                     <div class="flex items-center justify-between gap-2 mb-3">
                         {{ category_pill(opp.category) }}
                         <span class="text-radar-muted group-hover:text-radar-accent transition shrink-0">

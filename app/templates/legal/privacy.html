@@ -1,0 +1,182 @@
+{% extends "legal/_base.html" %}
+
+{% block legal_title %}Privacy{% endblock %}
+{% block heading %}Privacy Policy{% endblock %}
+{% block lede %}
+    What Radar collects, why, how long it keeps it, and what it never does.
+{% endblock %}
+
+{% block sections %}
+<div class="border border-radar-border rounded-lg p-5 bg-radar-panel">
+    <h2 class="text-base font-semibold text-radar-text mb-2">The short version</h2>
+    <ul class="text-radar-muted list-disc pl-5 space-y-1.5">
+        <li>You can browse all of Radar without an account, and without being tracked.</li>
+        <li>There is no advertising, no analytics, and no third-party tracking script on this site.</li>
+        <li>We do not sell, rent or trade personal information. Ever.</li>
+        <li>We never store a raw IP address. Where we need to recognise repeat activity, we store a salted hash.</li>
+        <li>Anyone can post a community report without giving a name or an email address.</li>
+    </ul>
+</div>
+
+<div class="border border-radar-border rounded-lg p-5 bg-radar-panel">
+    <h2 class="text-base font-semibold text-radar-text mb-2">1. Browsing Radar</h2>
+    <p class="text-radar-muted">
+        Reading pages, searching, filtering and opening a listing creates no record tied to you.
+        We do not keep visitor logs in the application database and we do not build profiles of
+        readers.
+    </p>
+</div>
+
+<div class="border border-radar-border rounded-lg p-5 bg-radar-panel">
+    <h2 class="text-base font-semibold text-radar-text mb-2">2. What we hold, and why</h2>
+    <div class="overflow-x-auto mt-2">
+        <table class="w-full text-xs text-radar-muted">
+            <thead class="text-radar-text text-left">
+                <tr class="border-b border-radar-border">
+                    <th class="py-2 pr-3 font-medium">When</th>
+                    <th class="py-2 pr-3 font-medium">What is kept</th>
+                    <th class="py-2 font-medium">Why</th>
+                </tr>
+            </thead>
+            <tbody class="align-top">
+                <tr class="border-b border-radar-border/60">
+                    <td class="py-2 pr-3">You run a URL check</td>
+                    <td class="py-2 pr-3">The URL, the result, and the time. No IP address, no identifier.</td>
+                    <td class="py-2">To show how a result was produced and to avoid repeating expensive lookups.</td>
+                </tr>
+                <tr class="border-b border-radar-border/60">
+                    <td class="py-2 pr-3">You post a community report</td>
+                    <td class="py-2 pr-3">The report text, the optional display name you choose, a salted hash of your IP, your browser's user-agent string, and the time.</td>
+                    <td class="py-2">To publish the report, and to detect spam, flooding and repeat abuse.</td>
+                </tr>
+                <tr class="border-b border-radar-border/60">
+                    <td class="py-2 pr-3">You suggest a tool</td>
+                    <td class="py-2 pr-3">The suggestion, an optional email address if you give one, a salted IP hash, user-agent, and the time.</td>
+                    <td class="py-2">To review the suggestion, to reply if you asked us to, and to rate-limit the form.</td>
+                </tr>
+                <tr class="border-b border-radar-border/60">
+                    <td class="py-2 pr-3">You sign in to the admin console</td>
+                    <td class="py-2 pr-3">Username, a bcrypt password hash, and the time of the last sign-in. A session cookie is set in your browser.</td>
+                    <td class="py-2">To keep the console secure. This applies to Radar administrators, not to visitors.</td>
+                </tr>
+                <tr>
+                    <td class="py-2 pr-3">Any request, in memory only</td>
+                    <td class="py-2 pr-3">A short-lived count of recent requests per IP, used to enforce rate limits.</td>
+                    <td class="py-2">To stop one person or script from exhausting the service. This is held in memory and is lost when the service restarts.</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+    <p class="text-radar-muted mt-3">
+        The IP hash is a one-way salted SHA-256 digest. It is not the address itself and cannot be
+        turned back into one, but we treat it as personal information because it can still
+        distinguish one visitor from another.
+    </p>
+</div>
+
+<div class="border border-radar-border rounded-lg p-5 bg-radar-panel">
+    <h2 class="text-base font-semibold text-radar-text mb-2">3. Cookies</h2>
+    <p class="text-radar-muted">
+        Radar sets exactly one cookie, and only for administrators: <code class="font-mono text-radar-text">radar_console_session</code>,
+        a signed token that keeps you signed in to the admin console for up to 12 hours. It is
+        marked HttpOnly and SameSite, and Secure when served over HTTPS.
+    </p>
+    <p class="text-radar-muted mt-2">
+        There are no advertising, analytics or preference cookies, which is why you are not asked
+        to accept any. If that ever changes, this page will say so first.
+    </p>
+</div>
+
+<div class="border border-radar-border rounded-lg p-5 bg-radar-panel">
+    <h2 class="text-base font-semibold text-radar-text mb-2">4. When you ask us to check a URL</h2>
+    <p class="text-radar-muted">
+        The Checker works by having <em>our server</em> fetch the address you give it. The website
+        being checked sees Radar's server, not you. We do not send your identity, your browser
+        details, or your address along with that request.
+    </p>
+    <p class="text-radar-muted mt-2">
+        We deliberately refuse to check addresses that point inside our own network or at private
+        infrastructure, so the Checker cannot be used to reach systems it should not.
+    </p>
+</div>
+
+<div class="border border-radar-border rounded-lg p-5 bg-radar-panel">
+    <h2 class="text-base font-semibold text-radar-text mb-2">5. Services that see your browser</h2>
+    <p class="text-radar-muted">
+        Your browser loads two things from other companies when a Radar page opens:
+    </p>
+    <ul class="text-radar-muted list-disc pl-5 space-y-1.5 mt-2">
+        <li><span class="text-radar-text">Tailwind CSS</span> (cdn.tailwindcss.com) — supplies the styling.</li>
+        <li><span class="text-radar-text">Google Fonts</span> (fonts.googleapis.com) — supplies the Inter typeface.</li>
+    </ul>
+    <p class="text-radar-muted mt-2">
+        As with any file loaded from another domain, those providers can see your IP address and
+        which page requested it. We are replacing both with files served from Radar's own domain,
+        and this section will be updated when that is done.
+    </p>
+    <p class="text-radar-muted mt-2">
+        The Community page links to our X account. It is a plain link — nothing is embedded, so
+        visiting Radar does not load anything from X.
+    </p>
+</div>
+
+<div class="border border-radar-border rounded-lg p-5 bg-radar-panel">
+    <h2 class="text-base font-semibold text-radar-text mb-2">6. How long we keep things</h2>
+    <ul class="text-radar-muted list-disc pl-5 space-y-1.5">
+        <li><span class="text-radar-text">Rate-limit counters:</span> minutes, in memory, discarded on restart.</li>
+        <li><span class="text-radar-text">URL check records:</span> kept for now as an audit trail of how results were produced. There is no automatic expiry yet; when we add one, this page will state the period.</li>
+        <li><span class="text-radar-text">Community reports and tool suggestions:</span> kept while the report or suggestion is part of the site. Removed reports may be retained in moderated form for abuse records.</li>
+        <li><span class="text-radar-text">Admin sign-in records:</span> kept for the life of the account.</li>
+    </ul>
+    <p class="text-radar-muted mt-2">
+        We would rather tell you honestly that a retention period is not yet in place than print a
+        number we do not enforce.
+    </p>
+</div>
+
+<div class="border border-radar-border rounded-lg p-5 bg-radar-panel">
+    <h2 class="text-base font-semibold text-radar-text mb-2">7. Your choices and rights</h2>
+    <p class="text-radar-muted">
+        You can ask what we hold about you, ask for it to be corrected, or ask for it to be
+        deleted. Write to
+        <a href="mailto:radar.complaints@gmail.com" class="text-radar-accent hover:underline">radar.complaints@gmail.com</a>
+        and say what you are asking about.
+    </p>
+    <p class="text-radar-muted mt-2">
+        One honest limitation: if you posted a report anonymously, we may have no way to know it
+        was yours. We do not hold anything that would let us identify you, so we may ask for
+        details that only the author would know before acting on a request.
+    </p>
+</div>
+
+<div class="border border-radar-border rounded-lg p-5 bg-radar-panel">
+    <h2 class="text-base font-semibold text-radar-text mb-2">8. Security</h2>
+    <p class="text-radar-muted">
+        Passwords are stored as bcrypt hashes and are never recoverable. Administrator sessions use
+        signed, HttpOnly cookies. Forms on the site are protected against cross-site request
+        forgery, and sign-in attempts are rate-limited. Raw IP addresses are not stored in the
+        database.
+    </p>
+    <p class="text-radar-muted mt-2">
+        No service can promise perfect security. If you believe you have found a
+        vulnerability, please tell us at the address above before doing anything else with it.
+    </p>
+</div>
+
+<div class="border border-radar-border rounded-lg p-5 bg-radar-panel">
+    <h2 class="text-base font-semibold text-radar-text mb-2">9. Children</h2>
+    <p class="text-radar-muted">
+        Radar is intended for adults. It is not directed at anyone under 18, and we do not
+        knowingly collect information from them.
+    </p>
+</div>
+
+<div class="border border-radar-border rounded-lg p-5 bg-radar-panel">
+    <h2 class="text-base font-semibold text-radar-text mb-2">10. Changes to this policy</h2>
+    <p class="text-radar-muted">
+        When our practices change, this page changes with them and the date at the top moves. We
+        aim to handle personal information in line with the Nigeria Data Protection Act 2023 and
+        with the principle that we should hold as little of it as possible.
+    </p>
+</div>
+{% endblock %}

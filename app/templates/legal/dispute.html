@@ -1,0 +1,87 @@
+{% extends "legal/_base.html" %}
+
+{% block legal_title %}Corrections &amp; disputes{% endblock %}
+{% block heading %}Corrections and disputes{% endblock %}
+{% block lede %}
+    How to have something on Radar reviewed, corrected, or taken down — and what to expect back.
+{% endblock %}
+
+{% block sections %}
+<div class="border border-radar-border rounded-lg p-5 bg-radar-panel">
+    <h2 class="text-base font-semibold text-radar-text mb-2">Write to us</h2>
+    <p class="text-radar-muted">
+        Every correction, dispute and takedown request goes to one place:
+    </p>
+    <a href="mailto:radar.complaints@gmail.com"
+       class="inline-flex items-center min-h-[44px] mt-2 px-4 rounded-md bg-radar-accent text-black font-medium text-sm hover:bg-radar-accentSoft">
+        radar.complaints@gmail.com
+    </a>
+    <p class="text-radar-muted mt-2">
+        Include the listing's URL or the name exactly as it appears on Radar, and say what you
+        believe is wrong. If you can, link to something that supports your position — an official
+        page, a policy document, a notice. We aim to acknowledge within 5 working days.
+    </p>
+</div>
+
+<div class="border border-radar-border rounded-lg p-5 bg-radar-panel">
+    <h2 class="text-base font-semibold text-radar-text mb-2">If you run a platform we list</h2>
+    <p class="text-radar-muted">You can ask us to:</p>
+    <ul class="text-radar-muted list-disc pl-5 space-y-1.5 mt-2">
+        <li>correct a factual error — a wrong URL, an expired programme, a mistyped requirement;</li>
+        <li>update a listing that has changed — new terms, closed rewards, a rebrand;</li>
+        <li>add your own statement to a listing, so readers see your side next to what we publish;</li>
+        <li>review or remove a community report you believe is false or defamatory;</li>
+        <li>delist an opportunity entirely.</li>
+    </ul>
+    <p class="text-radar-muted mt-3">
+        We will look at the request and reply with what we did and why. Corrections we can verify
+        are made quickly and the verification date on the page is updated, so readers can see it
+        was revisited. We will not remove accurate information because it is unwelcome, and we will
+        not remove something simply because it is critical — but we will always correct what is
+        demonstrably wrong, and we will always let you respond on the record.
+    </p>
+</div>
+
+<div class="border border-radar-border rounded-lg p-5 bg-radar-panel">
+    <h2 class="text-base font-semibold text-radar-text mb-2">If a report about your experience is wrong</h2>
+    <p class="text-radar-muted">
+        If you posted a report and want it edited or withdrawn — because the situation was
+        resolved, or because you made a mistake — email us with the listing and roughly when you
+        posted. We will remove or amend it.
+    </p>
+    <p class="text-radar-muted mt-2">
+        If you are the author and cannot remember the exact wording, we may ask you for details
+        only the author would know. That is the price of letting people post anonymously: we do
+        not keep anything that identifies you.
+    </p>
+</div>
+
+<div class="border border-radar-border rounded-lg p-5 bg-radar-panel">
+    <h2 class="text-base font-semibold text-radar-text mb-2">If an automated check is simply wrong</h2>
+    <p class="text-radar-muted">
+        Automated results are the ones most likely to be mistaken — a brand-new domain, an
+        unusual certificate, a redirect that looks suspicious and is not. Tell us the URL you
+        checked and what the result claimed, and we will look at it. Genuine false positives are
+        worth fixing, because they make every other warning less believable.
+    </p>
+</div>
+
+<div class="border border-radar-border rounded-lg p-5 bg-radar-panel">
+    <h2 class="text-base font-semibold text-radar-text mb-2">What we will not do</h2>
+    <ul class="text-radar-muted list-disc pl-5 space-y-1.5">
+        <li>Remove a listing, a report or a check result because someone paid us. Nobody can buy a favourable listing here.</li>
+        <li>Remove accurate information about a platform's behaviour simply because the platform objects to it.</li>
+        <li>Publish an unverified accusation as fact. Reports stay labelled as one person's experience.</li>
+        <li>Hand over information about who posted a report. We do not keep anything that identifies authors.</li>
+    </ul>
+</div>
+
+<div class="border border-radar-border rounded-lg p-5 bg-radar-panel">
+    <h2 class="text-base font-semibold text-radar-text mb-2">If we have your personal information</h2>
+    <p class="text-radar-muted">
+        Requests to access, correct or delete personal information are handled under our
+        <a href="/privacy" class="text-radar-accent hover:underline">Privacy Policy</a>. Send them
+        to the same address and say clearly that it is a data request.
+    </p>
+</div>
+{% endblock %}

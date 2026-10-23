@@ -55,6 +55,11 @@
                     <td class="py-2">To review the suggestion, to reply if you asked us to, and to rate-limit the form.</td>
                 </tr>
                 <tr class="border-b border-radar-border/60">
+                    <td class="py-2 pr-3">You send feedback, a correction, a dispute, or an opportunity suggestion</td>
+                    <td class="py-2 pr-3">Your message, an optional email address, the link you are writing about, a salted IP hash, your user-agent, and the time.</td>
+                    <td class="py-2">To read it, reply if you asked us to, and keep a record of what we decided and why. Nothing you send is published automatically.</td>
+                </tr>
+                <tr class="border-b border-radar-border/60">
                     <td class="py-2 pr-3">You sign in to the admin console</td>
                     <td class="py-2 pr-3">Username, a bcrypt password hash, and the time of the last sign-in. A session cookie is set in your browser.</td>
                     <td class="py-2">To keep the console secure. This applies to Radar administrators, not to visitors.</td>
@@ -125,6 +130,7 @@
     <ul class="text-radar-muted list-disc pl-5 space-y-1.5">
         <li><span class="text-radar-text">Rate-limit counters:</span> minutes, in memory, discarded on restart.</li>
         <li><span class="text-radar-text">URL check records:</span> kept for now as an audit trail of how results were produced. There is no automatic expiry yet; when we add one, this page will state the period.</li>
+        <li><span class="text-radar-text">Feedback, corrections and opportunity suggestions:</span> kept while they are useful as a record, including the note explaining what we decided. Deleted on request.</li>
         <li><span class="text-radar-text">Community reports and tool suggestions:</span> kept while the report or suggestion is part of the site. Removed reports may be retained in moderated form for abuse records.</li>
         <li><span class="text-radar-text">Admin sign-in records:</span> kept for the life of the account.</li>
     </ul>

@@ -15,6 +15,7 @@ from app.models.source import Source
 from app.models.community_report import CommunityReport
 from app.models.analysis_run import AnalysisRun
 from app.models.tool_suggestion import ToolSuggestion
+from app.models.submission import Submission, SubmissionKind, SubmissionStatus
 
 __all__ = [
     "OpportunityStatus",
@@ -32,4 +33,7 @@ __all__ = [
     "CommunityReport",
     "AnalysisRun",
     "ToolSuggestion",
+    "Submission",
+    "SubmissionKind",
+    "SubmissionStatus",
 ]

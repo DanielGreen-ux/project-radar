@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+
+{% block title %}{{ kind_label }} — Radar{% endblock %}
+
+{% block content %}
+{% set copy = {
+    'feedback': ('Send feedback', 'Something broken, confusing, or missing? Tell us. It goes straight to the person who maintains Radar.'),
+    'dispute':  ('Corrections and disputes', 'If a listing or a community report is inaccurate, tell us here. We read every message.'),
+    'opportunity': ('Suggest an opportunity', 'Know something worth listing? Send it in. Everything is reviewed by hand before it appears.'),
+} %}
+{% set heading, lede = copy.get(kind.value, copy['feedback']) %}
+
+<section class="max-w-2xl mx-auto">
+    <header class="mb-6">
+        <a href="{{ request.headers.get('referer') or '/' }}" class="inline-flex items-center min-h-[44px] text-radar-muted text-sm hover:text-radar-text">← Back</a>
+        <h1 class="text-3xl md:text-4xl font-bold text-radar-text mt-2 mb-2">{{ heading }}</h1>
+        <p class="text-radar-muted text-sm">{{ lede }}</p>
+    </header>
+
+    {% if sent %}
+        <div class="border border-radar-accent/40 rounded-lg p-6 bg-radar-accent/5">
+            <h2 class="text-lg font-semibold text-radar-text mb-2">Received — thank you.</h2>
+            <p class="text-sm text-radar-muted">
+                Your message is in the review queue{% if reference %} as <span class="text-radar-text font-mono">#{{ reference }}</span>{% endif %}.
+                Nothing you sent has been published anywhere.
+            </p>
+            {% if kind.value == 'opportunity' %}
+                <p class="text-sm text-radar-muted mt-3">
+                    Suggested opportunities are checked by hand: whether it is real, whether it is still
+                    open, and where the official source is. If it is listed, it starts as
+                    <span class="text-radar-text">needs verification</span> — being listed is not a verdict.
+                </p>
+            {% elif kind.value == 'dispute' %}
+                <p class="text-sm text-radar-muted mt-3">
+                    We aim to respond within 5 working days. If we change or remove anything, the
+                    date on the affected page is updated so readers can see it was revisited.
+                </p>
+            {% endif %}
+            <p class="text-sm text-radar-muted mt-3">
+                You can keep using Radar. If you want to reply about this message, mention
+                reference{% if reference %} #{{ reference }}{% endif %} when you write again.
+            </p>
+            <div class="flex flex-wrap gap-3 mt-5">
+                <a href="/" class="inline-flex items-center min-h-[44px] px-4 rounded-md bg-radar-accent text-black font-medium text-sm hover:bg-radar-accentSoft">Back to Radar</a>
+                <a href="/feedback?kind={{ kind.value }}" class="inline-flex items-center min-h-[44px] px-4 rounded-md border border-radar-border text-sm hover:border-radar-accent">Send another</a>
+            </div>
+        </div>
+    {% else %}
+        {% if error %}
+            <div class="border border-red-400/40 bg-red-400/5 rounded-lg p-4 mb-5" role="alert">
+                <p class="text-sm text-red-400">{{ error }}</p>
+            </div>
+        {% endif %}
+
+        <form method="post" action="/feedback" class="space-y-5 border border-radar-border rounded-lg p-6 bg-radar-panel">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+            <input type="hidden" name="kind" value="{{ kind.value }}" />
+            {% if related_report_id %}<input type="hidden" name="related_report_id" value="{{ related_report_id }}" />{% endif %}
+
+            {# Honeypot. Hidden from people, irresistible to bots. #}
+            <div class="hidden" aria-hidden="true">
+                <label for="website">Website</label>
+                <input id="website" name="website" type="text" tabindex="-1" autocomplete="off" />
+            </div>
+
+            {% if kind.value == 'opportunity' %}
+                <div>
+                    <label for="proposed_name" class="block text-xs text-radar-muted mb-1">Opportunity name <span class="text-red-400">*</span></label>
+                    <input id="proposed_name" name="proposed_name" type="text" required maxlength="200"
+                           value="{{ values.get('proposed_name', '') }}"
+                           placeholder="e.g. LayerZero Season 2 Airdrop"
+                           class="w-full bg-radar-bg border border-radar-border rounded-md px-3 py-2 text-sm min-h-[44px] focus:border-radar-accent outline-none" />
+                </div>
+                <div>
+                    <label for="proposed_url" class="block text-xs text-radar-muted mb-1">Official link <span class="text-red-400">*</span></label>
+                    <input id="proposed_url" name="proposed_url" type="text" inputmode="url" required maxlength="500"
+                           value="{{ values.get('proposed_url', '') }}"
+                           placeholder="https://example.com/airdrop"
+                           class="w-full bg-radar-bg border border-radar-border rounded-md px-3 py-2 text-sm min-h-[44px] focus:border-radar-accent outline-none" />
+                    <p class="text-xs text-radar-muted mt-1">The project's own page, not a referral link or a blog post about it.</p>
+                </div>
+            {% endif %}
+
+            {% if kind.value == 'dispute' %}
+                <div>
+                    <label for="opportunity_url" class="block text-xs text-radar-muted mb-1">Which listing?</label>
+                    <input id="opportunity_url" name="opportunity_url" type="text" inputmode="url" maxlength="500"
+                           value="{{ values.get('opportunity_url', opportunity_url or '') }}"
+                           placeholder="https://... or the listing name"
+                           class="w-full bg-radar-bg border border-radar-border rounded-md px-3 py-2 text-sm min-h-[44px] focus:border-radar-accent outline-none" />
+                </div>
+            {% endif %}
+
+            <div>
+                <label for="subject" class="block text-xs text-radar-muted mb-1">Subject</label>
+                <input id="subject" name="subject" type="text" maxlength="200"
+                       value="{{ values.get('subject', '') }}"
+                       placeholder="{{ {'feedback': 'Short summary', 'dispute': 'What is wrong?', 'opportunity': 'Anything else worth knowing'}.get(kind.value, 'Short summary') }}"
+                       class="w-full bg-radar-bg border border-radar-border rounded-md px-3 py-2 text-sm min-h-[44px] focus:border-radar-accent outline-none" />
+            </div>
+
+            <div>
+                <label for="body" class="block text-xs text-radar-muted mb-1">
+                    Message <span class="text-red-400">*</span>
+                </label>
+                {% set body_placeholder = {
+                    'feedback': 'What happened, and where?',
+                    'dispute': 'What is inaccurate, and what should it say instead?',
+                    'opportunity': 'What is it, who can take part, and when does it end?',
+                } %}
+                <textarea id="body" name="body" rows="7" required minlength="{{ min_body }}" maxlength="{{ max_body }}"
+                          placeholder="{{ body_placeholder.get(kind.value, body_placeholder['feedback']) }}"
+                          class="w-full bg-radar-bg border border-radar-border rounded-md px-3 py-2 text-sm focus:border-radar-accent outline-none resize-y">{{ values.get('body', '') }}</textarea>
+                <p class="text-xs text-radar-muted mt-1">Between {{ min_body }} and {{ max_body }} characters.</p>
+            </div>
+
+            <div>
+                <label for="contact_email" class="block text-xs text-radar-muted mb-1">Email (optional)</label>
+                <input id="contact_email" name="contact_email" type="email" maxlength="200"
+                       value="{{ values.get('contact_email', '') }}"
+                       placeholder="Only if you want a reply"
+                       class="w-full bg-radar-bg border border-radar-border rounded-md px-3 py-2 text-sm min-h-[44px] focus:border-radar-accent outline-none" />
+                <p class="text-xs text-radar-muted mt-1">
+                    We keep it only to reply to this message. You can leave it blank and still send.
+                </p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-3 pt-1">
+                <button type="submit" class="inline-flex items-center min-h-[44px] px-5 rounded-md bg-radar-accent text-black font-medium text-sm hover:bg-radar-accentSoft">
+                    Send to Radar
+                </button>
+                <span class="text-xs text-radar-muted">Reviewed by a person, not a bot.</span>
+            </div>
+
+            <p class="text-xs text-radar-muted border-t border-radar-border pt-3">
+                We do not publish anything you send here. See the
+                <a href="/privacy" class="text-radar-accent hover:underline">Privacy Policy</a> for what we keep.
+                Prefer email? <a href="mailto:radar.complaints@gmail.com" class="text-radar-accent hover:underline">radar.complaints@gmail.com</a>.
+            </p>
+        </form>
+    {% endif %}
+</section>
+{% endblock %}

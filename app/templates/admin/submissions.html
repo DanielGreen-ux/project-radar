@@ -1,0 +1,116 @@
+{% extends "admin_base.html" %}
+{% block title %}Submissions — Radar Console{% endblock %}
+
+{% block content %}
+{% set kind_labels = {'feedback': 'Feedback', 'dispute': 'Dispute', 'opportunity': 'Opportunity'} %}
+<section>
+    <div class="flex flex-wrap items-end justify-between gap-3 mb-6">
+        <div>
+            <h1 class="text-2xl font-bold text-radar-text">Submissions</h1>
+            <p class="text-sm text-radar-muted mt-1">Everything the public sent. Nothing here is published.</p>
+        </div>
+        <div class="flex flex-wrap gap-2 text-xs">
+            <a href="{{ settings.admin_url_prefix }}/submissions?kind=all"
+               class="inline-flex items-center min-h-[44px] px-3 rounded-full border {{ 'border-radar-accent text-radar-accent' if current_kind == 'all' else 'border-radar-border text-radar-muted hover:text-radar-text' }}">
+                All ({{ counts.total }})
+            </a>
+            {% for key, label in kind_labels.items() %}
+                <a href="{{ settings.admin_url_prefix }}/submissions?kind={{ key }}"
+                   class="inline-flex items-center min-h-[44px] px-3 rounded-full border {{ 'border-radar-accent text-radar-accent' if current_kind == key else 'border-radar-border text-radar-muted hover:text-radar-text' }}">
+                    {{ label }} ({{ counts.get(key, 0) }})
+                </a>
+            {% endfor %}
+            <a href="{{ settings.admin_url_prefix }}/submissions?kind=all&status=new"
+               class="inline-flex items-center min-h-[44px] px-3 rounded-full border {{ 'border-yellow-400 text-yellow-400' if current_status == 'new' else 'border-radar-border text-radar-muted hover:text-radar-text' }}">
+                Unread ({{ counts.unread }})
+            </a>
+        </div>
+    </div>
+
+    {% if submissions %}
+        <div class="space-y-3">
+            {% for s in submissions %}
+                <article class="border rounded-lg p-4 bg-radar-panel
+                    {{ 'border-yellow-400/40' if s.status.value == 'new' else 'border-radar-border' }}">
+                    <div class="flex flex-wrap items-center gap-2 mb-2 text-xs">
+                        <span class="px-2 py-0.5 rounded border
+                            {% if s.kind.value == 'opportunity' %}border-blue-400/30 text-blue-400
+                            {% elif s.kind.value == 'dispute' %}border-yellow-400/30 text-yellow-400
+                            {% else %}border-radar-border text-radar-muted{% endif %}">
+                            {{ kind_labels.get(s.kind.value, s.kind.value) }}
+                        </span>
+                        <span class="text-radar-muted">#{{ s.id }}</span>
+                        <span class="text-radar-muted">{{ s.created_at.strftime('%d %b %Y, %H:%M') }} UTC</span>
+                        <span class="px-2 py-0.5 rounded border
+                            {% if s.status.value == 'new' %}border-yellow-400/40 text-yellow-400
+                            {% elif s.status.value == 'actioned' %}border-green-400/40 text-green-400
+                            {% elif s.status.value == 'rejected' %}border-red-400/40 text-red-400
+                            {% else %}border-radar-border text-radar-muted{% endif %}">
+                            {{ s.status.value }}
+                        </span>
+                    </div>
+
+                    {% if s.subject %}<h2 class="text-sm font-semibold text-radar-text mb-1">{{ s.subject }}</h2>{% endif %}
+                    <p class="text-sm text-radar-text whitespace-pre-wrap break-words">{{ s.body }}</p>
+
+                    <div class="mt-3 space-y-1 text-xs text-radar-muted">
+                        {% if s.proposed_name %}
+                            <div>Proposed: <span class="text-radar-text">{{ s.proposed_name }}</span></div>
+                        {% endif %}
+                        {% if s.proposed_url %}
+                            <div>Link: <a href="{{ s.proposed_url }}" target="_blank" rel="noopener noreferrer nofollow" class="text-radar-accent hover:underline break-all">{{ s.proposed_url }}</a></div>
+                        {% endif %}
+                        {% if s.opportunity_url %}
+                            <div>Listing: <span class="text-radar-text break-all">{{ s.opportunity_url }}</span></div>
+                        {% endif %}
+                        {% if s.related_report_id %}
+                            <div>About report: <span class="text-radar-text">#{{ s.related_report_id }}</span></div>
+                        {% endif %}
+                        {% if s.contact_email %}
+                            <div>Reply to: <a href="mailto:{{ s.contact_email }}" class="text-radar-accent hover:underline">{{ s.contact_email }}</a></div>
+                        {% else %}
+                            <div>No contact given — cannot reply.</div>
+                        {% endif %}
+                    </div>
+
+                    {% if s.admin_note %}
+                        <div class="mt-3 border-l-2 border-radar-border pl-3">
+                            <div class="text-[10px] uppercase tracking-wider text-radar-muted">Note{% if s.handled_by %} · {{ s.handled_by }}{% endif %}</div>
+                            <p class="text-xs text-radar-text whitespace-pre-wrap">{{ s.admin_note }}</p>
+                        </div>
+                    {% endif %}
+
+                    <form method="post" action="{{ settings.admin_url_prefix }}/submissions/{{ s.id }}/update"
+                          class="mt-3 flex flex-wrap items-end gap-2">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                        <div class="flex-1 min-w-[180px]">
+                            <label for="note-{{ s.id }}" class="block text-[10px] uppercase tracking-wider text-radar-muted mb-1">Note (kept with the record)</label>
+                            <input id="note-{{ s.id }}" name="admin_note" type="text" maxlength="500"
+                                   value="{{ s.admin_note or '' }}" placeholder="Why you decided this"
+                                   class="w-full bg-radar-bg border border-radar-border rounded-md px-2 py-1.5 text-xs min-h-[44px] focus:border-radar-accent outline-none" />
+                        </div>
+                        <select name="status" aria-label="Status for submission {{ s.id }}"
+                                class="bg-radar-bg border border-radar-border rounded-md px-2 text-xs min-h-[44px]">
+                            {% for value, label in [('new','New'),('read','Read'),('actioned','Actioned'),('rejected','Rejected')] %}
+                                <option value="{{ value }}" {{ 'selected' if s.status.value == value else '' }}>{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                        <button type="submit" class="inline-flex items-center min-h-[44px] px-3 rounded-md bg-radar-accent text-black text-xs font-medium hover:bg-radar-accentSoft">Save</button>
+                        {% if s.kind.value == 'opportunity' and s.proposed_url %}
+                            <a href="{{ settings.admin_url_prefix }}/opportunities/new?name={{ (s.proposed_name or '')|urlencode }}&url={{ (s.proposed_url or '')|urlencode }}&submission={{ s.id }}"
+                               class="inline-flex items-center min-h-[44px] px-3 rounded-md border border-radar-border text-xs hover:border-radar-accent">
+                                Create listing →
+                            </a>
+                        {% endif %}
+                    </form>
+                </article>
+            {% endfor %}
+        </div>
+    {% else %}
+        <div class="border border-radar-border rounded-lg p-8 text-center bg-radar-panel">
+            <p class="text-sm text-radar-muted">Nothing here yet.</p>
+            <p class="text-xs text-radar-muted mt-1">Messages sent through the public feedback form appear on this page.</p>
+        </div>
+    {% endif %}
+</section>
+{% endblock %}

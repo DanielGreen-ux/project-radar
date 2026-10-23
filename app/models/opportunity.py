@@ -55,6 +55,9 @@ class Opportunity(SQLModel, table=True):
     # Timestamps
     date_discovered: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     last_checked_at: Optional[datetime] = None
+    # When an admin last set verification_status to verified/partially_verified.
+    # Cleared if the record is moved back to unverified/disputed.
+    verified_at: Optional[datetime] = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 

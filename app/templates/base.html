@@ -1,4 +1,4 @@
-{% from "_icons.html" import icon_radar, icon_search %}
+{% from "_icons.html" import icon_radar, icon_search, icon_opportunities, icon_tools, icon_users %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -79,7 +79,7 @@
         }
     </style>
 </head>
-<body class="bg-radar-bg text-radar-text font-sans min-h-screen flex flex-col overflow-x-hidden">
+<body class="bg-radar-bg text-radar-text font-sans min-h-screen flex flex-col overflow-x-hidden pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-0">
     <header class="border-b border-radar-border">
             <nav class="max-w-7xl mx-auto flex items-center justify-between px-4 sm:px-6 py-4">
             <a href="/" class="flex items-center gap-2 text-radar-accent">
@@ -109,6 +109,53 @@
             <span>Opportunity Intelligence · Security Tools · Community-Driven</span>
         </div>
     </footer>
+
+    {# ------------------------------------------------------------------
+       Mobile bottom navigation.
+
+       The header nav is `hidden md:flex`, so below md the only route to
+       Tools, Checker or Community was scrolling the homepage. This mirrors
+       those five destinations exactly.
+
+       Deliberately not shown on admin pages: those extend admin_base.html,
+       which has its own shell.
+       ------------------------------------------------------------------ #}
+    {% set _p = request.url.path %}
+    {% set _items = [
+        ('/',             'Home'),
+        ('/opportunities', 'Opportunities'),
+        ('/checker',       'Checker'),
+        ('/tools',         'Tools'),
+        ('/community',     'Community'),
+    ] %}
+    <nav aria-label="Primary"
+         class="md:hidden fixed bottom-0 inset-x-0 z-40 border-t border-radar-border bg-radar-bg/95 backdrop-blur
+                pb-[env(safe-area-inset-bottom)]">
+        <ul class="flex items-stretch">
+            {% for href, label in _items %}
+                {% set is_active = (_p == href) if href == '/' else _p.startswith(href) %}
+                <li class="flex-1 relative">
+                    <a href="{{ href }}"
+                       {% if is_active %}aria-current="page"{% endif %}
+                       class="flex flex-col items-center justify-center gap-1 min-h-[4.25rem] px-1 py-2
+                              text-[10px] font-medium transition
+                              {% if is_active %}text-radar-accent{% else %}text-radar-muted hover:text-radar-text{% endif %}">
+                        <span>
+                            {% if href == '/' %}{{ icon_radar(class="w-5 h-5") }}
+                            {% elif href == '/opportunities' %}{{ icon_opportunities(class="w-5 h-5") }}
+                            {% elif href == '/checker' %}{{ icon_search(class="w-5 h-5") }}
+                            {% elif href == '/tools' %}{{ icon_tools(class="w-5 h-5") }}
+                            {% else %}{{ icon_users(class="w-5 h-5") }}{% endif %}
+                        </span>
+                        <span class="leading-none">{{ label }}</span>
+                        {% if is_active %}
+                            <span class="absolute top-0 left-1/2 -translate-x-1/2 h-0.5 w-8 rounded-full bg-radar-accent" aria-hidden="true"></span>
+                        {% endif %}
+                    </a>
+                </li>
+            {% endfor %}
+        </ul>
+    </nav>
 
     {% block scripts %}{% endblock %}
 </body>

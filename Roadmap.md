@@ -1,63 +1,80 @@
 # Project Radar — Product Roadmap
 **Discover. Check. Research. Decide.**
 
-Last updated: **22 October 2026** · `main` @ `7258136`
+Last updated: **23 October 2026** · `main` @ `0c4cd32`
 
 ---
 
 ## Where we are right now
 
-Phase 1 is roughly **two-thirds done**, and Phase 1B is partially done ahead of schedule —
-deployment hardening landed earlier than planned because reviewing the code showed two bugs
-that would have broken the first deploy.
+Phase 1 is roughly **85% done**. What remains there is polish, not structure.
+Phase 1B is roughly **65% done**: the security work landed early, and the deploy blockers are
+now concentrated in storage, legal pages, and production asset handling.
 
-**Four branches merged into `main` this cycle:**
+**Six branches merged into `main` this cycle:**
 
 | Branch | Commit | What it changed |
 |---|---|---|
-| `chore/deploy-readiness` | `9c154ce` | requirements.txt, production config, cookie flags, API docs |
-| `fix/checker-https-signal` | `ada897a` | False "No HTTPS" indicator on every check |
-| `fix/mobile-layout` | `5cec83c` | Homepage mobile layout |
-| `fix/mobile-list-and-polish` | `a7cdca5` | Mobile list, 404 page, detail duplication, community overflow |
+| `feat/bottom-nav` | `0902109` | Mobile bottom navigation — phones had no route to Tools, Checker or Community |
+| `feat/motion-polish` | `319c4cd` | Mobile hero watermark and scroll-reveal motion |
+| `chore/admin-hardening` | `055db70` | CSRF on all 7 console POST handlers, login throttle, `noindex`, public Admin link removed |
+| `chore/a11y-and-timestamps` | `8e7c481` | 7 label/id pairs, every timestamp to aware UTC, tap targets to 44px |
+| `feat/detail-provenance` | `d0f1231` | Verification statuses dated, per-source "last checked", checker runs linked to listings |
+| `fix/toolbox-edge-cases` | `a32815a` | Base64, URL, timestamp and regex edge cases; regex moved into a Web Worker |
 
-**Verified working after the merge:** all pages return 200, the 404 page renders, the checker
-no longer emits a false HTTPS signal, production refuses to boot with a placeholder secret,
-and the checker rate-limits at 5 requests/minute.
+**Verified after the merge:** all public pages 200, `/nope` 404, admin console 200 on every
+screen, 0 elements under 44px across 13 pages at 390px, 0 unlabelled selects, no horizontal
+overflow, `/api/checker` still returns `https_available` with a certificate day count, and the
+seven toolbox pages pass 53 input checks including a 2 s regex runaway.
 
 ---
 
 ## Next session — start here
 
-1. **Delete the test data.** "Test Opportunity Alpha" is still the first card on the homepage.
-2. **Merge nothing — `main` is current.** Just `git pull` and `pip install -r requirements.txt`.
-3. Then pick one from the Phase 1 remainder below. The highest-value item is
-   **mobile navigation** — see the note under Phase 1.
+1. **PostgreSQL, in its own session.** Still `sqlite+aiosqlite`. Many free tiers discard local
+   files, so this is the gate on deploying at all. Do it before anything else.
+2. **Delete the `ALTER TABLE` stopgap** in `app/database.py` in that same session, replaced by
+   Alembic. It exists only because `create_all()` never alters an existing table, and it will
+   become permanent archaeology if it outlives the Postgres move.
+3. **Recreate `.env.example`.** It is not in the repository at all right now, so a fresh clone
+   has no documented way to configure itself. This is a deploy blocker, not a nicety.
+4. Then the trust pages: Terms, Privacy (including the hashed IPs kept for rate limiting), and a
+   dispute route.
 
----
+**Do not delete the seed data until deployment.** That decision stands; the three seed listings
+stay in place for demonstration until the go-live checklist below is being executed.
 
 # Phase 1 — Foundation Refinement
-**Status: In progress (~65%)**
+**Status: In progress (~85%)**
 
 Goal: Make the existing platform reliable before expanding it.
 
 ## Test all existing pages and navigation
-**Status: Partly done.** Every page crawled at 390px and 1280px against seeded data.
-Found and fixed: a broken mobile opportunity list, a community layout that overflowed 181px
-past the viewport, and a `404.html` that was never rendered. Desktop layouts are sound.
+**Status: ✅ Done.** Every page crawled at 390px and 1280px against seeded data.
+Fixed across the cycle: a broken mobile opportunity list, a community layout that overflowed
+181px past the viewport, a `404.html` that was never rendered, and — the biggest gap — **mobile
+had no navigation at all**. A fixed bottom bar now carries Home, Opportunities, Checker, Tools
+and Community on phones (`0902109`).
 
-**Still open:** mobile has **no navigation at all**. The header nav is `hidden md:flex`, so on a
-phone the only route to Tools, Checker or Community is scrolling the homepage. This is the
-single biggest usability gap left in Phase 1.
+Latest sweep: every public page and all seven toolbox pages at 390px, no horizontal overflow
+anywhere, 0 elements under 44px once measurement accounts for checkboxes wrapped in 44px label
+rows.
 
 ## Refine mobile and tablet responsiveness, including the toolbox tool picker on phones
-**Status: Homepage and list done. Toolbox picker not yet reviewed.**
+**Status: Homepage, list and toolbox done.** The tool picker is reachable from the bottom nav and
+all seven tool screens were rebuilt at 44px tap targets. Remaining: nothing known on phones;
+tablet widths have only been spot-checked at 768px.
 
 ## Improve loading, error, empty, and no-results states
 **Status: Partly done.** The 404 page now renders for unknown routes and unknown records.
 The opportunities list has a working no-results state and pagination.
 
-**Still open:** no loading state on the checker (a check takes up to 8s), no error boundary,
-and `confirm`-style flows in the admin console are unreviewed.
+**Correction to an earlier entry in this document:** the checker *does* have a loading state —
+`#checker-loading` is toggled around the request in `static/js/checker.js:293` and hidden again
+in a `finally` block, with `#checker-error` handling the failure path. That line was written from
+a stale reading and is now retracted.
+
+**Still open:** no error boundary, and `confirm`-style flows in the admin console are unreviewed.
 
 ## Ensure opportunity links and community report links lead to the correct destinations
 **Status: Verified correct.** Detail, report, and source links all resolve.
@@ -104,51 +121,77 @@ community reports "Unverified", and the checker carries three explicit disclaime
 
 ## Finish the opportunity detail page fixes
 
-- **Date every verification status so "Last checked" never contradicts the verification card** — Open.
-- **Show each source's type, what it supports, and when last checked; link indicators to sources** — Partly (types and origins shown; no per-source dates yet).
+- **Date every verification status so "Last checked" never contradicts the verification card** — ✅ Done
+  (`d0f1231`). Each row now carries a date or says "date not recorded" rather than implying
+  freshness. Doing this honestly required a new `verified_at` field and a fix for a deeper
+  problem: nothing in the codebase had ever written `last_checked_at`, so "Automated analysis ·
+  not yet run" showed even when an `analysis_runs` row existed.
+- **Show each source's type, what it supports, and when last checked; link indicators to sources** — Partly
+  (types, human labels, and Added/Checked dates per source now shown; risk indicators are still
+  not linked to the sources that support them).
 - **One report card everywhere: neutral type tag + "Unverified community experience"** — ✅ Done.
-- **"Not listed yet" for empty tabs; remove duplicated Quick Facts** — Partly (Quick Facts no longer duplicates the hero block).
+- **"Not listed yet" for empty tabs; remove duplicated Quick Facts** — ✅ Done (Quick Facts no longer duplicates the hero block, and gained a Verified date row).
 - **Full reports page uses the same neutral tags and "unverified" label** — ✅ Done.
 - **Clean up Quick Facts (no duplication)** — ✅ Done.
-- **Neutral avatar colours and per-source detail labels on the Sources tab** — Open.
+- **Neutral avatar colours and per-source detail labels on the Sources tab** — ✅ Done (Official source / Automated check / Admin entry / Community report, plus per-source dates).
 
 > **Fixed this cycle:** the Overview tab repeated the description that already appears in the
 > page header, so the tab opened with a duplicate paragraph instead of content.
 
 ## Test the toolbox edge cases
-**Status: Open.** Not yet verified: Base64 with non-Latin characters, malformed URL encoding,
-timestamps in seconds vs milliseconds, and catastrophic-backtracking regex input that could
-freeze the tab. The "runs in your browser" claim holds for the seven current tools (no network
-calls), but it has not been proven under those inputs.
+**Status: ✅ Done** (`a32815a`). 53 browser checks across the seven tools.
+
+- Base64 decode accepts URL-safe, unpadded and line-wrapped input; binary output is shown as
+  hex with a note instead of silent mojibake. **Retraction:** the non-Latin round trip was
+  already correct — `café ☕ 日本語` encoded and decoded fine before the change. The real defect
+  was URL-safe input, which is what JWTs and certificate bodies actually contain.
+- URL encoding keeps a full URL's structure instead of percent-encoding `://`; decoding is
+  tolerant of broken sequences and reports them.
+- Timestamps in milliseconds are detected — 13 digits used to convert to the year 57425.
+- Regex matching moved into a Web Worker with a 2 s timeout. `(a+)+$` against 40 characters
+  previously froze the tab hard enough that navigation timed out.
+- Found while testing: every tool left its previous output on screen after a failed input, so
+  the result no longer corresponded to the input. All tools now clear it.
+- The "runs in your browser" claim still holds: no tool makes a network call, and the regex
+  worker is same-origin.
 
 ## Phase 1 accessibility pass
-**Status: Open, not previously listed.**
+**Status: ✅ Done** (`8e7c481`).
 
-- 3 unlabelled `<select>` elements on the opportunities list (`status`, `risk_level`, `sort`).
-- 18–20 tap targets under 44px on the mobile list page; `Admin` in the header is 36×16.
-- Body copy at 13px and meta text at 10px; 15px/12px would be more readable on phones.
-- Category pills were moved to `-700` shades this cycle after measuring contrast — the
-  `-500/90` shades failed WCAG AA against white text (cyan was 2.43:1).
+- 7 form controls given `for`/`id` pairs — the list filters (`status`, `risk_level`, `sort`),
+  the tools category filter, the detail report-type select, and three admin form selects.
+  A correction to the earlier entry: those list selects *did* have visible labels, they simply
+  were not programmatically associated with their controls.
+- Tap targets: 50 elements under 44px became 0 across the public pages; the toolbox's seven
+  screens were a separate gap (3 to 9 each) and are now also 0.
+- All timestamps moved from `utcnow()` to `datetime.now(timezone.utc)`; the certificate-expiry
+  path in `network.py` now attaches UTC before subtracting.
+- Measurement note: a 13px checkbox inside a 44px `<label>` row is a 44px target, so the audit
+  measures the label. A naive query over inputs reports false positives there.
+- Category pills were moved to `-700` shades earlier after measuring contrast — the `-500/90`
+  shades failed WCAG AA against white text (cyan was 2.43:1).
+- **Still open:** body copy at 13px and meta text at 10px. 15px/12px would read better on
+  phones. Deliberately deferred: it is a typography decision, not a defect.
 
 **Outcome: A stable, credible startup product.**
 
 ---
 
 # Phase 1B — Deployment and Launch Readiness
-**Status: Partly done ahead of schedule**
+**Status: In progress (~65%)**
 
 Goal: Put Radar online safely.
 
 | Item | Status |
 |---|---|
-| PostgreSQL instead of SQLite | **Open** — still `sqlite+aiosqlite`. Many free tiers discard local files. |
-| Secrets in env vars, never in the repo, maintain `.env.example` | ✅ `.env` gitignored and out of history. **`.env.example` must be replaced** — the old one contained a real `SECRET_KEY` and a plaintext `ADMIN_PASSWORD_HASH`. A clean template is ready. |
+| PostgreSQL instead of SQLite | **Open — the next session.** Still `sqlite+aiosqlite`. Many free tiers discard local files, so this gates deploying at all. Bring Alembic in the same pass and delete the `_ADDED_COLUMNS` stopgap in `app/database.py`. |
+| Secrets in env vars, never in the repo, maintain `.env.example` | **Partly — regression.** `.env` is gitignored and out of history ✅, but **`.env.example` is no longer in the repository at all**, so a fresh clone has no documented configuration. The old file contained a real `SECRET_KEY` and a plaintext `ADMIN_PASSWORD_HASH`; it was removed rather than replaced. Recreating a clean template is a deploy blocker. |
 | Proxy headers so rate limits and logs see real client IPs | **Open** — depends on the host. |
-| Rate-limit Checker, admin login, suggestion form | **Partly.** Checker (5/60s), suggestions and reports (hashed IP) are limited. Admin login is **not**. **The checker's limiter is in-memory per worker** — with more than one worker the effective limit multiplies. Needs Redis as the roadmap already notes. |
-| Harden admin console | **Partly.** Bcrypt hashing ✅, signed HttpOnly cookies ✅, `SameSite=lax` ✅, `Secure` in production ✅ (fixed this cycle). **Still open: CSRF protection on forms, login rate limiting, `noindex`, removing the public Admin link.** |
-| Pre-launch cleanup: delete test data, hide Login/Sign Up, remove public Admin link | **Open** — all four. |
-| Trust pages: Terms, Privacy (incl. IP use for rate limiting), dispute contact | **Open.** The Community page already gives a dispute route by email, which is a start. |
-| HTTPS, domain, custom error pages, logging/monitoring, backups | **Partly.** Custom 404 ✅ (fixed this cycle). The rest is open. |
+| Rate-limit Checker, admin login, suggestion form | **✅ Locally, with one caveat.** Checker (5/60s, 429 with the agreed wording), admin login (5 failures per 15 minutes per IP+username, cleared on success — shipped in `055db70`), suggestions and reports (hashed IP). **Caveat: all limiters are in-memory and per worker**, so N workers means N× the limit. Redis is required before scaling past one process. |
+| Harden admin console | **✅ Done** (`055db70`). Bcrypt hashing, signed HttpOnly cookies, `SameSite=lax`, `Secure` in production, plus CSRF tokens on all 7 console POST handlers (12-hour signed tokens, forged and missing tokens both 403), login throttling, `noindex`/`noarchive`/`no-referrer` on the console, and the public Admin link removed from the site header. Verified: requests without a token 403, with a valid token 303, correct password while throttled 429. |
+| Pre-launch cleanup: delete test data, hide Login/Sign Up, remove public Admin link | **3 of 4 done.** Login/Sign Up are hidden and the public Admin link is gone. **Deleting the test data is intentionally deferred until deployment** — three seed listings stay for demonstration until the go-live checklist is actually being run. |
+| Trust pages: Terms, Privacy (incl. IP use for rate limiting), dispute contact | **Open — nothing exists yet.** No template in `app/templates` for any of these. Privacy must state that hashed IPs are retained for rate limiting. |
+| HTTPS, domain, custom error pages, logging/monitoring, backups | **Partly.** Custom 404 ✅. **Still open:** the front end is a Tailwind CDN runtime build (one `<script>` in `base.html`) — fine for development, wrong for production; replace with a compiled stylesheet. Also open: proxy headers so limits and logs see real client IPs, HTTPS/domain, logging, monitoring, backups. |
 | Re-run the SSRF test script against the deployed environment | **Partly.** Verified locally: 9 attack URLs blocked including `169.254.169.254`, `[::1]`, `::1`, `metadata.google.internal`, private ranges, and redirect targets. Must be repeated once deployed. |
 
 > **Already achieved ahead of plan:** `/docs`, `/redoc` and `/openapi.json` are now disabled in
@@ -244,10 +287,10 @@ distinguishable from independently verified findings.
 
 | Item | Status |
 |---|---|
-| Cache results ~10 minutes, label saved results with original check time, never cache failures or timeouts | ✅ **Built** (`services/analyzer/cache.py`, 600s TTL, wired into the orchestrator). Failures bypass the cache. Incremental improvement left: exposing the original check time in the UI. |
+| Cache results ~10 minutes, label saved results with original check time, never cache failures or timeouts | **Partly.** The cache is built and wired (`services/analyzer/cache.py`, 600s TTL, failures bypass it). **Still open: results served from cache are not labelled as such** — the UI shows when the check ran, not that the answer is up to 10 minutes old. |
 | Cross-check domain age against RDAP; show "domain age may be unreliable" on disagreement | Open |
-| Run the Checker on each listing's link and save as an "Automated analysis" source with a date | Partly — seeding does this manually |
-| Re-check published listings periodically so "Last checked" stays meaningful; flag closed or changed links | Open |
+| Run the Checker on each listing's link and save as an "Automated analysis" source with a date | **Partly — genuinely wired now** (`d0f1231`). A checker run whose hostname matches a listing's official URL attaches to that opportunity, refreshes `last_checked_at`, and dates the automated Source row. **Limits:** it fires when someone checks the URL, not automatically at publish, and the match takes the first listing with that host, so two listings on one domain only ever refresh one of them. |
+| Re-check published listings periodically so "Last checked" stays meaningful; flag closed or changed links | **Open.** The date now exists and is honest, but nothing refreshes it on a schedule — so an untouched listing will simply age. |
 | Show a redirect to a different domain as a risk indicator with its evidence | Open |
 | Publish a "How Radar assesses risk" page listing the rules and tiers | Open |
 | Optional: saved check history for administrators | Open |
@@ -358,9 +401,10 @@ legitimacy, or favourable review. Keep core trust and safety decisions independe
 The phases describe product areas, not a requirement to build everything sequentially.
 
 1. **Stabilize the startup** — test pages, data, links, responsive layouts, finish the Checker
-   and detail page fixes **(Phase 1)**. *Two-thirds done.*
+   and detail page fixes **(Phase 1)**. *~85% done; what remains is polish.*
 2. **Launch safely** — deploy with PostgreSQL, hardened admin access, and the minimum trust
-   pages **(Phase 1B)**. *Partly done ahead of schedule.*
+   pages **(Phase 1B)**. *~65% done. Admin access is finished; PostgreSQL, `.env.example`,
+   the trust pages and the Tailwind build are what stand between here and a live site.*
 3. **Build the account foundation** — authentication when needed for user-specific actions
    **(Phase 2)**.
 4. **Implement opportunity submissions** — endpoint, storage, automated screening, review

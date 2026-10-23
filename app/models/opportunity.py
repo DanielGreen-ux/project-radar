@@ -3,6 +3,7 @@ from typing import Optional, List, TYPE_CHECKING
 from sqlmodel import SQLModel, Field, Relationship, Column
 from sqlalchemy import Enum as SAEnum
 
+from app.models.types import TZ_DATETIME, utcnow
 from app.models.enums import OpportunityStatus, VerificationStatus
 
 if TYPE_CHECKING:
@@ -53,13 +54,13 @@ class Opportunity(SQLModel, table=True):
     is_free: bool = Field(default=True)
 
     # Timestamps
-    date_discovered: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
-    last_checked_at: Optional[datetime] = None
+    date_discovered: datetime = Field(default_factory=utcnow, sa_column=Column(TZ_DATETIME, nullable=False))
+    last_checked_at: Optional[datetime] = Field(default=None, sa_column=Column(TZ_DATETIME, nullable=True))
     # When an admin last set verification_status to verified/partially_verified.
     # Cleared if the record is moved back to unverified/disputed.
-    verified_at: Optional[datetime] = None
-    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
-    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    verified_at: Optional[datetime] = Field(default=None, sa_column=Column(TZ_DATETIME, nullable=True))
+    created_at: datetime = Field(default_factory=utcnow, sa_column=Column(TZ_DATETIME, nullable=False))
+    updated_at: datetime = Field(default_factory=utcnow, sa_column=Column(TZ_DATETIME, nullable=False))
 
     # Reserved for post-MVP user accounts
     created_by_user_id: Optional[int] = Field(default=None)

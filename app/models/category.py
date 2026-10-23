@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 from typing import Optional, List, TYPE_CHECKING
-from sqlmodel import SQLModel, Field, Relationship
+from sqlmodel import SQLModel, Field, Column, Relationship
+from app.models.types import TZ_DATETIME, utcnow
 
 if TYPE_CHECKING:
     from app.models.opportunity import Opportunity
@@ -14,7 +15,7 @@ class Category(SQLModel, table=True):
     slug: str = Field(index=True, unique=True)          # e.g., "airdrop"
     description: Optional[str] = None
     icon: Optional[str] = None                          # emoji or icon name
-    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
-    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    created_at: datetime = Field(default_factory=utcnow, sa_column=Column(TZ_DATETIME, nullable=False))
+    updated_at: datetime = Field(default_factory=utcnow, sa_column=Column(TZ_DATETIME, nullable=False))
 
     opportunities: List["Opportunity"] = Relationship(back_populates="category")

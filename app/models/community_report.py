@@ -3,6 +3,7 @@ from typing import Optional, TYPE_CHECKING
 from sqlmodel import SQLModel, Field, Relationship, Column
 from sqlalchemy import Enum as SAEnum
 
+from app.models.types import TZ_DATETIME, utcnow
 from app.models.enums import ReportType, ReportModeration
 
 if TYPE_CHECKING:
@@ -37,7 +38,7 @@ class CommunityReport(SQLModel, table=True):
     ip_hash: Optional[str] = None    # Hashed, never the raw IP
     user_agent: Optional[str] = None
 
-    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), index=True)
-    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    created_at: datetime = Field(default_factory=utcnow, sa_column=Column(TZ_DATETIME, nullable=False, index=True))
+    updated_at: datetime = Field(default_factory=utcnow, sa_column=Column(TZ_DATETIME, nullable=False))
 
     opportunity: Optional["Opportunity"] = Relationship(back_populates="reports")

@@ -3,6 +3,7 @@ from typing import Optional, TYPE_CHECKING
 from sqlmodel import SQLModel, Field, Relationship, Column
 from sqlalchemy import Enum as SAEnum
 
+from app.models.types import TZ_DATETIME, utcnow
 from app.models.enums import RiskSeverity, SourceType
 
 if TYPE_CHECKING:
@@ -29,6 +30,6 @@ class RiskIndicator(SQLModel, table=True):
         sa_column=Column(SAEnum(SourceType)),
     )
 
-    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    created_at: datetime = Field(default_factory=utcnow, sa_column=Column(TZ_DATETIME, nullable=False))
 
     opportunity: Optional["Opportunity"] = Relationship(back_populates="risk_indicators")

@@ -1,7 +1,8 @@
 from datetime import datetime, timezone
 from typing import Optional, List, TYPE_CHECKING
-from sqlmodel import SQLModel, Field, Relationship
+from sqlmodel import SQLModel, Field, Column, Relationship
 
+from app.models.types import TZ_DATETIME, utcnow
 from app.models.enums import RiskLevel
 
 if TYPE_CHECKING:
@@ -41,7 +42,7 @@ class AnalysisRun(SQLModel, table=True):
     # Meta
     duration_ms: Optional[int] = None
     error: Optional[str] = None
-    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), index=True)
+    created_at: datetime = Field(default_factory=utcnow, sa_column=Column(TZ_DATETIME, nullable=False, index=True))
 
     opportunity: Optional["Opportunity"] = Relationship(back_populates="analysis_runs")
     sources: List["Source"] = Relationship(back_populates="analysis_run")

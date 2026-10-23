@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 from typing import Optional
-from sqlmodel import SQLModel, Field
+from sqlmodel import SQLModel, Field, Column
+from app.models.types import TZ_DATETIME, utcnow
 
 
 class ToolSuggestion(SQLModel, table=True):
@@ -27,4 +28,4 @@ class ToolSuggestion(SQLModel, table=True):
     ip_hash: Optional[str] = Field(default=None, index=True)
     user_agent: Optional[str] = Field(default=None, max_length=500)
 
-    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), index=True)
+    created_at: datetime = Field(default_factory=utcnow, sa_column=Column(TZ_DATETIME, nullable=False, index=True))

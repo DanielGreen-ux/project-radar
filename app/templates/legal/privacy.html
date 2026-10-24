@@ -108,16 +108,14 @@
 <div class="border border-radar-border rounded-lg p-5 bg-radar-panel">
     <h2 class="text-base font-semibold text-radar-text mb-2">5. Services that see your browser</h2>
     <p class="text-radar-muted">
-        Your browser loads two things from other companies when a Radar page opens:
+        Radar's styling is compiled and served from this site; no Tailwind runtime script is loaded
+        from a CDN. Your browser does request the Inter typeface from Google Fonts
+        (fonts.googleapis.com and fonts.gstatic.com).
     </p>
-    <ul class="text-radar-muted list-disc pl-5 space-y-1.5 mt-2">
-        <li><span class="text-radar-text">Tailwind CSS</span> (cdn.tailwindcss.com) — supplies the styling.</li>
-        <li><span class="text-radar-text">Google Fonts</span> (fonts.googleapis.com) — supplies the Inter typeface.</li>
-    </ul>
     <p class="text-radar-muted mt-2">
-        As with any file loaded from another domain, those providers can see your IP address and
-        which page requested it. We are replacing both with files served from Radar's own domain,
-        and this section will be updated when that is done.
+        Google Fonts can see your IP address and the page origin requesting the font. The Community
+        page links to our X account, but nothing is embedded, so visiting Radar does not load
+        anything from X.
     </p>
     <p class="text-radar-muted mt-2">
         The Community page links to our X account. It is a plain link — nothing is embedded, so

@@ -1,0 +1,68 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@keyframes radar-sweep {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+.radar-sweep {
+  transform-origin: 100px 100px;
+  animation: radar-sweep 6s linear infinite;
+}
+
+@keyframes radar-pulse {
+  0%, 100% { opacity: 0.4; r: 2; }
+  50% { opacity: 1; r: 3; }
+}
+.radar-blip,
+.radar-blip-2,
+.radar-blip-3 {
+  animation: radar-pulse 2s ease-in-out infinite;
+}
+.radar-blip-2 { animation-delay: 0.7s; }
+.radar-blip-3 { animation-delay: 1.4s; }
+
+.scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+.scrollbar-hide::-webkit-scrollbar { display: none; }
+html { overflow-x: clip; }
+
+/* Scroll-reveal only hides content when JS is available. */
+html.js .reveal {
+  opacity: 0;
+  transform: translateY(14px);
+  transition: opacity .45s ease-out, transform .45s ease-out;
+  will-change: transform, opacity;
+}
+html.js .reveal.is-visible {
+  opacity: 1;
+  transform: none;
+  will-change: auto;
+}
+
+/* The console historically used a quieter muted tone than the public site. */
+.admin-theme .text-radar-muted { color: #7a8f87; }
+
+@media (prefers-reduced-motion: reduce) {
+  html.js .reveal,
+  html.js .reveal.is-visible {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+  .radar-sweep,
+  .radar-blip,
+  .radar-blip-2,
+  .radar-blip-3 {
+    animation: none !important;
+  }
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: 2px solid #22c55e;
+  outline-offset: 2px;
+}

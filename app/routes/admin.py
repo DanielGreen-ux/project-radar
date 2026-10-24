@@ -416,16 +416,52 @@ async def opportunity_new_page(
     cats = await session.execute(select(Category).order_by(Category.name))
     categories = cats.scalars().all()
 
+    # Look up the queue item by ID rather than trusting editable name/URL query
+    # parameters. Once created, the draft is linked back to this submission.
+    source_submission = None
+    source_submission_id = request.query_params.get("submission")
+    form_data = {}
+    if source_submission_id:
+        try:
+            source_id = int(source_submission_id)
+        except ValueError:
+            raise HTTPException(status_code=404, detail="Suggestion not found")
+        source_submission = (
+            await session.execute(
+                select(Submission).where(Submission.id == source_id)
+            )
+        ).scalars().first()
+        if (
+            not source_submission
+            or source_submission.kind != SubmissionKind.OPPORTUNITY
+            or source_submission.status == SubmissionStatus.REJECTED
+        ):
+            raise HTTPException(status_code=404, detail="Suggestion not found")
+        if source_submission.related_opportunity_id:
+            return RedirectResponse(
+                url=f"{settings.admin_url_prefix}/opportunities/{source_submission.related_opportunity_id}/edit",
+                status_code=303,
+            )
+        form_data = {
+            "name": source_submission.proposed_name or "",
+            "official_url": source_submission.proposed_url or "",
+            "status": OpportunityStatus.NEEDS_VERIFICATION.value,
+            "verification_status": VerificationStatus.UNVERIFIED.value,
+        }
+
     return templates.TemplateResponse(
         "admin/opportunity_form.html",
         {
             "request": request,
             "admin": admin,
             "categories": categories,
-            "opportunity": None,  # create mode
+            "opportunity": None,
             "statuses": list(OpportunityStatus),
             "verifications": list(VerificationStatus),
             "error": None,
+            "form_data": form_data,
+            "source_submission": source_submission,
+            "source_submission_id": source_submission.id if source_submission else None,
         },
     )
 
@@ -449,16 +485,33 @@ async def opportunity_new_submit(
     requires_deposit: str = Form(""),
     icon_url: str = Form(""),
     requires_kyc: str = Form(""),
+    source_submission_id: int | None = Form(None),
     _csrf: None = Depends(verify_csrf),
 ):
-    # Validate required
     errors = []
+    source_submission = None
+    if source_submission_id is not None:
+        source_submission = (
+            await session.execute(
+                select(Submission).where(Submission.id == source_submission_id)
+            )
+        ).scalars().first()
+        if (
+            not source_submission
+            or source_submission.kind != SubmissionKind.OPPORTUNITY
+            or source_submission.status == SubmissionStatus.REJECTED
+        ):
+            errors.append("The source opportunity suggestion could not be found or was rejected.")
+            source_submission = None
+            source_submission_id = None
+        elif source_submission.related_opportunity_id:
+            raise HTTPException(status_code=409, detail="A draft already exists for this suggestion.")
+
     if not name.strip():
         errors.append("Name is required.")
     if not description.strip():
         errors.append("Description is required.")
 
-    # Category
     cat_id_int = None
     if category_id.strip():
         try:
@@ -466,7 +519,6 @@ async def opportunity_new_submit(
         except ValueError:
             errors.append("Invalid category.")
 
-    # Status + verification
     try:
         status_enum = OpportunityStatus(status)
     except ValueError:
@@ -478,7 +530,12 @@ async def opportunity_new_submit(
     except ValueError:
         verification_enum = VerificationStatus.UNVERIFIED
 
-    # Risk score
+    # A suggestion import is always a draft at this step. Publishing or
+    # verifying it requires a separate, deliberate edit after review.
+    if source_submission:
+        status_enum = OpportunityStatus.NEEDS_VERIFICATION
+        verification_enum = VerificationStatus.UNVERIFIED
+
     risk_score_int = None
     if risk_score.strip():
         try:
@@ -488,7 +545,6 @@ async def opportunity_new_submit(
         except ValueError:
             errors.append("Risk score must be a number.")
 
-    # Generate unique slug
     base_slug = slugify(name)
     slug = base_slug
     n = 2
@@ -501,7 +557,6 @@ async def opportunity_new_submit(
         slug = f"{base_slug}-{n}"
         n += 1
 
-    # On error, re-render form
     if errors:
         cats = await session.execute(select(Category).order_by(Category.name))
         categories = cats.scalars().all()
@@ -523,17 +578,19 @@ async def opportunity_new_submit(
                     "requirements": requirements,
                     "reward_info": reward_info,
                     "category_id": cat_id_int,
-                    "status": status,
-                    "verification_status": verification_status,
+                    "status": status_enum.value,
+                    "verification_status": verification_enum.value,
                     "risk_score": risk_score,
                     "is_free": bool(is_free),
                     "requires_deposit": bool(requires_deposit),
+                    "requires_kyc": bool(requires_kyc),
                 },
+                "source_submission": source_submission,
+                "source_submission_id": source_submission.id if source_submission else None,
             },
             status_code=400,
         )
 
-        # Best-effort favicon fetch if official_url is set
     icon_url_value = None
     clean_official = official_url.strip()
     if clean_official:
@@ -565,6 +622,19 @@ async def opportunity_new_submit(
         ),
     )
     session.add(opp)
+    await session.flush()
+
+    if source_submission:
+        source_submission.related_opportunity_id = opp.id
+        source_submission.status = SubmissionStatus.ACTIONED
+        source_submission.handled_by = admin.username
+        source_submission.updated_at = datetime.now(timezone.utc)
+        note = f"Draft created: {opp.slug} (needs verification)."
+        source_submission.admin_note = "\n".join(
+            part for part in [source_submission.admin_note, note] if part
+        )[-1000:]
+        session.add(source_submission)
+
     await session.commit()
     await session.refresh(opp)
 
@@ -782,6 +852,24 @@ async def opportunity_delete(
     opp = result.scalars().first()
     if not opp:
         raise HTTPException(status_code=404, detail="Opportunity not found")
+
+    # A public submission may link to this listing (for example, a suggestion
+    # that became a draft). Preserve the inbox record and its note, but clear the
+    # FK before deleting the listing so PostgreSQL does not reject the delete.
+    linked_submissions = (
+        await session.execute(
+            select(Submission).where(Submission.related_opportunity_id == opp.id)
+        )
+    ).scalars().all()
+    for item in linked_submissions:
+        item.related_opportunity_id = None
+        item.updated_at = datetime.now(timezone.utc)
+        note = f"Linked listing '{opp.name}' was deleted by {admin.username}."
+        item.admin_note = "\n".join(
+            part for part in [item.admin_note, note] if part
+        )[-1000:]
+        item.handled_by = admin.username
+        session.add(item)
 
     await session.delete(opp)
     await session.commit()

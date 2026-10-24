@@ -58,7 +58,7 @@
                             <div>Proposed: <span class="text-radar-text">{{ s.proposed_name }}</span></div>
                         {% endif %}
                         {% if s.proposed_url %}
-                            <div>Link: <a href="{{ s.proposed_url }}" target="_blank" rel="noopener noreferrer nofollow" class="text-radar-accent hover:underline break-all">{{ s.proposed_url }}</a></div>
+                            <div>Link: <a href="{{ s.proposed_url }}" target="_blank" rel="noopener noreferrer nofollow" class="inline-flex items-center min-h-[44px] text-radar-accent hover:underline break-all">{{ s.proposed_url }}</a></div>
                         {% endif %}
                         {% if s.opportunity_url %}
                             <div>Listing: <span class="text-radar-text break-all">{{ s.opportunity_url }}</span></div>
@@ -66,8 +66,11 @@
                         {% if s.related_report_id %}
                             <div>About report: <span class="text-radar-text">#{{ s.related_report_id }}</span></div>
                         {% endif %}
+                        {% if s.related_opportunity_id %}
+                            <div>Draft listing: <a class="inline-flex items-center min-h-[44px] text-radar-accent hover:underline" href="{{ settings.admin_url_prefix }}/opportunities/{{ s.related_opportunity_id }}/edit">open in editor ↗</a></div>
+                        {% endif %}
                         {% if s.contact_email %}
-                            <div>Reply to: <a href="mailto:{{ s.contact_email }}" class="text-radar-accent hover:underline">{{ s.contact_email }}</a></div>
+                            <div>Reply to: <a href="mailto:{{ s.contact_email }}" class="inline-flex items-center min-h-[44px] text-radar-accent hover:underline">{{ s.contact_email }}</a></div>
                         {% else %}
                             <div>No contact given — cannot reply.</div>
                         {% endif %}
@@ -96,8 +99,8 @@
                             {% endfor %}
                         </select>
                         <button type="submit" class="inline-flex items-center min-h-[44px] px-3 rounded-md bg-radar-accent text-black text-xs font-medium hover:bg-radar-accentSoft">Save</button>
-                        {% if s.kind.value == 'opportunity' and s.proposed_url %}
-                            <a href="{{ settings.admin_url_prefix }}/opportunities/new?name={{ (s.proposed_name or '')|urlencode }}&url={{ (s.proposed_url or '')|urlencode }}&submission={{ s.id }}"
+                        {% if s.kind.value == 'opportunity' and s.proposed_url and not s.related_opportunity_id %}
+                            <a href="{{ settings.admin_url_prefix }}/opportunities/new?submission={{ s.id }}"
                                class="inline-flex items-center min-h-[44px] px-3 rounded-md border border-radar-border text-xs hover:border-radar-accent">
                                 Create listing →
                             </a>

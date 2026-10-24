@@ -5,6 +5,9 @@
 *.pem
 *.key
 
+# ── Node / frontend build tools ────────────────────────────
+node_modules/
+
 # ── Python ─────────────────────────────────────────────────
 __pycache__/
 *.py[cod]

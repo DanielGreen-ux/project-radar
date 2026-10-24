@@ -9,37 +9,15 @@
     {# The console must never be indexed or followed. #}
     <meta name="robots" content="noindex, nofollow, noarchive" />
     <meta name="referrer" content="no-referrer" />
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script>
-        tailwind.config = {
-            theme: {
-                extend: {
-                    colors: {
-                        radar: {
-                            bg: "#0a0f0d",
-                            panel: "#0f1a16",
-                            border: "#1c2b26",
-                            accent: "#22c55e",
-                            accentSoft: "#16a34a",
-                            text: "#e5f2ec",
-                            muted: "#7a8f87",
-                        },
-                    },
-                    fontFamily: {
-                        sans: ["Inter", "system-ui", "sans-serif"],
-                    },
-                },
-            },
-        };
-    </script>
+    <link rel="stylesheet" href="/static/css/app.css" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
 </head>
-<body class="bg-radar-bg text-radar-text font-sans min-h-screen flex flex-col">
+<body class="admin-theme bg-radar-bg text-radar-text font-sans min-h-screen flex flex-col">
     <header class="border-b border-radar-border bg-radar-panel">
         <nav class="max-w-7xl mx-auto flex items-center justify-between px-6 py-3">
             <div class="flex items-center gap-6">
-                <a href="{{ settings.admin_url_prefix }}/" class="flex items-center gap-2 text-radar-accent">
+                <a href="{{ settings.admin_url_prefix }}/" class="inline-flex items-center min-h-[44px] gap-2 text-radar-accent">
                     {{ icon_radar(class="w-5 h-5") }}
                     <span class="font-semibold tracking-tight text-radar-text">Radar Console</span>
                 </a>
@@ -56,6 +34,9 @@
                         </a>
                         <a href="{{ settings.admin_url_prefix }}/submissions" class="hover:text-radar-text flex items-center gap-1.5">
                             {{ icon_reports(class="w-4 h-4") }} Submissions
+                            {% if request.state.new_submissions_count %}
+                                <span class="ml-0.5 inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1 rounded-full bg-yellow-400 text-black text-[10px] font-semibold" aria-label="{{ request.state.new_submissions_count }} new submissions">{{ request.state.new_submissions_count }}</span>
+                            {% endif %}
                         </a>
                     </div>
                 {% endif %}
@@ -63,11 +44,26 @@
             <div class="flex items-center gap-3 text-sm">
                 {% if admin is defined %}
                     <span class="text-radar-muted text-xs">{{ admin.username }}</span>
-                    <a href="{{ settings.admin_url_prefix }}/logout" class="text-radar-muted hover:text-radar-text">Logout</a>
+                    <a href="{{ settings.admin_url_prefix }}/logout" class="inline-flex items-center min-h-[44px] text-radar-muted hover:text-radar-text">Logout</a>
                 {% endif %}
-                <a href="/" class="text-xs text-radar-muted hover:text-radar-text">← Public site</a>
+                <a href="/" class="inline-flex items-center min-h-[44px] text-xs text-radar-muted hover:text-radar-text">← Public site</a>
             </div>
         </nav>
+        {% if admin is defined %}
+            <nav aria-label="Admin" class="md:hidden border-t border-radar-border overflow-x-auto">
+                <div class="flex items-center gap-1 px-3 py-2 w-max min-w-full text-xs text-radar-muted">
+                    <a href="{{ settings.admin_url_prefix }}/" class="inline-flex items-center min-h-[44px] px-3 rounded-md hover:bg-radar-bg hover:text-radar-text">Dashboard</a>
+                    <a href="{{ settings.admin_url_prefix }}/reports" class="inline-flex items-center min-h-[44px] px-3 rounded-md hover:bg-radar-bg hover:text-radar-text">Reports</a>
+                    <a href="{{ settings.admin_url_prefix }}/opportunities" class="inline-flex items-center min-h-[44px] px-3 rounded-md hover:bg-radar-bg hover:text-radar-text">Opportunities</a>
+                    <a href="{{ settings.admin_url_prefix }}/submissions" class="inline-flex items-center min-h-[44px] px-3 rounded-md hover:bg-radar-bg hover:text-radar-text">
+                        Submissions
+                        {% if request.state.new_submissions_count %}
+                            <span class="ml-1 inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1 rounded-full bg-yellow-400 text-black text-[10px] font-semibold" aria-label="{{ request.state.new_submissions_count }} new submissions">{{ request.state.new_submissions_count }}</span>
+                        {% endif %}
+                    </a>
+                </div>
+            </nav>
+        {% endif %}
     </header>
 
     <main class="flex-1 w-full max-w-7xl mx-auto px-6 py-8">

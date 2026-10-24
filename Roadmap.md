@@ -31,8 +31,9 @@ accounts and contributor tracking remain deferred.
 
 ### Remaining before/at deployment
 
-1. Choose the hosting provider and domain; configure HTTPS and trusted proxy headers for
-   that provider rather than trusting arbitrary forwarded headers.
+1. **Target host: Railway.** Use an always-on service (Serverless/sleep off); choose a domain
+   and configure HTTPS. The `/health` probe and Railway-specific `X-Real-IP` handling are
+   prepared; verify the edge header on staging before relying on it for IP-based limits.
 2. Configure production secrets and PostgreSQL, run `alembic upgrade head`, and set up
    backups, monitoring and a restore check.
 3. Repeat the SSRF test against the deployed environment.
@@ -188,13 +189,14 @@ Goal: Put Radar online safely.
 |---|---|
 | PostgreSQL and Alembic | **✅ Implemented and verified.** Production refuses SQLite and refuses to start without an Alembic revision. The submissions revision `d81b7f3c2a94` has also passed fresh upgrade, downgrade/re-upgrade and `alembic check` on isolated SQLite and PostgreSQL databases. |
 | Secrets and `.env.example` | **✅ Template present.** `.env` is ignored; `.env.example` documents development and production settings. Rotate `SECRET_KEY` before launch; rotation invalidates existing signed sessions/CSRF tokens, which is expected. |
-| Proxy headers | **Open — host-specific.** Configure only the selected platform's trusted proxy addresses so client IP logging and limits cannot be spoofed. |
+| Proxy headers | **Prepared for Railway; staging verification required.** Production client-IP extraction uses Railway's `X-Real-IP` and ignores arbitrary `X-Forwarded-For`; verify the edge header on the deployed staging domain before launch. |
 | Rate limits | **✅ Local, with a scaling caveat.** Checker, login, reports and submissions are limited in memory per process. This is acceptable for a single worker; use Redis before multiple workers or horizontal scaling. |
 | Harden admin console | **✅ Done.** Signed HttpOnly sessions, production Secure cookies, CSRF, login throttling, noindex/noarchive/no-referrer, and no public Admin link. The submissions inbox adds manual review statuses, notes and an unread badge in the desktop/mobile admin navigation. |
 | Pre-launch data cleanup | **Deferred until go-live.** Keep seed/test data during development and validation. Cleanup happens only as part of the deployment cutover after checks pass. |
 | Trust pages | **✅ Done.** Terms, Privacy and corrections/disputes pages are live. Privacy describes submissions and the remaining Google Fonts request; Tailwind is now served locally. |
 | Production assets | **✅ Compiled locally.** `npm ci` then `npm run build:css` creates the committed `app/static/css/app.css`; public and admin templates load it locally. |
-| HTTPS, domain, logs, monitoring, backups | **Open — provider setup required.** Select the host/domain, enable HTTPS, set up logs/alerts, database backups and a restore test. |
+| Railway deployment prep | **✅ Prepared; not deployed.** `/health` endpoint added; dashboard settings are documented in `DEPLOYMENT.md` (start command, pre-deploy migration, and sleep-off guidance). |
+| HTTPS, domain, logs, monitoring, backups | **Open — Railway setup required.** Use a Railway-generated domain for staging; choose/attach the production domain, confirm HTTPS, and set up logs/alerts, database backups and a restore test. |
 | SSRF test in production | **Open until deployed.** The local checks passed; rerun against the deployed environment. |
 > **Already achieved ahead of plan:** `/docs`, `/redoc` and `/openapi.json` are now disabled in
 > production (they published the full API schema to anonymous visitors). The app also refuses

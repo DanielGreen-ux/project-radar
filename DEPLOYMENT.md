@@ -15,6 +15,22 @@ This writes `app/static/css/app.css`. Commit that generated file along with chan
 
 The Inter typeface is still requested from Google Fonts; that remaining external request is disclosed in the Privacy page.
 
+## Railway first deployment
+
+Use the Railway dashboard to connect the private GitHub repository on `main`, add a PostgreSQL service in the same project, and reference that service's private `DATABASE_URL` from the app service. Do not expose the database publicly for the app to connect.
+
+Set these app-service deployment values:
+
+- **Start command:** `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
+- **Pre-deploy command:** `alembic upgrade head`
+- **Healthcheck path:** `/health`
+- **Serverless/sleep:** off, so the web service remains warm between visits.
+- **Workers/replicas:** one initially; the current in-memory rate limiters are per process. Add Redis before scaling horizontally.
+
+Set `APP_ENV=production`, a unique `SECRET_KEY` of at least 32 characters, and `DATABASE_URL` using Railway's variable reference to the Postgres service. Keep secrets in Railway Variables, never in Git. The production client-IP helper reads Railway's `X-Real-IP` header and does not trust arbitrary `X-Forwarded-For` values. Use the generated Railway domain for the first smoke tests; attach a custom domain after the app and database pass validation.
+
+Railway's default PostgreSQL service is a single node. Configure automated backups and perform a restore check before treating it as production-ready; high availability is a separate option.
+
 ## Production configuration
 
 1. Choose the host and domain. Configure HTTPS there.

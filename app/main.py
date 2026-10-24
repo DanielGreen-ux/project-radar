@@ -43,6 +43,13 @@ app = FastAPI(
     openapi_url="/openapi.json" if _docs_enabled else None,
 )
 
+
+@app.get("/health", include_in_schema=False)
+async def healthcheck():
+    """Lightweight deployment health probe; startup already validates DB/migrations."""
+    return {"status": "ok"}
+
+
 app.mount("/static", StaticFiles(directory="app/static"), name="static")
 
 # ---------------------------------------------------------------------------

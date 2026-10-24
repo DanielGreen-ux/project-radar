@@ -29,6 +29,26 @@ accounts and contributor tracking remain deferred.
 - Desktop and mobile navigation agree on Checker → Tools; the admin console also has a mobile
   navigation row and an unread-submission badge.
 
+### Interim work while Railway sign-ups are paused
+
+As of 23 October 2026, Railway's status page says new sign-ups are temporarily paused
+([status](https://status.railway.com/incident/QH8L8B3E)). This blocks account creation, not
+Radar development. Do not keep retrying the signup flow; check the status page before trying
+again.
+
+While waiting:
+
+- Run the remaining manual API and SSRF checks only against an isolated QA environment; retain
+  all test databases and records.
+- Review which curated opportunities, if any, should be copied to the production database.
+  Keep the local SQLite file and all test/demo data unchanged until the go-live decision.
+- Continue non-host-dependent site and launch-readiness work without switching providers unless
+  that decision is revisited.
+
+When sign-ups reopen, use a fresh Railway PostgreSQL database and Railway-generated domain for
+staging first. Validate the app, database, proxy IP header and performance before attaching a
+custom domain or deciding what content to import.
+
 ### Remaining before/at deployment
 
 1. **Target host: Railway.** Use an always-on service (Serverless/sleep off); choose a domain

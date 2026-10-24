@@ -232,17 +232,19 @@ Goal: Put Radar online safely.
 # Phase 2 — User Accounts and Authentication
 **Status: Active — planning approved; implementation not started.**
 
-**Decision recorded:** an account will be required before users can submit public feedback,
-corrections/disputes, community reports, or opportunity/tool suggestions. Admin accounts remain
-separate from ordinary user accounts. This policy is not yet enforced in the running code; the
-current public forms still accept guest submissions until Phase 2 is implemented and deployed.
+**Decisions recorded:** an account will be required before users can submit public feedback,
+corrections/disputes, community reports, or opportunity/tool suggestions. Email verification will
+not block contributions: unverified accounts may contribute, but verification is required for
+account recovery or account changes. Admin accounts remain separate from ordinary user accounts.
+These policies are not yet enforced in the running code; the current public forms still accept
+guest submissions until Phase 2 is implemented and deployed.
 
 ### Implementation sequence
 
 1. Add a separate ordinary-user model and migration; do not merge public users with admin users.
 2. Build registration, login/logout, secure sessions, CSRF protection, and account recovery.
-3. Add email verification with expiring, single-use tokens and choose whether verification must
-   be complete before a user can contribute.
+3. Add email verification with expiring, single-use tokens for account recovery and account
+   changes. An unverified account may still contribute.
 4. Require authentication on public contribution endpoints; link submissions, community reports
    and tool suggestions to the account, and use the account display name instead of a typed name.
 5. Add profile basics, Login/Sign Up navigation, and a separate admin Users page with account

@@ -11,10 +11,11 @@ Radar is in **Phase 1B — Launch Readiness**. The core application and most cod
 launch blockers are in place, but there is **no production deployment yet**. Phase 1 is
 largely complete; remaining work is focused on deployment setup and final verification.
 
-The **minimum public contribution slice of Phase 3 is now implemented**: one public form
-for feedback, corrections/disputes and opportunity suggestions; an admin inbox; and a
-manual, unpublished draft handoff for suggested opportunities. Full automated screening,
-accounts and contributor tracking remain deferred.
+The **minimum public contribution slice of Phase 3 is implemented**: one form for
+feedback, corrections/disputes and opportunity suggestions; an admin inbox; and a manual,
+unpublished draft handoff. Phase 2 account work is now approved for planning, including the
+decision that an account will be required to contribute. Automated screening and additional
+contributor-tracking features remain deferred.
 
 ### Shipped and verified
 
@@ -42,8 +43,8 @@ While waiting:
   all test databases and records.
 - Review which curated opportunities, if any, should be copied to the production database.
   Keep the local SQLite file and all test/demo data unchanged until the go-live decision.
-- Continue non-host-dependent site and launch-readiness work without switching providers unless
-  that decision is revisited.
+- Begin Phase 2 account planning/implementation in parallel; it does not require a Railway
+  account. Keep Railway as the deployment target unless that decision is revisited.
 
 When sign-ups reopen, use a fresh Railway PostgreSQL database and Railway-generated domain for
 staging first. Validate the app, database, proxy IP header and performance before attaching a
@@ -61,7 +62,8 @@ custom domain or deciding what content to import.
    action only**, not a pre-deployment task.
 
 The per-process rate limiters are sufficient for a single worker. Add Redis before running
-multiple workers or scaling horizontally. Account-based participation is still deferred.
+multiple workers or scaling horizontally. Phase 2 account work is approved to proceed while
+the Railway deployment remains blocked on new-account sign-ups.
 
 ---
 
@@ -228,16 +230,29 @@ Goal: Put Radar online safely.
 ---
 
 # Phase 2 — User Accounts and Authentication
-**Status: Deferred — unchanged.**
+**Status: Active — planning approved; implementation not started.**
 
-Introduce user registration and login when the platform is ready to support user-specific
-functionality. Sign-up and login; secure password handling and account recovery with email
-verification; profiles and basic settings; a way to associate users with their submissions and
-reports, with display names coming from the account rather than typed into the form; access
-controls for ordinary users and administrators, with administrator accounts kept separate; a
-Users page in the admin console; per-account rate limits in addition to per-IP limits;
-protection against spam, abuse, and unauthorised access. Login and Sign Up return to the
-navigation when accounts exist. Additional account features can follow when needed.
+**Decision recorded:** an account will be required before users can submit public feedback,
+corrections/disputes, community reports, or opportunity/tool suggestions. Admin accounts remain
+separate from ordinary user accounts. This policy is not yet enforced in the running code; the
+current public forms still accept guest submissions until Phase 2 is implemented and deployed.
+
+### Implementation sequence
+
+1. Add a separate ordinary-user model and migration; do not merge public users with admin users.
+2. Build registration, login/logout, secure sessions, CSRF protection, and account recovery.
+3. Add email verification with expiring, single-use tokens and choose whether verification must
+   be complete before a user can contribute.
+4. Require authentication on public contribution endpoints; link submissions, community reports
+   and tool suggestions to the account, and use the account display name instead of a typed name.
+5. Add profile basics, Login/Sign Up navigation, and a separate admin Users page with account
+   disable/abuse controls.
+6. Add per-account limits alongside per-IP limits; update privacy disclosures and test the full
+   workflow using an isolated database.
+
+**Open implementation decisions:** choose a transactional email provider and verified sender
+domain before production email is enabled; decide whether the account email is prefilled as the
+contact address or remains a separate optional field.
 
 **Outcome: Users can participate in Radar through their own accounts.**
 
@@ -259,9 +274,10 @@ as `needs_verification` and `unverified`, and the inbox item records the linked 
 separate, deliberate admin review is required before changing the listing to a published
 status. Disputes and feedback are handled in the same inbox.
 
-**Not in the MVP:** account-based submission tracking, notifications, evidence attachments,
-automatic URL-Checker runs, risk screening, automated accept/reject decisions, and automatic
-publication. Consider these only when the manual queue demonstrates a need.
+**Not in the manual MVP:** notifications, evidence attachments, automatic URL-Checker runs,
+risk screening, automated accept/reject decisions, and automatic publication. Phase 2 will
+require accounts and link contributions to users; the manual review and unpublished-draft rules
+remain unchanged.
 
 **Outcome:** Radar can receive contributions without sacrificing editorial control. The
 first manual slice is shipped; automation is not a launch requirement.
@@ -424,11 +440,11 @@ The phases describe product areas, not a requirement to build everything sequent
    Alembic, admin hardening, basic Trust pages, `.env.example`, and compiled local CSS. Next
    is host/domain setup, secrets, trusted proxy configuration, backups/monitoring, production
    migration, and a live SSRF check.
-3. **Keep the contribution MVP human-reviewed** — the public form and inbox are shipped
-   (Phase 3). Use the manual draft workflow first; do not add automatic screening or
-   publication until there is evidence it is needed.
-4. **Build the account foundation** only when user-specific functionality (submission tracking,
-   profiles or notifications) justifies it (Phase 2).
+3. **Build the account foundation** (Phase 2) — now approved. Require an account before public
+   contributions and associate each contribution with its user; keep admin identities separate.
+4. **Connect accounts to the human-reviewed contribution MVP** (Phase 3) — the form, inbox and
+   manual draft workflow are shipped. Keep publication manual; do not add automatic screening
+   or publication without evidence that it is needed.
 5. **Strengthen moderation and risk analysis** as traffic and evidence require (Phases 4 and 4B).
 6. **Complete toolbox suggestions** and other additions based on demand (Phase 5).
 7. **Explore automated discovery** only with permitted sources and continued human approval

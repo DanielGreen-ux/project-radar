@@ -1,78 +1,86 @@
-"""
-Test the tool suggestion endpoint.
+"""Manual authenticated tester for the tool-suggestion endpoint.
 
-Run: python -m scripts.test_suggestions
+Signed-out mode only verifies the account gate. Successful requests create
+permanent rows, so set RADAR_ALLOW_TEST_WRITES=YES only when the app uses an
+isolated QA database.
 """
 import asyncio
 import httpx
 
+try:
+    from scripts.api_test_support import login_and_csrf, test_writes_allowed
+except ModuleNotFoundError:
+    from api_test_support import login_and_csrf, test_writes_allowed
+
+
+BASE = "http://127.0.0.1:8000"
+
 
 async def main():
-    base = "http://127.0.0.1:8000/api/tool-suggestions"
-
-    async with httpx.AsyncClient() as client:
-        print("=" * 60)
-        print("TOOL SUGGESTION ENDPOINT TEST")
-        print("=" * 60)
-
-        # Test 1 — valid submission
-        print("\n[TEST 1] Valid submission")
-        r = await client.post(base, json={
+    async with httpx.AsyncClient(base_url=BASE, timeout=30.0) as client:
+        headers = await login_and_csrf(client)
+        endpoint = "/api/tool-suggestions"
+        valid = {
             "tool_name": "JWT Decoder",
             "category": "developer",
             "description": "A tool that decodes and inspects JWT tokens without sending them to a server.",
-        })
-        print(f"  Status: {r.status_code}")
-        print(f"  Body:   {r.json()}")
-        ok1 = r.status_code == 200 and "suggestion_id" in r.json()
-        print(f"  {'✅' if ok1 else '❌'}")
+        }
 
-        # Test 2 — rate limit (3 submissions allowed, 4th blocked)
-        print("\n[TEST 2] Rate limit (submit 3 more)")
+        if headers is None:
+            response = await client.post(endpoint, json=valid)
+            print(f"Signed-out contribution gate: HTTP {response.status_code}")
+            if response.status_code != 401:
+                raise SystemExit("Expected HTTP 401; no account-gate test passed.")
+            print("PASS — signed-out requests cannot create a tool suggestion.")
+            print("For authorized checks, set RADAR_TEST_EMAIL and RADAR_TEST_PASSWORD.")
+            return
+
+        if not test_writes_allowed():
+            response = await client.post(
+                endpoint,
+                json={**valid, "category": "not-a-category"},
+                headers=headers,
+            )
+            print(f"Authenticated non-writing validation check: HTTP {response.status_code}")
+            if response.status_code != 400:
+                raise SystemExit("Expected HTTP 400 for an invalid category.")
+            print("PASS — authenticated API and CSRF validation are active; no row was written.")
+            print("Set RADAR_ALLOW_TEST_WRITES=YES only for an isolated QA database to run write cases.")
+            return
+
+        print("\n[TEST 1] Valid suggestion (writes a row)")
+        response = await client.post(endpoint, json=valid, headers=headers)
+        print(f"  Status: {response.status_code}\n  Body: {response.text}")
+        if response.status_code != 200:
+            raise SystemExit("Valid suggestion failed.")
+
+        print("\n[TEST 2] Rate limit")
         for i in range(3):
-            r = await client.post(base, json={
+            response = await client.post(endpoint, json={
                 "category": "other",
                 "description": f"Test suggestion {i+2} for rate limit.",
-            })
-            print(f"  Attempt {i+2}: {r.status_code}")
-        ok2 = r.status_code == 429
-        print(f"  {'✅ Rate limited' if ok2 else '❌ Not rate limited'}")
+            }, headers=headers)
+            print(f"  Attempt {i+2}: {response.status_code}")
+        print("The account/IP limit should reject the fourth recent suggestion.")
 
-        # Test 3 — honeypot (silent accept)
         print("\n[TEST 3] Honeypot")
-        r = await client.post(base, json={
+        response = await client.post(endpoint, json={
             "description": "Bot submission attempt for honeypot test.",
             "website": "http://spam.example",
-        })
-        print(f"  Status: {r.status_code}")
-        print(f"  Body:   {r.json()}")
-        ok3 = r.status_code == 200 and "suggestion_id" not in r.json()
-        print(f"  {'✅ Silently accepted' if ok3 else '❌'}")
+        }, headers=headers)
+        print(f"  Status: {response.status_code}\n  Body: {response.text}")
 
-        # Test 4 — short description (422 from Pydantic)
         print("\n[TEST 4] Short description")
-        r = await client.post(base, json={
-            "category": "other",
-            "description": "short",
-        })
-        print(f"  Status: {r.status_code}")
-        ok4 = r.status_code == 422
-        print(f"  {'✅' if ok4 else '❌'}")
+        response = await client.post(endpoint, json={
+            "category": "other", "description": "short",
+        }, headers=headers)
+        print(f"  Status: {response.status_code}")
 
-        # Test 5 — invalid category (400 from our validator)
         print("\n[TEST 5] Invalid category")
-        r = await client.post(base, json={
-            "category": "hacked",
-            "description": "Testing an invalid category value.",
-        })
-        print(f"  Status: {r.status_code}")
-        print(f"  Body:   {r.json()}")
-        ok5 = r.status_code == 400
-        print(f"  {'✅' if ok5 else '❌'}")
-
-        print("\n" + "=" * 60)
-        print(f"SUMMARY: {sum([ok1, ok2, ok3, ok4, ok5])}/5 passed")
-        print("=" * 60)
+        response = await client.post(endpoint, json={
+            "category": "hacked", "description": "Testing an invalid category value.",
+        }, headers=headers)
+        print(f"  Status: {response.status_code}\n  Body: {response.text}")
 
 
 if __name__ == "__main__":

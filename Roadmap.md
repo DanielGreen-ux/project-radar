@@ -13,9 +13,9 @@ largely complete; remaining work is focused on deployment setup and final verifi
 
 The **minimum public contribution slice of Phase 3 is implemented**: one form for
 feedback, corrections/disputes and opportunity suggestions; an admin inbox; and a manual,
-unpublished draft handoff. Phase 2 account work is now approved for planning, including the
-decision that an account will be required to contribute. Automated screening and additional
-contributor-tracking features remain deferred.
+unpublished draft handoff. Phase 2 account work is implemented in the current development
+branch, including account-required contributions. It is not deployed. Automated screening and
+additional contributor-tracking features remain deferred.
 
 ### Shipped and verified
 
@@ -43,8 +43,8 @@ While waiting:
   all test databases and records.
 - Review which curated opportunities, if any, should be copied to the production database.
   Keep the local SQLite file and all test/demo data unchanged until the go-live decision.
-- Begin Phase 2 account planning/implementation in parallel; it does not require a Railway
-  account. Keep Railway as the deployment target unless that decision is revisited.
+- Continue Phase 2 account work in parallel; the auth and contribution-gating implementation is
+  ready for local QA. Keep Railway as the deployment target unless that decision is revisited.
 
 When sign-ups reopen, use a fresh Railway PostgreSQL database and Railway-generated domain for
 staging first. Validate the app, database, proxy IP header and performance before attaching a
@@ -62,8 +62,8 @@ custom domain or deciding what content to import.
    action only**, not a pre-deployment task.
 
 The per-process rate limiters are sufficient for a single worker. Add Redis before running
-multiple workers or scaling horizontally. Phase 2 account work is approved to proceed while
-the Railway deployment remains blocked on new-account sign-ups.
+multiple workers or scaling horizontally. Phase 2 account implementation is ready for local
+QA; Railway deployment remains blocked on new-account sign-ups.
 
 ---
 
@@ -230,31 +230,42 @@ Goal: Put Radar online safely.
 ---
 
 # Phase 2 — User Accounts and Authentication
-**Status: Active — planning approved; implementation not started.**
+**Status: Implemented in development code; isolated QA passed; not deployed.**
 
-**Decisions recorded:** an account will be required before users can submit public feedback,
-corrections/disputes, community reports, or opportunity/tool suggestions. Email verification will
-not block contributions: unverified accounts may contribute, but verification is required for
-account recovery or account changes. Admin accounts remain separate from ordinary user accounts.
-These policies are not yet enforced in the running code; the current public forms still accept
-guest submissions until Phase 2 is implemented and deployed.
+**Decisions recorded:** an account is required to submit public feedback, corrections/disputes,
+community reports, and opportunity/tool suggestions. Unverified accounts may contribute; email
+confirmation is used for password recovery and email changes. Password changes require the current
+password. Ordinary accounts and admin accounts use separate models and sessions.
 
-### Implementation sequence
+### Implemented
 
-1. Add a separate ordinary-user model and migration; do not merge public users with admin users.
-2. Build registration, login/logout, secure sessions, CSRF protection, and account recovery.
-3. Add email verification with expiring, single-use tokens for account recovery and account
-   changes. An unverified account may still contribute.
-4. Require authentication on public contribution endpoints; link submissions, community reports
-   and tool suggestions to the account, and use the account display name instead of a typed name.
-5. Add profile basics, Login/Sign Up navigation, and a separate admin Users page with account
-   disable/abuse controls.
-6. Add per-account limits alongside per-IP limits; update privacy disclosures and test the full
-   workflow using an isolated database.
+- Separate `users` and one-time `account_tokens` tables with an Alembic migration. Existing
+  submissions, reports and suggestions are preserved; their new nullable account links remain
+  empty until new account-linked contributions are made.
+- Registration, login/logout, profile display-name settings, password changes, email changes,
+  recovery links, browser-bound CSRF protection, and separate HttpOnly user-session cookies.
+- Account-required gates on feedback, community-report and tool-suggestion endpoints. New records
+  link to the signed-in user; community reports use the profile pseudonym (or “Anonymous”).
+- Per-account contribution limits in addition to per-IP limits; a separate admin Users page can
+  disable or reactivate accounts and revoke their sessions.
+- Terms/Privacy updates and sign-in/sign-up links with mobile-friendly navigation.
 
-**Open implementation decisions:** choose a transactional email provider and verified sender
-domain before production email is enabled; decide whether the account email is prefilled as the
-contact address or remains a separate optional field.
+The account email is not automatically copied into contribution contact fields; those remain
+optional so users do not disclose it merely by contributing. Email confirmation is not required
+to contribute. The current production host is still unset; deploy only after Railway access returns
+and staging checks pass.
+
+**QA performed on isolated SQLite databases:** clean Alembic upgrade; upgrade with a legacy report
+row preserved; guest rejection; account registration/login; unverified account contributions;
+record linking for feedback, reports and tool suggestions; password recovery and email change;
+admin user disable/session revocation; browser-bound CSRF rejected a token copied from another
+browser; and Jinja rendering. The send-verification route also passed its per-account throttle
+check. The existing `project_radar.db` and pre-existing QA databases were not modified or cleaned
+up; new isolated QA databases were created and retained.
+
+**Open before production:** choose an SMTP provider, verify a sender domain, and configure the
+production `SMTP_*`, `EMAIL_FROM`, and HTTPS `PUBLIC_BASE_URL` variables. Recovery and email-change
+links are one-use and expire after 45 minutes.
 
 **Outcome: Users can participate in Radar through their own accounts.**
 
@@ -277,9 +288,9 @@ separate, deliberate admin review is required before changing the listing to a p
 status. Disputes and feedback are handled in the same inbox.
 
 **Not in the manual MVP:** notifications, evidence attachments, automatic URL-Checker runs,
-risk screening, automated accept/reject decisions, and automatic publication. Phase 2 will
-require accounts and link contributions to users; the manual review and unpublished-draft rules
-remain unchanged.
+risk screening, automated accept/reject decisions, and automatic publication. The Phase 2 account
+layer is implemented in development code and requires accounts for contributions; once deployed,
+the manual review and unpublished-draft rules remain unchanged.
 
 **Outcome:** Radar can receive contributions without sacrificing editorial control. The
 first manual slice is shipped; automation is not a launch requirement.
@@ -306,7 +317,7 @@ in the loop for accusations about named platforms.
 
 **Reports and risk:** reports never change an opportunity's risk indicators automatically;
 link risk indicators to the reports or sources that support them ("mentioned in N of M
-reports"), which needs a schema change; show helpful votes once accounts exist; use the same
+reports"), which needs a schema change; show helpful votes once Phase 2 accounts are deployed; use the same
 wording for what the platform actually does ("published", not "approved", if reports are only
 screened); categories can include payment received, withdrawal problems, unexpected fees,
 suspicious activity, account restrictions, and expired opportunities. Reports must remain
@@ -442,8 +453,9 @@ The phases describe product areas, not a requirement to build everything sequent
    Alembic, admin hardening, basic Trust pages, `.env.example`, and compiled local CSS. Next
    is host/domain setup, secrets, trusted proxy configuration, backups/monitoring, production
    migration, and a live SSRF check.
-3. **Build the account foundation** (Phase 2) — now approved. Require an account before public
-   contributions and associate each contribution with its user; keep admin identities separate.
+3. **Build the account foundation** (Phase 2) — implemented in development code. Require an account
+   before public contributions and associate each contribution with its user; keep admin identities
+   separate. Stage and verify before public launch.
 4. **Connect accounts to the human-reviewed contribution MVP** (Phase 3) — the form, inbox and
    manual draft workflow are shipped. Keep publication manual; do not add automatic screening
    or publication without evidence that it is needed.

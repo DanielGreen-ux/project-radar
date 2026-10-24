@@ -8,7 +8,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_session
-from app.models import ToolSuggestion
+from app.models import ToolSuggestion, User
+from app.services.account_dependencies import require_api_csrf, require_user
 from app.services.suggestions import (
     validate_payload,
     check_rate_limit,
@@ -141,6 +142,8 @@ async def submit_suggestion(
     payload: SuggestionRequest,
     request: Request,
     session: AsyncSession = Depends(get_session),
+    user: User = Depends(require_user),
+    _csrf: None = Depends(require_api_csrf),
 ):
     # Honeypot
     if payload.website:
@@ -155,11 +158,12 @@ async def submit_suggestion(
     ip_hash = hash_ip(ip)
 
     try:
-        await check_rate_limit(session, ip_hash)
+        await check_rate_limit(session, ip_hash, user.id)
     except RateLimitError as e:
         raise HTTPException(status_code=429, detail=str(e))
 
     suggestion = ToolSuggestion(
+        user_id=user.id,
         tool_name=clean["tool_name"],
         category=clean["category"],
         description=clean["description"],

@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Create an account — Radar{% endblock %}
+{% block content %}
+<section class="max-w-xl mx-auto">
+    <div class="mb-6">
+        <p class="text-xs uppercase tracking-widest text-radar-accent mb-2">Radar account</p>
+        <h1 class="text-3xl font-bold mb-2">Create your account</h1>
+        <p class="text-sm text-radar-muted">You can browse Radar without signing in. An account is required to send feedback, disputes, reports, or suggestions.</p>
+    </div>
+    {% if error %}<div class="mb-4 rounded-lg border border-red-400/40 bg-red-400/5 p-4 text-sm text-red-300" role="alert">{{ error }}</div>{% endif %}
+    <form method="post" action="/account/register" class="space-y-4 rounded-xl border border-radar-border bg-radar-panel p-5 sm:p-6">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+        <input type="hidden" name="next" value="{{ next_path }}" />
+        <div class="hidden" aria-hidden="true"><label>Website<input name="website" tabindex="-1" autocomplete="off" /></label></div>
+        <div>
+            <label for="email" class="mb-1 block text-sm text-radar-muted">Email address</label>
+            <input id="email" name="email" type="email" required maxlength="254" autocomplete="email" value="{{ values.get('email', '') }}" class="min-h-[44px] w-full rounded-md border border-radar-border bg-radar-bg px-3 py-2 text-sm focus:border-radar-accent outline-none" />
+        </div>
+        <div>
+            <label for="display_name" class="mb-1 block text-sm text-radar-muted">Display name <span class="text-xs">(optional)</span></label>
+            <input id="display_name" name="display_name" type="text" maxlength="40" autocomplete="nickname" value="{{ values.get('display_name', '') }}" placeholder="Choose a pseudonym, or leave blank" class="min-h-[44px] w-full rounded-md border border-radar-border bg-radar-bg px-3 py-2 text-sm focus:border-radar-accent outline-none" />
+            <p class="mt-1 text-xs text-radar-muted">If you add a community report, this name may appear beside it. Leave blank to appear as Anonymous. Do not use a name you do not want shown publicly.</p>
+        </div>
+        <div>
+            <label for="password" class="mb-1 block text-sm text-radar-muted">Password</label>
+            <input id="password" name="password" type="password" required minlength="12" maxlength="72" autocomplete="new-password" class="min-h-[44px] w-full rounded-md border border-radar-border bg-radar-bg px-3 py-2 text-sm focus:border-radar-accent outline-none" />
+            <p class="mt-1 text-xs text-radar-muted">Use at least 12 characters. Passwords longer than 72 UTF-8 bytes are not accepted.</p>
+        </div>
+        <div>
+            <label for="password_confirm" class="mb-1 block text-sm text-radar-muted">Confirm password</label>
+            <input id="password_confirm" name="password_confirm" type="password" required minlength="12" maxlength="72" autocomplete="new-password" class="min-h-[44px] w-full rounded-md border border-radar-border bg-radar-bg px-3 py-2 text-sm focus:border-radar-accent outline-none" />
+        </div>
+        <p class="text-xs text-radar-muted">Email verification is not required to contribute. We use email links for account recovery and email changes.</p>
+        <button type="submit" class="inline-flex min-h-[44px] w-full items-center justify-center rounded-md bg-radar-accent px-4 font-semibold text-black hover:bg-radar-accentSoft">Create account</button>
+        <p class="text-xs text-radar-muted">By creating an account, you agree to our <a href="/terms" class="text-radar-accent hover:underline">Terms of Use</a> and acknowledge our <a href="/privacy" class="text-radar-accent hover:underline">Privacy Policy</a>.</p>
+    </form>
+    <p class="mt-5 text-center text-sm text-radar-muted">Already have an account? <a href="/account/login?next={{ next_path | urlencode }}" class="inline-flex min-h-[44px] items-center text-radar-accent hover:underline">Sign in</a>.</p>
+</section>
+{% endblock %}

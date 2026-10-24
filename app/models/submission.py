@@ -3,7 +3,7 @@ from enum import Enum
 from typing import Optional
 
 from sqlmodel import SQLModel, Field, Column
-from sqlalchemy import Enum as SAEnum
+from sqlalchemy import Enum as SAEnum, ForeignKey, Integer
 
 from app.models.types import TZ_DATETIME, utcnow
 
@@ -36,6 +36,16 @@ class Submission(SQLModel, table=True):
     __tablename__ = "submissions"
 
     id: Optional[int] = Field(default=None, primary_key=True)
+    # Nullable for historical rows created before accounts existed.
+    user_id: Optional[int] = Field(
+        default=None,
+        sa_column=Column(
+            Integer,
+            ForeignKey("users.id", ondelete="SET NULL"),
+            nullable=True,
+            index=True,
+        ),
+    )
 
     kind: SubmissionKind = Field(
         default=SubmissionKind.FEEDBACK,

@@ -1,0 +1,47 @@
+{% extends "admin_base.html" %}
+{% block title %}Users — Radar Console{% endblock %}
+{% block content %}
+<section>
+    <div class="flex flex-wrap items-end justify-between gap-4 mb-6">
+        <div>
+            <h1 class="text-2xl font-bold">Users</h1>
+            <p class="mt-1 text-sm text-radar-muted">{% if query %}Showing {{ users|length }} matching account{{ '' if users|length == 1 else 's' }}{% else %}{{ total }} ordinary account{{ '' if total == 1 else 's' }}{% endif %}. Admin accounts are managed separately.</p>
+        </div>
+        <form method="get" action="{{ settings.admin_url_prefix }}/users" class="flex gap-2 w-full sm:w-auto">
+            <label for="user-search" class="sr-only">Search users</label>
+            <input id="user-search" name="q" type="search" value="{{ query }}" placeholder="Email or display name"
+                   class="min-h-[44px] flex-1 sm:w-64 bg-radar-bg border border-radar-border rounded-md px-3 text-sm focus:border-radar-accent outline-none" />
+            <button class="min-h-[44px] px-4 rounded-md border border-radar-border text-sm hover:border-radar-accent">Search</button>
+        </form>
+    </div>
+    {% if request.query_params.get('updated') %}
+        <div class="mb-4 rounded-lg border border-green-400/30 bg-green-400/5 p-3 text-sm text-green-400">Account status updated.</div>
+    {% endif %}
+    {% if users %}
+        <div class="space-y-3">
+            {% for user in users %}
+                <article class="rounded-lg border border-radar-border bg-radar-panel p-4">
+                    <div class="flex flex-wrap items-start justify-between gap-4">
+                        <div class="min-w-0">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <h2 class="break-all text-sm font-semibold">{{ user.email }}</h2>
+                                <span class="rounded border px-2 py-0.5 text-[10px] uppercase tracking-wide {{ 'border-green-400/40 text-green-400' if user.is_active else 'border-red-400/40 text-red-400' }}">{{ 'active' if user.is_active else 'disabled' }}</span>
+                                <span class="rounded border border-radar-border px-2 py-0.5 text-[10px] text-radar-muted">{{ 'verified' if user.email_verified_at else 'unverified' }}</span>
+                            </div>
+                            <p class="mt-1 text-xs text-radar-muted">ID #{{ user.id }}{% if user.display_name %} · public name: {{ user.display_name }}{% endif %}</p>
+                            <p class="mt-1 text-xs text-radar-muted">Joined {{ user.created_at.strftime('%d %b %Y, %H:%M') }} UTC{% if user.last_login_at %} · last sign-in {{ user.last_login_at.strftime('%d %b %Y, %H:%M') }} UTC{% endif %}</p>
+                        </div>
+                        <form method="post" action="{{ settings.admin_url_prefix }}/users/{{ user.id }}/toggle" class="shrink-0">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                            <button type="submit" class="inline-flex min-h-[44px] items-center rounded-md border px-4 text-sm {{ 'border-red-400/40 text-red-300 hover:bg-red-400/10' if user.is_active else 'border-green-400/40 text-green-300 hover:bg-green-400/10' }}">{{ 'Disable account' if user.is_active else 'Reactivate account' }}</button>
+                        </form>
+                    </div>
+                </article>
+            {% endfor %}
+        </div>
+        {% if users|length == 200 %}<p class="mt-4 text-xs text-radar-muted">Showing at most 200 accounts. Search to narrow the list.</p>{% endif %}
+    {% else %}
+        <div class="rounded-lg border border-radar-border bg-radar-panel p-8 text-center text-sm text-radar-muted">No matching accounts.</div>
+    {% endif %}
+</section>
+{% endblock %}

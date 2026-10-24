@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.templates_config import templates
 from app.database import get_session
 from app.models import Submission, SubmissionKind, Opportunity
+from app.services.user_auth import get_request_user
 from app.services.csrf import validate_csrf_token, CSRF_FORM_FIELD
 from app.services.reports import hash_ip, client_ip
 from app.services.submissions import (
@@ -50,6 +51,8 @@ def _render(request: Request, kind: SubmissionKind, status_code: int = 200, **ex
             "kind_label": describe_kind(kind),
             "min_body": MIN_BODY,
             "max_body": MAX_BODY,
+            "auth_required": get_request_user(request) is None,
+            "auth_next": request.url.path + ("?" + request.url.query if request.url.query else ""),
             **extra,
         },
         status_code=status_code,
@@ -92,6 +95,7 @@ async def feedback_submit(
     session: AsyncSession = Depends(get_session),
 ):
     form = await request.form()
+    user = get_request_user(request)
     submission_kind = _coerce_kind(form.get("kind"))
 
     # Every field is echoed back on error: retyping a long message because of a
@@ -117,8 +121,11 @@ async def feedback_submit(
             status_code=status_code,
         )
 
+    if not user:
+        return fail("Sign in or create an account before sending a contribution.", status_code=401)
+
     token = form.get(CSRF_FORM_FIELD) or ""
-    if not validate_csrf_token(token):
+    if not validate_csrf_token(token, request.state.csrf_nonce):
         return fail("Your session expired. Please try again.", status_code=403)
 
     # Honeypot: a field no human sees and no human fills. Bots fill everything.
@@ -151,7 +158,7 @@ async def feedback_submit(
         ip_hash = hash_ip(client_ip(request))
         # Duplicate first: "you already sent this" is more useful than "slow down".
         await check_duplicate(session, ip_hash, body)
-        await check_rate_limit(session, ip_hash)
+        await check_rate_limit(session, ip_hash, user.id)
 
         # Suggesting something already listed is the commonest wasted message.
         if submission_kind is SubmissionKind.OPPORTUNITY:
@@ -163,6 +170,7 @@ async def feedback_submit(
                 )
 
         submission = Submission(
+            user_id=user.id,
             kind=submission_kind,
             subject=subject,
             body=body,

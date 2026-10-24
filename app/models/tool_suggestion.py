@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 from typing import Optional
 from sqlmodel import SQLModel, Field, Column
+from sqlalchemy import ForeignKey, Integer
 from app.models.types import TZ_DATETIME, utcnow
 
 
@@ -15,6 +16,16 @@ class ToolSuggestion(SQLModel, table=True):
     __tablename__ = "tool_suggestions"
 
     id: Optional[int] = Field(default=None, primary_key=True)
+    # Nullable for existing rows; new suggestions are tied to the signed-in author.
+    user_id: Optional[int] = Field(
+        default=None,
+        sa_column=Column(
+            Integer,
+            ForeignKey("users.id", ondelete="SET NULL"),
+            nullable=True,
+            index=True,
+        ),
+    )
 
     tool_name: Optional[str] = Field(default=None, max_length=100)
     category: str = Field(default="other", max_length=40)

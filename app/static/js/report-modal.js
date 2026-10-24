@@ -55,14 +55,13 @@
             opportunity_id: parseInt(formData.get("opportunity_id"), 10),
             report_type: formData.get("report_type"),
             body: formData.get("body"),
-            display_name: formData.get("display_name") || null,
             website: formData.get("website") || "",
         };
 
         try {
             const response = await fetch("/api/reports", {
                 method: "POST",
-                headers: { "Content-Type": "application/json" },
+                headers: { "Content-Type": "application/json", "X-CSRF-Token": document.querySelector('meta[name="csrf-token"]')?.content || "" },
                 body: JSON.stringify(payload),
             });
 

@@ -9,7 +9,9 @@ from app.models import (
     CommunityReport,
     ReportType,
     ReportModeration,
+    User,
 )
+from app.services.account_dependencies import require_api_csrf, require_user
 from app.services.reports import (
     hash_ip,
     sanitize_body,
@@ -26,7 +28,7 @@ class ReportRequest(BaseModel):
     opportunity_id: int
     report_type: str = Field(..., max_length=40)
     body: str = Field(..., min_length=10, max_length=2000)
-    display_name: str | None = Field(None, max_length=40)
+    # The public name comes from the account profile, never from the request body.
     # Honeypot: bots fill this; humans never see it. Must be empty.
     website: str | None = Field(None, max_length=100)
 
@@ -36,6 +38,8 @@ async def submit_report(
     payload: ReportRequest,
     request: Request,
     session: AsyncSession = Depends(get_session),
+    user: User = Depends(require_user),
+    _csrf: None = Depends(require_api_csrf),
 ):
     # --- 1. Honeypot check ---
     if payload.website:
@@ -66,7 +70,7 @@ async def submit_report(
 
     # --- 5. Rate limit ---
     ip_hash = hash_ip(client_ip(request))
-    allowed, reason = await check_rate_limit(session, ip_hash)
+    allowed, reason = await check_rate_limit(session, ip_hash, user.id)
     if not allowed:
         raise HTTPException(status_code=429, detail=reason)
 
@@ -78,15 +82,12 @@ async def submit_report(
         )
 
     # --- 7. Store ---
-    clean_name = None
-    if payload.display_name:
-        clean_name = sanitize_body(payload.display_name)[:40] or None
-
     report = CommunityReport(
         opportunity_id=opportunity.id,
+        user_id=user.id,
         report_type=report_type,
         body=clean_body,
-        display_name=clean_name,
+        display_name=user.display_name,
         moderation_state=ReportModeration.PENDING,
         ip_hash=ip_hash,
         user_agent=request.headers.get("user-agent", "")[:500],

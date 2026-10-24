@@ -58,7 +58,7 @@
         try {
             const response = await fetch("/api/tool-suggestions", {
                 method: "POST",
-                headers: { "Content-Type": "application/json" },
+                headers: { "Content-Type": "application/json", "X-CSRF-Token": document.querySelector('meta[name="csrf-token"]')?.content || "" },
                 body: JSON.stringify(payload),
             });
 
@@ -89,5 +89,16 @@
             submitBtn.disabled = false;
             submitBtn.textContent = "Send suggestion";
         }
+    });
+
+    // Re-enable the form when it is opened again after a successful suggestion.
+    openBtn.addEventListener("click", () => {
+        form.querySelectorAll("input, textarea, select").forEach((el) => {
+            el.disabled = false;
+        });
+        submitBtn.classList.remove("hidden");
+        submitBtn.disabled = false;
+        submitBtn.textContent = "Send suggestion";
+        cancelBtn.textContent = "Cancel";
     });
 })();

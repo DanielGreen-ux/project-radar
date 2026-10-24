@@ -1,5 +1,6 @@
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
+import logging
 
 from fastapi import FastAPI, Request, Depends
 from fastapi.staticfiles import StaticFiles
@@ -8,14 +9,23 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.config import settings
-from app.database import init_db, get_session
+from app.database import async_session, init_db, get_session
 from app.models import (
     Category,
+    User,
     CommunityReport,
     Opportunity,
     OpportunityStatus,
     ReportModeration,
 )
+from app.services.user_auth import USER_COOKIE_NAME, read_user_session_token
+from app.services.csrf import (
+    CSRF_COOKIE_NAME,
+    CSRF_MAX_AGE_SECONDS,
+    create_csrf_nonce,
+    csrf_nonce_is_valid,
+)
+from app.routes import accounts as accounts_routes
 from app.routes import opportunities as opportunities_routes
 from app.routes import checker as checker_routes
 from app.routes import reports as reports_routes
@@ -25,6 +35,9 @@ from app.templates_config import templates
 from app.routes import community as community_routes
 from app.routes import legal as legal_routes
 from app.routes import feedback as feedback_routes
+
+logger = logging.getLogger(__name__)
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -44,6 +57,62 @@ app = FastAPI(
 )
 
 
+@app.middleware("http")
+async def attach_current_user(request: Request, call_next):
+    """Resolve the public-user cookie for templates and account-gated endpoints.
+
+    Anonymous requests avoid a database lookup. Admin sessions use a different
+    cookie and signing salt and are never interpreted as ordinary users.
+    """
+    request.state.current_user = None
+    csrf_cookie = request.cookies.get(CSRF_COOKIE_NAME)
+    csrf_cookie_valid = csrf_nonce_is_valid(csrf_cookie)
+    request.state.csrf_nonce = csrf_cookie if csrf_cookie_valid else create_csrf_nonce()
+    request.state.set_csrf_cookie = not csrf_cookie_valid
+
+    if not request.url.path.startswith("/static/"):
+        payload = read_user_session_token(request.cookies.get(USER_COOKIE_NAME))
+        if payload:
+            try:
+                async with async_session() as session:
+                    user = await session.get(User, payload["uid"])
+                    if (
+                        user
+                        and user.is_active
+                        and user.session_version == payload["sv"]
+                    ):
+                        request.state.current_user = user
+            except Exception:
+                # A bad/stale account cookie must not break public browsing.
+                logger.exception("Could not resolve ordinary-user session")
+    response = await call_next(request)
+    if request.url.path in {"/account/reset-password", "/account/email-action"}:
+        # These query strings contain bearer tokens. Routes and templates have
+        # finished using them; scrub them before any outer access logger runs.
+        request.scope["query_string"] = b""
+    if (
+        request.state.set_csrf_cookie
+        and request.url.path != "/health"
+        and not request.url.path.startswith("/static/")
+    ):
+        response.set_cookie(
+            key=CSRF_COOKIE_NAME,
+            value=request.state.csrf_nonce,
+            max_age=CSRF_MAX_AGE_SECONDS,
+            httponly=True,
+            samesite="lax",
+            secure=settings.is_production,
+            path="/",
+        )
+    response.headers.setdefault("Referrer-Policy", "no-referrer")
+    if response.headers.get("content-type", "").lower().startswith("text/html"):
+        # HTML carries a request-specific CSRF token; do not let a cache reuse it.
+        response.headers["Cache-Control"] = "private, no-store"
+    elif request.url.path == "/account" or request.url.path.startswith("/account/"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 @app.get("/health", include_in_schema=False)
 async def healthcheck():
     """Lightweight deployment health probe; startup already validates DB/migrations."""
@@ -61,11 +130,19 @@ app.mount("/static", StaticFiles(directory="app/static"), name="static")
 # ---------------------------------------------------------------------------
 from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 
 
 @app.exception_handler(StarletteHTTPException)
 async def http_exception_handler(request: Request, exc: StarletteHTTPException):
+    # Preserve intentional auth redirects (for example the admin session guard).
+    location = next(
+        (value for key, value in (exc.headers or {}).items() if key.lower() == "location"),
+        None,
+    )
+    if 300 <= exc.status_code < 400 and location:
+        return RedirectResponse(url=location, status_code=exc.status_code)
+
     # Only HTML routes get the HTML page; API clients keep JSON responses.
     accepts_html = "text/html" in request.headers.get("accept", "")
     if exc.status_code == 404 and accepts_html:
@@ -80,6 +157,7 @@ app.include_router(checker_routes.router)
 app.include_router(reports_routes.router)
 app.include_router(tools_routes.router)
 app.include_router(admin_routes.router)
+app.include_router(accounts_routes.router)
 app.include_router(community_routes.router)
 app.include_router(legal_routes.router)
 app.include_router(feedback_routes.router)

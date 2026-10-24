@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Sign in — Radar{% endblock %}
+{% block content %}
+<section class="max-w-lg mx-auto">
+    <div class="mb-6">
+        <p class="text-xs uppercase tracking-widest text-radar-accent mb-2">Radar account</p>
+        <h1 class="text-3xl font-bold mb-2">Sign in</h1>
+        <p class="text-sm text-radar-muted">An account is required to contribute. You can still browse Radar without one.</p>
+    </div>
+    {% if message %}<div class="mb-4 rounded-lg border border-green-400/40 bg-green-400/5 p-4 text-sm text-green-300" role="status">{{ message }}</div>{% endif %}
+    {% if error %}<div class="mb-4 rounded-lg border border-red-400/40 bg-red-400/5 p-4 text-sm text-red-300" role="alert">{{ error }}</div>{% endif %}
+    <form method="post" action="/account/login" class="space-y-4 rounded-xl border border-radar-border bg-radar-panel p-5 sm:p-6">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+        <input type="hidden" name="next" value="{{ next_path }}" />
+        <div>
+            <label for="email" class="mb-1 block text-sm text-radar-muted">Email address</label>
+            <input id="email" name="email" type="email" required maxlength="254" autocomplete="username" value="{{ email }}" class="min-h-[44px] w-full rounded-md border border-radar-border bg-radar-bg px-3 py-2 text-sm focus:border-radar-accent outline-none" />
+        </div>
+        <div>
+            <label for="password" class="mb-1 block text-sm text-radar-muted">Password</label>
+            <input id="password" name="password" type="password" required autocomplete="current-password" class="min-h-[44px] w-full rounded-md border border-radar-border bg-radar-bg px-3 py-2 text-sm focus:border-radar-accent outline-none" />
+        </div>
+        <button type="submit" class="inline-flex min-h-[44px] w-full items-center justify-center rounded-md bg-radar-accent px-4 font-semibold text-black hover:bg-radar-accentSoft">Sign in</button>
+        <div class="flex flex-wrap justify-between gap-3 text-sm">
+            <a href="/account/forgot-password" class="inline-flex min-h-[44px] items-center text-radar-accent hover:underline">Forgot password?</a>
+            <a href="/account/register?next={{ next_path | urlencode }}" class="inline-flex min-h-[44px] items-center text-radar-accent hover:underline">Create an account</a>
+        </div>
+    </form>
+</section>
+{% endblock %}

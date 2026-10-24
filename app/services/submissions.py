@@ -62,16 +62,29 @@ def validate_email(raw: str) -> str:
     return candidate
 
 
-async def check_rate_limit(session: AsyncSession, ip_hash: str) -> None:
+async def check_rate_limit(
+    session: AsyncSession, ip_hash: str, user_id: int | None = None
+) -> None:
     since = datetime.now(timezone.utc) - RATE_LIMIT_WINDOW
-    recent = (
+    by_ip = (
         await session.execute(
-            select(Submission)
+            select(Submission.id)
             .where(Submission.ip_hash == ip_hash)
             .where(Submission.created_at >= since)
+            .limit(MAX_SUBMISSIONS_PER_WINDOW + 1)
         )
-    ).scalars().all()
-    if len(recent) >= MAX_SUBMISSIONS_PER_WINDOW:
+    ).all()
+    by_user = []
+    if user_id is not None:
+        by_user = (
+            await session.execute(
+                select(Submission.id)
+                .where(Submission.user_id == user_id)
+                .where(Submission.created_at >= since)
+                .limit(MAX_SUBMISSIONS_PER_WINDOW + 1)
+            )
+        ).all()
+    if len(by_ip) >= MAX_SUBMISSIONS_PER_WINDOW or len(by_user) >= MAX_SUBMISSIONS_PER_WINDOW:
         raise SubmissionError(
             "You have sent several messages in the last ten minutes. "
             "Please wait a little before sending another."

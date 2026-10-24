@@ -1,51 +1,51 @@
 # Project Radar — Product Roadmap
 **Discover. Check. Research. Decide.**
 
-Last updated: **23 October 2026** · `main` @ `0c4cd32`
+Last updated: **23 October 2026** · refreshed against current `main`
 
 ---
 
 ## Where we are right now
 
-Phase 1 is roughly **85% done**. What remains there is polish, not structure.
-Phase 1B is roughly **65% done**: the security work landed early, and the deploy blockers are
-now concentrated in storage, legal pages, and production asset handling.
+Radar is in **Phase 1B — Launch Readiness**. The core application and most code-side
+launch blockers are in place, but there is **no production deployment yet**. Phase 1 is
+largely complete; remaining work is focused on deployment setup and final verification.
 
-**Six branches merged into `main` this cycle:**
+The **minimum public contribution slice of Phase 3 is now implemented**: one public form
+for feedback, corrections/disputes and opportunity suggestions; an admin inbox; and a
+manual, unpublished draft handoff for suggested opportunities. Full automated screening,
+accounts and contributor tracking remain deferred.
 
-| Branch | Commit | What it changed |
-|---|---|---|
-| `feat/bottom-nav` | `0902109` | Mobile bottom navigation — phones had no route to Tools, Checker or Community |
-| `feat/motion-polish` | `319c4cd` | Mobile hero watermark and scroll-reveal motion |
-| `chore/admin-hardening` | `055db70` | CSRF on all 7 console POST handlers, login throttle, `noindex`, public Admin link removed |
-| `chore/a11y-and-timestamps` | `8e7c481` | 7 label/id pairs, every timestamp to aware UTC, tap targets to 44px |
-| `feat/detail-provenance` | `d0f1231` | Verification statuses dated, per-source "last checked", checker runs linked to listings |
-| `fix/toolbox-edge-cases` | `a32815a` | Base64, URL, timestamp and regex edge cases; regex moved into a Web Worker |
+### Shipped and verified
 
-**Verified after the merge:** all public pages 200, `/nope` 404, admin console 200 on every
-screen, 0 elements under 44px across 13 pages at 390px, 0 unlabelled selects, no horizontal
-overflow, `/api/checker` still returns `https_available` with a certificate day count, and the
-seven toolbox pages pass 53 input checks including a 2 s regex runaway.
+- PostgreSQL support and Alembic migrations, including production startup guards.
+- `.env.example` is present again; production requires a real `SECRET_KEY` and PostgreSQL.
+- Terms, Privacy and corrections/disputes pages, plus footer Trust navigation.
+- Public submissions and the admin inbox. CSRF, honeypot, salted-IP rate limiting,
+  duplicate checks, notes, manual status changes and an unread-count badge are in place.
+- An opportunity suggestion can be turned into a linked `needs_verification` / `unverified`
+  draft. It is not published automatically.
+- Tailwind is compiled locally to `app/static/css/app.css`; there is no runtime Tailwind CDN.
+- Desktop and mobile navigation agree on Checker → Tools; the admin console also has a mobile
+  navigation row and an unread-submission badge.
+
+### Remaining before/at deployment
+
+1. Choose the hosting provider and domain; configure HTTPS and trusted proxy headers for
+   that provider rather than trusting arbitrary forwarded headers.
+2. Configure production secrets and PostgreSQL, run `alembic upgrade head`, and set up
+   backups, monitoring and a restore check.
+3. Repeat the SSRF test against the deployed environment.
+4. Keep seed/test data through validation. Any agreed demo-data cleanup is a **go-live
+   action only**, not a pre-deployment task.
+
+The per-process rate limiters are sufficient for a single worker. Add Redis before running
+multiple workers or scaling horizontally. Account-based participation is still deferred.
 
 ---
 
-## Next session — start here
-
-1. **PostgreSQL, in its own session.** Still `sqlite+aiosqlite`. Many free tiers discard local
-   files, so this is the gate on deploying at all. Do it before anything else.
-2. **Delete the `ALTER TABLE` stopgap** in `app/database.py` in that same session, replaced by
-   Alembic. It exists only because `create_all()` never alters an existing table, and it will
-   become permanent archaeology if it outlives the Postgres move.
-3. **Recreate `.env.example`.** It is not in the repository at all right now, so a fresh clone
-   has no documented way to configure itself. This is a deploy blocker, not a nicety.
-4. Then the trust pages: Terms, Privacy (including the hashed IPs kept for rate limiting), and a
-   dispute route.
-
-**Do not delete the seed data until deployment.** That decision stands; the three seed listings
-stay in place for demonstration until the go-live checklist below is being executed.
-
 # Phase 1 — Foundation Refinement
-**Status: In progress (~85%)**
+**Status: Core work substantially complete; remaining polish is defect-driven.**
 
 Goal: Make the existing platform reliable before expanding it.
 
@@ -56,9 +56,9 @@ Fixed across the cycle: a broken mobile opportunity list, a community layout tha
 had no navigation at all**. A fixed bottom bar now carries Home, Opportunities, Checker, Tools
 and Community on phones (`0902109`).
 
-Latest sweep: every public page and all seven toolbox pages at 390px, no horizontal overflow
-anywhere, 0 elements under 44px once measurement accounts for checkboxes wrapped in 44px label
-rows.
+Latest sweep: public pages and admin screens at 390px and 1280px, with no horizontal overflow.
+The 390px audit also found and fixed a malformed admin delete form, added mobile admin navigation,
+and brought the admin inbox, opportunity list and create form controls to 44px touch targets.
 
 ## Refine mobile and tablet responsiveness, including the toolbox tool picker on phones
 **Status: Homepage, list and toolbox done.** The tool picker is reachable from the bottom nav and
@@ -74,7 +74,7 @@ The opportunities list has a working no-results state and pagination.
 in a `finally` block, with `#checker-error` handling the failure path. That line was written from
 a stale reading and is now retracted.
 
-**Still open:** no error boundary, and `confirm`-style flows in the admin console are unreviewed.
+**Still open:** no error boundary. One malformed admin delete-confirmation form was fixed during the latest mobile pass; audit any other destructive confirmations before launch.
 
 ## Ensure opportunity links and community report links lead to the correct destinations
 **Status: Verified correct.** Detail, report, and source links all resolve.
@@ -85,7 +85,9 @@ ORM queries over approved reports and published opportunities, sorted by actual 
 It only *looked* synthetic because the database held seed rows. No code change needed.
 
 ## Ensure demonstration or seed data is not mistaken for genuine community activity
-**Status: Open.** Still to do: delete seed rows before launch (see the deploy checklist).
+**Status: Go-live checklist only.** Keep the seed listings during development and validation;
+remove or clearly label them only during the deployment cutover, after the live system has
+been checked. Do not delete test data ahead of deployment.
 
 ## Clearly distinguish automated technical checks, community claims, and administrative review
 **Status: ✅ Done.** The detail page separates "Automated" from "Official" sources, labels
@@ -178,28 +180,28 @@ community reports "Unverified", and the checker carries three explicit disclaime
 ---
 
 # Phase 1B — Deployment and Launch Readiness
-**Status: In progress (~65%)**
+**Status: Code-side readiness largely complete; provider-specific deployment remains.**
 
 Goal: Put Radar online safely.
 
 | Item | Status |
 |---|---|
-| PostgreSQL instead of SQLite | **Open — the next session.** Still `sqlite+aiosqlite`. Many free tiers discard local files, so this gates deploying at all. Bring Alembic in the same pass and delete the `_ADDED_COLUMNS` stopgap in `app/database.py`. |
-| Secrets in env vars, never in the repo, maintain `.env.example` | **Partly — regression.** `.env` is gitignored and out of history ✅, but **`.env.example` is no longer in the repository at all**, so a fresh clone has no documented configuration. The old file contained a real `SECRET_KEY` and a plaintext `ADMIN_PASSWORD_HASH`; it was removed rather than replaced. Recreating a clean template is a deploy blocker. |
-| Proxy headers so rate limits and logs see real client IPs | **Open** — depends on the host. |
-| Rate-limit Checker, admin login, suggestion form | **✅ Locally, with one caveat.** Checker (5/60s, 429 with the agreed wording), admin login (5 failures per 15 minutes per IP+username, cleared on success — shipped in `055db70`), suggestions and reports (hashed IP). **Caveat: all limiters are in-memory and per worker**, so N workers means N× the limit. Redis is required before scaling past one process. |
-| Harden admin console | **✅ Done** (`055db70`). Bcrypt hashing, signed HttpOnly cookies, `SameSite=lax`, `Secure` in production, plus CSRF tokens on all 7 console POST handlers (12-hour signed tokens, forged and missing tokens both 403), login throttling, `noindex`/`noarchive`/`no-referrer` on the console, and the public Admin link removed from the site header. Verified: requests without a token 403, with a valid token 303, correct password while throttled 429. |
-| Pre-launch cleanup: delete test data, hide Login/Sign Up, remove public Admin link | **3 of 4 done.** Login/Sign Up are hidden and the public Admin link is gone. **Deleting the test data is intentionally deferred until deployment** — three seed listings stay for demonstration until the go-live checklist is actually being run. |
-| Trust pages: Terms, Privacy (incl. IP use for rate limiting), dispute contact | **Open — nothing exists yet.** No template in `app/templates` for any of these. Privacy must state that hashed IPs are retained for rate limiting. |
-| HTTPS, domain, custom error pages, logging/monitoring, backups | **Partly.** Custom 404 ✅. **Still open:** the front end is a Tailwind CDN runtime build (one `<script>` in `base.html`) — fine for development, wrong for production; replace with a compiled stylesheet. Also open: proxy headers so limits and logs see real client IPs, HTTPS/domain, logging, monitoring, backups. |
-| Re-run the SSRF test script against the deployed environment | **Partly.** Verified locally: 9 attack URLs blocked including `169.254.169.254`, `[::1]`, `::1`, `metadata.google.internal`, private ranges, and redirect targets. Must be repeated once deployed. |
-
+| PostgreSQL and Alembic | **✅ Implemented and verified.** Production refuses SQLite and refuses to start without an Alembic revision. The submissions revision `d81b7f3c2a94` has also passed fresh upgrade, downgrade/re-upgrade and `alembic check` on isolated SQLite and PostgreSQL databases. |
+| Secrets and `.env.example` | **✅ Template present.** `.env` is ignored; `.env.example` documents development and production settings. Rotate `SECRET_KEY` before launch; rotation invalidates existing signed sessions/CSRF tokens, which is expected. |
+| Proxy headers | **Open — host-specific.** Configure only the selected platform's trusted proxy addresses so client IP logging and limits cannot be spoofed. |
+| Rate limits | **✅ Local, with a scaling caveat.** Checker, login, reports and submissions are limited in memory per process. This is acceptable for a single worker; use Redis before multiple workers or horizontal scaling. |
+| Harden admin console | **✅ Done.** Signed HttpOnly sessions, production Secure cookies, CSRF, login throttling, noindex/noarchive/no-referrer, and no public Admin link. The submissions inbox adds manual review statuses, notes and an unread badge in the desktop/mobile admin navigation. |
+| Pre-launch data cleanup | **Deferred until go-live.** Keep seed/test data during development and validation. Cleanup happens only as part of the deployment cutover after checks pass. |
+| Trust pages | **✅ Done.** Terms, Privacy and corrections/disputes pages are live. Privacy describes submissions and the remaining Google Fonts request; Tailwind is now served locally. |
+| Production assets | **✅ Compiled locally.** `npm ci` then `npm run build:css` creates the committed `app/static/css/app.css`; public and admin templates load it locally. |
+| HTTPS, domain, logs, monitoring, backups | **Open — provider setup required.** Select the host/domain, enable HTTPS, set up logs/alerts, database backups and a restore test. |
+| SSRF test in production | **Open until deployed.** The local checks passed; rerun against the deployed environment. |
 > **Already achieved ahead of plan:** `/docs`, `/redoc` and `/openapi.json` are now disabled in
 > production (they published the full API schema to anonymous visitors). The app also refuses
 > to start in production with a missing or placeholder `SECRET_KEY` instead of silently signing
 > sessions with a publicly known value.
 
-**Outcome: A live, secure first version.**
+**Outcome: A launch-ready codebase, pending provider setup and production checks.**
 
 ---
 
@@ -220,35 +222,27 @@ navigation when accounts exist. Additional account features can follow when need
 ---
 
 # Phase 3 — Opportunity Submission and Review
-**Status: Deferred — unchanged.**
+**Status: Manual MVP shipped; extended workflow deferred.**
 
-Allow users to suggest opportunities while keeping publication under Radar's control.
+Allow people to suggest opportunities while keeping publication under Radar's control.
 
-**User submission form:** name, official URL, category, description, how it works,
-requirements and eligibility, optional reward information, optional source or evidence links,
-additional notes.
+**Public submission:** One form at `/feedback` handles general feedback, corrections/disputes,
+and opportunity suggestions. Suggestions include a proposed name and official URL; contact
+email is optional. Honeypot, CSRF, rate limits, duplicate-body checks and duplicate-listing
+checks are in place. Nothing is published automatically.
 
-**Review workflow:** a user submits → Radar validates and stores → an administrator reviews
-relevance, sources, evidence, and safety concerns → approved, rejected, or returned for more
-information → only approved opportunities are published. Statuses: Pending Review, Under
-Review, More Information Needed, Approved/Published, Rejected. A published listing must not
-automatically be described as guaranteed legitimate.
+**Human review:** Suggestions land in the admin inbox with status, contact details and an
+admin note. An administrator can create a linked listing draft from a suggestion; it starts
+as `needs_verification` and `unverified`, and the inbox item records the linked draft. A
+separate, deliberate admin review is required before changing the listing to a published
+status. Disputes and feedback are handled in the same inbox.
 
-**Automated screening:** honeypot field, rate limits, duplicate links already in Radar, banned
-words and domains; run the URL Checker on every submitted link and save the result as the
-listing's "Automated analysis" source; reject clear spam, dead links, and duplicates, hold
-everything else with the reason shown and stronger signals sorted first; record the reason for
-every automatic decision. Later, once rules are trusted, consider publishing low-risk
-submissions automatically as "Needs Verification". Later still, an admin settings page for
-screening thresholds and banned words.
+**Not in the MVP:** account-based submission tracking, notifications, evidence attachments,
+automatic URL-Checker runs, risk screening, automated accept/reject decisions, and automatic
+publication. Consider these only when the manual queue demonstrates a need.
 
-**Outcome: Radar can receive community contributions without sacrificing editorial control.**
-
-> **Note on the Community page "submit" idea:** the right place for a submission form is the
-> Opportunities page, not Community — Community is where people report *experience* with
-> things already listed. Mixing "here's something new" with "here's what happened to me" will
-> muddle both. A minimal version (form → admin queue as *Pending Review*, nothing public until
-> approved) is a small slice of Phase 3 that doesn't require Phase 2.
+**Outcome:** Radar can receive contributions without sacrificing editorial control. The
+first manual slice is shipped; automation is not a launch requirement.
 
 ---
 
@@ -365,7 +359,7 @@ imply that every claim from that contributor is accurate.
 ---
 
 # Phase 9 — Trust, Safety, and Transparency
-**Status: Basic guidance exists; expand as functionality grows.**
+**Status: Basic Terms, Privacy and corrections/disputes pages shipped; expand as functionality grows.**
 
 Develop clearer public documentation covering: how Radar reviews opportunities; what the URL
 Checker actually analyzes, plus a "How Radar assesses risk" page; limitations of automated risk
@@ -373,8 +367,9 @@ indicators; how community reports are moderated and screened; what approval or p
 and does not mean; how users can report abuse or request corrections; how platform owners can
 dispute or correct a listing, including what response to expect; how evidence and personal
 information are handled, including IP addresses used for rate limiting; how disputes and
-inaccurate information are addressed. Full Terms of Use and Privacy Policy (basic versions
-needed before launch, in Phase 1B), with a "Trust" column in the footer once these pages exist.
+inaccurate information are addressed. The basic Terms of Use and Privacy Policy are live in
+Phase 1B; continue refining public explanations as the actual review process grows. The footer
+already links to the Trust pages.
 
 Only describe processes that Radar actually performs.
 
@@ -400,23 +395,28 @@ legitimacy, or favourable review. Keep core trust and safety decisions independe
 
 The phases describe product areas, not a requirement to build everything sequentially.
 
-1. **Stabilize the startup** — test pages, data, links, responsive layouts, finish the Checker
-   and detail page fixes **(Phase 1)**. *~85% done; what remains is polish.*
-2. **Launch safely** — deploy with PostgreSQL, hardened admin access, and the minimum trust
-   pages **(Phase 1B)**. *~65% done. Admin access is finished; PostgreSQL, `.env.example`,
-   the trust pages and the Tailwind build are what stand between here and a live site.*
-3. **Build the account foundation** — authentication when needed for user-specific actions
-   **(Phase 2)**.
-4. **Implement opportunity submissions** — endpoint, storage, automated screening, review
-   workflow **(Phase 3)**.
-5. **Strengthen moderation and risk analysis** **(Phases 4 and 4B)**.
-6. **Complete toolbox suggestions** **(Phase 5)**.
-7. **Explore automated discovery** **(Phase 6)**.
-8. **Expand community participation** — focused discussions and contributor recognition if
-   demand justifies them **(Phases 7 and 8)**.
-9. **Evaluate monetization** — only when the value proposition is clear **(Phase 10)**.
+1. **Stabilize the startup** — core page, Checker, toolbox, provenance and accessibility work
+   are substantially complete (Phase 1). Keep addressing verified defects rather than
+   reopening completed areas without evidence.
+2. **Launch safely** — application-side foundations are in place (Phase 1B): PostgreSQL,
+   Alembic, admin hardening, basic Trust pages, `.env.example`, and compiled local CSS. Next
+   is host/domain setup, secrets, trusted proxy configuration, backups/monitoring, production
+   migration, and a live SSRF check.
+3. **Keep the contribution MVP human-reviewed** — the public form and inbox are shipped
+   (Phase 3). Use the manual draft workflow first; do not add automatic screening or
+   publication until there is evidence it is needed.
+4. **Build the account foundation** only when user-specific functionality (submission tracking,
+   profiles or notifications) justifies it (Phase 2).
+5. **Strengthen moderation and risk analysis** as traffic and evidence require (Phases 4 and 4B).
+6. **Complete toolbox suggestions** and other additions based on demand (Phase 5).
+7. **Explore automated discovery** only with permitted sources and continued human approval
+   (Phase 6).
+8. **Expand community participation** — focused discussions and contributor recognition only
+   if demand justifies them (Phases 7 and 8).
+9. **Evaluate monetization** only when the value proposition is clear (Phase 10).
 
-Trust and safety improvements should accompany each phase, not wait until the end.
+Trust and safety improvements should accompany each phase, not wait until the end. Do not
+remove seed/test data before deployment; perform any cleanup during the go-live checklist.
 
 ---
 

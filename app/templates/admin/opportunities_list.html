@@ -3,13 +3,13 @@
 {% block title %}Opportunities — Radar Console{% endblock %}
 
 {% block content %}
-<header class="flex items-center justify-between mb-6">
+<header class="flex flex-wrap items-start justify-between gap-3 mb-6">
     <div>
         <h1 class="text-2xl font-bold mb-1">Opportunities</h1>
         <p class="text-radar-muted text-sm">Manage all opportunities on Radar.</p>
     </div>
     <a href="{{ settings.admin_url_prefix }}/opportunities/new"
-       class="bg-radar-accent text-black font-medium px-4 py-2 rounded-md hover:bg-radar-accentSoft text-sm">
+       class="inline-flex items-center justify-center min-h-[44px] bg-radar-accent text-black font-medium px-4 py-2 rounded-md hover:bg-radar-accentSoft text-sm">
         + New opportunity
     </a>
 </header>
@@ -21,15 +21,15 @@
         name="q"
         value="{{ search_query }}"
         placeholder="Search name or slug..."
-        class="flex-1 min-w-[200px] bg-radar-panel border border-radar-border rounded-md px-3 py-2 text-sm focus:border-radar-accent outline-none"
+        class="flex-1 min-w-[200px] min-h-[44px] bg-radar-panel border border-radar-border rounded-md px-3 py-2 text-sm focus:border-radar-accent outline-none"
     />
     <input type="hidden" name="status" value="{{ current_filter }}" />
-    <button type="submit" class="bg-radar-accent text-black font-medium px-4 py-2 rounded-md hover:bg-radar-accentSoft text-sm">
+    <button type="submit" class="inline-flex items-center justify-center min-h-[44px] bg-radar-accent text-black font-medium px-4 py-2 rounded-md hover:bg-radar-accentSoft text-sm">
         Search
     </button>
     {% if search_query %}
         <a href="{{ settings.admin_url_prefix }}/opportunities?status={{ current_filter }}"
-           class="text-radar-muted hover:text-radar-text text-sm px-3 py-2">
+           class="inline-flex items-center min-h-[44px] text-radar-muted hover:text-radar-text text-sm px-3 py-2">
             Clear
         </a>
     {% endif %}
@@ -40,7 +40,7 @@
     {% set tabs = [("all", "All"), ("active", "Active"), ("needs_verification", "Needs Verification"), ("high_risk", "High Risk"), ("closed", "Closed"), ("information_only", "Information Only")] %}
     {% for key, label in tabs %}
         <a href="{{ settings.admin_url_prefix }}/opportunities?status={{ key }}{% if search_query %}&q={{ search_query }}{% endif %}"
-           class="text-xs px-3 py-1.5 rounded-md border transition
+           class="inline-flex items-center min-h-[44px] text-xs px-3 py-1.5 rounded-md border transition
            {% if current_filter == key %}
                border-radar-accent text-radar-accent bg-radar-accent/10
            {% else %}
@@ -60,7 +60,7 @@
                     <div class="flex-1 min-w-0">
                         <div class="flex flex-wrap items-center gap-2 mb-1">
                             <a href="/opportunities/{{ opp.slug }}" target="_blank"
-                               class="text-base font-semibold text-radar-text hover:text-radar-accent">
+                               class="inline-flex items-center min-h-[44px] text-base font-semibold text-radar-text hover:text-radar-accent">
                                 {{ opp.name }} ↗
                             </a>
                             <span class="text-xs px-2 py-0.5 rounded border
@@ -84,27 +84,27 @@
                             {% if opp.risk_score is not none %} · risk {{ opp.risk_score }}/10{% endif %}
                         </div>
                     </div>
-                    <div class="flex items-center gap-2 shrink-0">
+                    <div class="flex flex-wrap items-center gap-2">
                         <!-- Quick status change -->
-                        <form method="post" action="{{ settings.admin_url_prefix }}/opportunities/{{ opp.id }}/status" class="flex gap-1">
+                        <form method="post" action="{{ settings.admin_url_prefix }}/opportunities/{{ opp.id }}/status" class="flex flex-wrap items-center gap-1">
                             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-                            <select name="new_status" class="bg-radar-bg border border-radar-border rounded-md px-2 py-1 text-xs focus:border-radar-accent outline-none">
+                            <select name="new_status" class="min-h-[44px] bg-radar-bg border border-radar-border rounded-md px-2 py-1 text-xs focus:border-radar-accent outline-none">
                                 {% for s in [("active", "Active"), ("needs_verification", "Needs Verification"), ("high_risk", "High Risk"), ("closed", "Closed"), ("information_only", "Information Only")] %}
                                     <option value="{{ s[0] }}" {% if opp.status.value == s[0] %}selected{% endif %}>{{ s[1] }}</option>
                                 {% endfor %}
                             </select>
-                            <button type="submit" class="text-xs text-radar-muted hover:text-radar-text px-2 py-1">
+                            <button type="submit" class="inline-flex items-center justify-center min-h-[44px] text-xs text-radar-muted hover:text-radar-text px-2 py-1">
                                 Set
                             </button>
                         </form>
                         <a href="{{ settings.admin_url_prefix }}/opportunities/{{ opp.id }}/edit"
-                           class="text-xs border border-radar-border rounded-md px-3 py-1.5 hover:border-radar-accent text-radar-text">
+                           class="inline-flex items-center justify-center min-h-[44px] text-xs border border-radar-border rounded-md px-3 py-1.5 hover:border-radar-accent text-radar-text">
                             Edit
                         </a>
                         <form method="post" action="{{ settings.admin_url_prefix }}/opportunities/{{ opp.id }}/delete"
-                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
                               onsubmit="return confirm('Delete {{ opp.name }}? This cannot be undone.')">
-                            <button type="submit" class="text-xs border border-red-400/40 text-red-400 rounded-md px-3 py-1.5 hover:bg-red-500/10">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                            <button type="submit" class="inline-flex items-center justify-center min-h-[44px] text-xs border border-red-400/40 text-red-400 rounded-md px-3 py-1.5 hover:bg-red-500/10">
                                 Delete
                             </button>
                         </form>

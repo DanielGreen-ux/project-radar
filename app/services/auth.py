@@ -4,12 +4,13 @@ from typing import Optional
 from fastapi import Request, HTTPException, Depends
 from itsdangerous import URLSafeTimedSerializer, BadSignature, SignatureExpired
 from passlib.context import CryptContext
+from sqlalchemy import func
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
 from app.config import settings
 from app.database import get_session
-from app.models import AdminUser
+from app.models import AdminUser, Submission, SubmissionStatus
 
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
@@ -82,4 +83,10 @@ async def current_admin(
     if not admin or not admin.is_active:
         raise HTTPException(status_code=303, headers={"Location": f"{settings.admin_url_prefix}/login"})
 
+    # Reuse the authenticated admin request to populate the global inbox badge.
+    # The indexed status column keeps this count cheap for the small manual queue.
+    unread = await session.execute(
+        select(func.count(Submission.id)).where(Submission.status == SubmissionStatus.NEW)
+    )
+    request.state.new_submissions_count = unread.scalar_one()
     return admin

@@ -21,94 +21,12 @@
     <meta name="twitter:description" content="Discover online opportunities and understand their risks before you participate." />
 
     <link rel="icon" type="image/svg+xml" href="/static/img/favicon.svg" />
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script>
-        tailwind.config = {
-            theme: {
-                extend: {
-                    colors: {
-                        radar: {
-                            bg: "#0a0f0d",
-                            panel: "#0f1a16",
-                            border: "#1c2b26",
-                            accent: "#22c55e",
-                            accentSoft: "#16a34a",
-                            text: "#e5f2ec",
-                            muted: "#9db3aa",
-                        },
-                    },
-                    fontFamily: {
-                        sans: ["Inter", "system-ui", "sans-serif"],
-                    },
-                },
-            },
-        };
-    </script>
+    <link rel="stylesheet" href="/static/css/app.css" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link
         href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
         rel="stylesheet"
     />
-    <style>
-        @keyframes radar-sweep {
-            from { transform: rotate(0deg); }
-            to { transform: rotate(360deg); }
-        }
-        .radar-sweep {
-            transform-origin: 100px 100px;
-            animation: radar-sweep 6s linear infinite;
-        }
-        @keyframes radar-pulse {
-            0%, 100% { opacity: 0.4; r: 2; }
-            50% { opacity: 1; r: 3; }
-        }
-        .radar-blip {
-            animation: radar-pulse 2s ease-in-out infinite;
-        }
-        .radar-blip-2 {
-            animation: radar-pulse 2s ease-in-out infinite;
-            animation-delay: 0.7s;
-        }
-        .radar-blip-3 {
-            animation: radar-pulse 2s ease-in-out infinite;
-            animation-delay: 1.4s;
-        }
-        .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
-        .scrollbar-hide::-webkit-scrollbar { display: none; }
-        html { overflow-x: clip; }
-        /* ---- Scroll reveal ----------------------------------------------
-           Hidden-until-revealed is scoped to html.js so content is never
-           lost if JavaScript fails or is disabled.                          */
-        html.js .reveal {
-            opacity: 0;
-            transform: translateY(14px);
-            transition: opacity .45s ease-out, transform .45s ease-out;
-            will-change: opacity, transform;
-        }
-        html.js .reveal.is-visible {
-            opacity: 1;
-            transform: none;
-            will-change: auto;
-        }
-
-        /* Respect the OS "reduce motion" setting: no movement, no loops. */
-        @media (prefers-reduced-motion: reduce) {
-            html.js .reveal,
-            html.js .reveal.is-visible {
-                opacity: 1 !important;
-                transform: none !important;
-                transition: none !important;
-            }
-            .radar-sweep, .radar-blip, .radar-blip-2, .radar-blip-3 {
-                animation: none !important;
-            }
-        }
-
-        button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible {
-            outline: 2px solid #22c55e;
-            outline-offset: 2px;
-        }
-    </style>
 </head>
 <body class="bg-radar-bg text-radar-text font-sans min-h-screen flex flex-col overflow-x-hidden pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-0">
     <header class="border-b border-radar-border">

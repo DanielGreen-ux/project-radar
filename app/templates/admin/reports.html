@@ -13,7 +13,7 @@
     {% set tabs = [("pending", "Pending"), ("approved", "Approved"), ("rejected", "Rejected"), ("flagged", "Flagged")] %}
     {% for key, label in tabs %}
         <a href="{{ settings.admin_url_prefix }}/reports?status={{ key }}"
-           class="text-xs px-3 py-1.5 rounded-md border transition
+           class="inline-flex items-center min-h-[44px] text-xs px-3 py-1.5 rounded-md border transition
            {% if current_filter == key %}
                border-radar-accent text-radar-accent bg-radar-accent/10
            {% else %}

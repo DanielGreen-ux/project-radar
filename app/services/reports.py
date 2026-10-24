@@ -1,6 +1,7 @@
 import hashlib
 import re
 from datetime import datetime, timedelta, timezone
+from ipaddress import ip_address
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -59,8 +60,27 @@ async def check_duplicate(session: AsyncSession, ip_hash: str, body: str) -> boo
 
 
 def client_ip(request) -> str:
-    """Extract client IP, considering proxy headers."""
+    """Extract a client IP without trusting arbitrary production X-Forwarded-For.
+
+    Railway's edge supplies X-Real-IP with the remote client address. In
+    production use that provider-set header; if it is absent or invalid, fall
+    back to the transport peer rather than accepting a user-controlled XFF.
+    In development, XFF remains useful for local proxy/tunnel testing.
+    """
+    if settings.is_production:
+        real_ip = request.headers.get("x-real-ip")
+        if real_ip:
+            try:
+                return str(ip_address(real_ip.strip()))
+            except ValueError:
+                pass
+        return request.client.host if request.client else "unknown"
+
     forwarded = request.headers.get("x-forwarded-for")
     if forwarded:
-        return forwarded.split(",")[0].strip()
+        candidate = forwarded.split(",", 1)[0].strip()
+        try:
+            return str(ip_address(candidate))
+        except ValueError:
+            pass
     return request.client.host if request.client else "unknown"

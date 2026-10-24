@@ -31,6 +31,7 @@ from app.services.auth import (
     SESSION_LIFETIME_SECONDS,
 )
 from app.services.slugs import slugify
+from app.services.reports import client_ip
 from app.templates_config import templates
 
 
@@ -70,8 +71,8 @@ _login_failures: dict[str, list[float]] = defaultdict(list)
 
 
 def _login_key(request: Request, username: str) -> str:
-    host = request.client.host if request.client else "unknown"
-    return f"{host}|{username.strip().lower()}"
+    ip = client_ip(request)
+    return f"{ip}|{username.strip().lower()}"
 
 
 def _recent_failures(key: str) -> int:

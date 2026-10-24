@@ -69,18 +69,28 @@ def validate_url(url: str | None) -> str | None:
     return url
 
 
-async def check_rate_limit(session: AsyncSession, ip_hash: str) -> None:
+async def check_rate_limit(
+    session: AsyncSession, ip_hash: str, user_id: int | None = None
+) -> None:
     since = datetime.now(timezone.utc) - RATE_LIMIT_WINDOW
-    result = await session.execute(
-        select(ToolSuggestion)
+    by_ip = await session.execute(
+        select(ToolSuggestion.id)
         .where(ToolSuggestion.ip_hash == ip_hash)
         .where(ToolSuggestion.created_at >= since)
+        .limit(RATE_LIMIT_MAX + 1)
     )
-    count = len(result.scalars().all())
-    if count >= RATE_LIMIT_MAX:
-        raise RateLimitError(
-            f"Too many suggestions submitted. Please try again later."
+    ip_count = len(by_ip.all())
+    user_count = 0
+    if user_id is not None:
+        by_user = await session.execute(
+            select(ToolSuggestion.id)
+            .where(ToolSuggestion.user_id == user_id)
+            .where(ToolSuggestion.created_at >= since)
+            .limit(RATE_LIMIT_MAX + 1)
         )
+        user_count = len(by_user.all())
+    if ip_count >= RATE_LIMIT_MAX or user_count >= RATE_LIMIT_MAX:
+        raise RateLimitError("Too many suggestions submitted. Please try again later.")
 
 
 def validate_payload(data: dict) -> dict:

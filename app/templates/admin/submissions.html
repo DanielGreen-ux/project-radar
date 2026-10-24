@@ -41,6 +41,11 @@
                         </span>
                         <span class="text-radar-muted">#{{ s.id }}</span>
                         <span class="text-radar-muted">{{ s.created_at.strftime('%d %b %Y, %H:%M') }} UTC</span>
+                        {% if s.user_id and linked_users.get(s.user_id) %}
+                            <span class="text-radar-muted">Account #{{ s.user_id }} · {{ linked_users[s.user_id].email }}</span>
+                        {% else %}
+                            <span class="text-radar-muted">Unlinked account</span>
+                        {% endif %}
                         <span class="px-2 py-0.5 rounded border
                             {% if s.status.value == 'new' %}border-yellow-400/40 text-yellow-400
                             {% elif s.status.value == 'actioned' %}border-green-400/40 text-green-400

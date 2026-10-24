@@ -9,6 +9,8 @@ from app.models.enums import (
 )
 from app.models.category import Category
 from app.models.admin_user import AdminUser
+from app.models.user import User
+from app.models.account_token import AccountToken
 from app.models.opportunity import Opportunity
 from app.models.risk_indicator import RiskIndicator
 from app.models.source import Source
@@ -27,6 +29,8 @@ __all__ = [
     "RiskSeverity",
     "Category",
     "AdminUser",
+    "User",
+    "AccountToken",
     "Opportunity",
     "RiskIndicator",
     "Source",

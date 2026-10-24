@@ -1,0 +1,660 @@
+"""Public user account registration, sessions, profiles, and recovery."""
+from collections import defaultdict
+from datetime import datetime, timedelta, timezone
+import asyncio
+import secrets
+import logging
+import time
+from urllib.parse import urlencode
+
+from fastapi import APIRouter, BackgroundTasks, Depends, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.config import settings
+from app.database import get_session
+from app.models import User
+from app.services.account_email import send_account_email
+from app.services.account_security import (
+    account_action_url,
+    account_token_is_valid,
+    clean_display_name,
+    consume_account_token,
+    create_account_token,
+    invalidate_pending_account_tokens,
+    normalize_email,
+    validate_password,
+)
+from app.services.csrf import CSRF_FORM_FIELD, validate_csrf_token
+from app.services.reports import client_ip
+from app.services.user_auth import (
+    USER_COOKIE_NAME,
+    USER_SESSION_LIFETIME_SECONDS,
+    create_user_session_token,
+    get_request_user,
+    hash_user_password,
+    is_safe_next_path,
+    verify_user_password,
+)
+from app.templates_config import templates
+
+logger = logging.getLogger(__name__)
+router = APIRouter(prefix="/account", tags=["accounts"])
+
+LOGIN_FAILURE_LIMIT = 5
+LOGIN_WINDOW_SECONDS = 15 * 60
+SIGNUP_LIMIT = 5
+SIGNUP_WINDOW_SECONDS = 60 * 60
+RECOVERY_LIMIT = 3
+RECOVERY_WINDOW_SECONDS = 15 * 60
+RECOVERY_MIN_RESPONSE_SECONDS = 0.25
+EMAIL_ACTION_LIMIT = 3
+EMAIL_ACTION_WINDOW_SECONDS = 30 * 60
+PASSWORD_REAUTH_LIMIT = 5
+PASSWORD_REAUTH_WINDOW_SECONDS = 15 * 60
+RATE_BUCKET_LIMIT = 10_000
+_login_failures: dict[str, list[float]] = defaultdict(list)
+_signup_attempts: dict[str, list[float]] = defaultdict(list)
+_recovery_attempts: dict[str, list[float]] = defaultdict(list)
+_email_action_attempts: dict[str, list[float]] = defaultdict(list)
+_password_reauth_failures: dict[str, list[float]] = defaultdict(list)
+# Make nonexistent-account logins perform a bcrypt verification too, reducing
+# response-time differences that could otherwise reveal registered addresses.
+_DUMMY_PASSWORD_HASH = hash_user_password(secrets.token_urlsafe(32))
+
+
+def _render(request: Request, page: str, *, status_code: int = 200, **context):
+    return templates.TemplateResponse(
+        f"account/{page}.html",
+        {"request": request, **context},
+        status_code=status_code,
+    )
+
+
+def _csrf_valid(form, request: Request) -> bool:
+    return validate_csrf_token(
+        form.get(CSRF_FORM_FIELD), request.state.csrf_nonce
+    )
+
+
+def _safe_destination(raw: str | None, fallback: str = "/account") -> str:
+    return raw if is_safe_next_path(raw) else fallback
+
+
+def _login_redirect(request: Request) -> RedirectResponse:
+    path = request.url.path
+    if request.url.query:
+        path += "?" + request.url.query
+    query = urlencode({"next": path})
+    return RedirectResponse(f"/account/login?{query}", status_code=303)
+
+
+def _set_user_cookie(response: RedirectResponse, user: User) -> None:
+    response.set_cookie(
+        key=USER_COOKIE_NAME,
+        value=create_user_session_token(user.id, user.session_version),
+        max_age=USER_SESSION_LIFETIME_SECONDS,
+        httponly=True,
+        samesite="lax",
+        secure=settings.is_production,
+        path="/",
+    )
+
+
+def _clear_user_cookie(response: RedirectResponse) -> None:
+    response.delete_cookie(USER_COOKIE_NAME, path="/")
+
+
+def _rate_key(request: Request, identifier: str = "") -> str:
+    return f"{client_ip(request)}|{identifier.strip().lower()}"
+
+
+def _recent_count(bucket: dict[str, list[float]], key: str, window: int) -> int:
+    now = time.monotonic()
+    recent = [stamp for stamp in bucket.get(key, []) if now - stamp < window]
+    if recent:
+        bucket[key] = recent
+    else:
+        bucket.pop(key, None)
+    return len(recent)
+
+
+def _record(bucket: dict[str, list[float]], key: str) -> None:
+    if key not in bucket and len(bucket) >= RATE_BUCKET_LIMIT:
+        bucket.pop(next(iter(bucket)))
+    bucket.setdefault(key, []).append(time.monotonic())
+
+
+def _verify_current_password(user: User, supplied: str) -> tuple[bool, str | None, int]:
+    key = f"user:{user.id}"
+    if _recent_count(
+        _password_reauth_failures, key, PASSWORD_REAUTH_WINDOW_SECONDS
+    ) >= PASSWORD_REAUTH_LIMIT:
+        return False, "Too many current-password attempts. Please try again in 15 minutes.", 429
+    if not verify_user_password(supplied, user.password_hash):
+        _record(_password_reauth_failures, key)
+        return False, "Current password is incorrect.", 400
+    _password_reauth_failures.pop(key, None)
+    return True, None, 200
+
+
+async def _deliver_recovery_email(email: str, link: str) -> None:
+    try:
+        await send_account_email(
+            email,
+            "Reset your Radar password",
+            "A password reset was requested for your Radar account. Open this link within 45 minutes:\n\n"
+            + link
+            + "\n\nIf you did not request this, you can ignore this message.",
+        )
+    except Exception:
+        logger.exception("Could not send password recovery email")
+
+
+async def _pad_recovery_response(started_at: float) -> None:
+    remaining = RECOVERY_MIN_RESPONSE_SECONDS - (time.monotonic() - started_at)
+    if remaining > 0:
+        await asyncio.sleep(remaining)
+
+
+def _send_form_message(request: Request, message: str, *, page: str = "login", status: int = 200, **extra):
+    return _render(request, page, status_code=status, message=message, **extra)
+
+
+@router.get("/register", response_class=HTMLResponse)
+async def register_page(request: Request, next: str | None = None):
+    user = get_request_user(request)
+    if user:
+        return RedirectResponse(_safe_destination(next), status_code=303)
+    return _render(
+        request,
+        "register",
+        error=None,
+        values={},
+        next_path=_safe_destination(next, "/"),
+    )
+
+
+@router.post("/register", response_class=HTMLResponse)
+async def register_submit(request: Request, session: AsyncSession = Depends(get_session)):
+    form = await request.form()
+    email_raw = (form.get("email") or "").strip()
+    display_raw = (form.get("display_name") or "").strip()
+    next_path = _safe_destination(form.get("next"), "/")
+    values = {"email": email_raw, "display_name": display_raw}
+
+    def fail(message: str, status: int = 400):
+        return _render(
+            request, "register", status_code=status, error=message,
+            values=values, next_path=next_path,
+        )
+
+    if not _csrf_valid(form, request):
+        return fail("Your session expired. Reload this page and try again.", 403)
+    if (form.get("website") or "").strip():
+        return fail("We could not create that account.")
+
+    key = _rate_key(request)
+    if _recent_count(_signup_attempts, key, SIGNUP_WINDOW_SECONDS) >= SIGNUP_LIMIT:
+        return fail("Too many account attempts from this connection. Please try again later.", 429)
+    _record(_signup_attempts, key)
+
+    password = form.get("password") or ""
+    password_confirm = form.get("password_confirm") or ""
+    try:
+        email = normalize_email(email_raw)
+        display_name = clean_display_name(display_raw)
+    except ValueError as exc:
+        return fail(str(exc))
+    password_error = validate_password(password)
+    if password_error:
+        return fail(password_error)
+    if password != password_confirm:
+        return fail("The passwords do not match.")
+
+    existing = (
+        await session.execute(select(User).where(User.email == email))
+    ).scalars().first()
+    if existing:
+        return fail("We could not create that account. If you already registered, sign in.", 409)
+
+    user = User(
+        email=email,
+        password_hash=hash_user_password(password),
+        display_name=display_name,
+        is_active=True,
+        email_verified_at=None,
+    )
+    session.add(user)
+    try:
+        await session.commit()
+        await session.refresh(user)
+    except IntegrityError:
+        await session.rollback()
+        return fail("We could not create that account. If you already registered, sign in.", 409)
+
+    response = RedirectResponse(next_path, status_code=303)
+    _set_user_cookie(response, user)
+    return response
+
+
+@router.get("/login", response_class=HTMLResponse)
+async def login_page(request: Request, next: str | None = None, message: str | None = None):
+    user = get_request_user(request)
+    if user:
+        return RedirectResponse(_safe_destination(next), status_code=303)
+    return _render(
+        request,
+        "login",
+        error=None,
+        message=message,
+        email="",
+        next_path=_safe_destination(next, "/"),
+    )
+
+
+@router.post("/login", response_class=HTMLResponse)
+async def login_submit(request: Request, session: AsyncSession = Depends(get_session)):
+    form = await request.form()
+    email_raw = (form.get("email") or "").strip()
+    next_path = _safe_destination(form.get("next"), "/")
+
+    def fail(message: str, status: int = 401):
+        return _render(
+            request, "login", status_code=status, error=message,
+            message=None, email=email_raw, next_path=next_path,
+        )
+
+    if not _csrf_valid(form, request):
+        return fail("Your session expired. Reload this page and try again.", 403)
+    try:
+        email = normalize_email(email_raw)
+    except ValueError:
+        email = email_raw.lower()[:254]
+
+    key = _rate_key(request, email)
+    if _recent_count(_login_failures, key, LOGIN_WINDOW_SECONDS) >= LOGIN_FAILURE_LIMIT:
+        return fail("Too many failed sign-in attempts. Please try again in 15 minutes.", 429)
+
+    user = (
+        await session.execute(select(User).where(User.email == email))
+    ).scalars().first()
+    password = form.get("password") or ""
+    password_too_long = len(password.encode("utf-8")) > 72
+    password_to_check = "x" * 72 if password_too_long else password
+    password_hash = user.password_hash if user else _DUMMY_PASSWORD_HASH
+    password_valid = verify_user_password(password_to_check, password_hash)
+    if not user or not user.is_active or password_too_long or not password_valid:
+        _record(_login_failures, key)
+        return fail("Invalid email or password.")
+
+    _login_failures.pop(key, None)
+    user.last_login_at = datetime.now(timezone.utc)
+    user.updated_at = user.last_login_at
+    session.add(user)
+    await session.commit()
+    await session.refresh(user)
+
+    response = RedirectResponse(next_path, status_code=303)
+    _set_user_cookie(response, user)
+    return response
+
+
+@router.post("/logout")
+async def logout(request: Request):
+    form = await request.form()
+    if not _csrf_valid(form, request):
+        return _send_form_message(
+            request, "Your session expired. Reload and try again.",
+            page="login", status=403, error="Your session expired. Reload and try again.",
+            email="", next_path="/",
+        )
+    response = RedirectResponse("/", status_code=303)
+    _clear_user_cookie(response)
+    return response
+
+
+@router.get("", response_class=HTMLResponse)
+async def account_page(request: Request, message: str | None = None):
+    user = get_request_user(request)
+    if not user:
+        return _login_redirect(request)
+    messages = {
+        "email-verified": "Email address confirmed.",
+    }
+    return _render(request, "profile", user=user, error=None, message=messages.get(message))
+
+
+@router.post("/profile/display-name", response_class=HTMLResponse)
+async def update_display_name(request: Request, session: AsyncSession = Depends(get_session)):
+    user = get_request_user(request)
+    if not user:
+        return _login_redirect(request)
+    form = await request.form()
+    if not _csrf_valid(form, request):
+        return _render(request, "profile", status_code=403, user=user,
+                       error="Your session expired. Reload and try again.", message=None)
+    try:
+        user.display_name = clean_display_name(form.get("display_name"))
+    except ValueError as exc:
+        return _render(request, "profile", status_code=400, user=user, error=str(exc), message=None)
+    user.updated_at = datetime.now(timezone.utc)
+    session.add(user)
+    await session.commit()
+    await session.refresh(user)
+    return _render(request, "profile", user=user, error=None, message="Profile updated.")
+
+
+@router.post("/profile/change-password", response_class=HTMLResponse)
+async def change_password(request: Request, session: AsyncSession = Depends(get_session)):
+    user = get_request_user(request)
+    if not user:
+        return _login_redirect(request)
+    form = await request.form()
+    if not _csrf_valid(form, request):
+        return _render(request, "profile", status_code=403, user=user,
+                       error="Your session expired. Reload and try again.", message=None)
+    current_password = form.get("current_password") or ""
+    new_password = form.get("new_password") or ""
+    confirm = form.get("new_password_confirm") or ""
+    current_password_valid, reauth_error, reauth_status = _verify_current_password(
+        user, current_password
+    )
+    if not current_password_valid:
+        return _render(request, "profile", status_code=reauth_status, user=user,
+                       error=reauth_error, message=None)
+    password_error = validate_password(new_password)
+    if password_error:
+        return _render(request, "profile", status_code=400, user=user,
+                       error=password_error, message=None)
+    if new_password != confirm:
+        return _render(request, "profile", status_code=400, user=user,
+                       error="The new passwords do not match.", message=None)
+
+    user.password_hash = hash_user_password(new_password)
+    user.session_version += 1
+    user.updated_at = datetime.now(timezone.utc)
+    await invalidate_pending_account_tokens(session, user.id)
+    session.add(user)
+    await session.commit()
+    await session.refresh(user)
+    response = RedirectResponse("/account", status_code=303)
+    _set_user_cookie(response, user)
+    return response
+
+
+@router.post("/profile/change-email", response_class=HTMLResponse)
+async def request_email_change(request: Request, session: AsyncSession = Depends(get_session)):
+    user = get_request_user(request)
+    if not user:
+        return _login_redirect(request)
+    form = await request.form()
+    if not _csrf_valid(form, request):
+        return _render(request, "profile", status_code=403, user=user,
+                       error="Your session expired. Reload and try again.", message=None)
+    current_password_valid, reauth_error, reauth_status = _verify_current_password(
+        user, form.get("current_password") or ""
+    )
+    if not current_password_valid:
+        return _render(request, "profile", status_code=reauth_status, user=user,
+                       error=reauth_error, message=None)
+    try:
+        new_email = normalize_email(form.get("new_email") or "")
+    except ValueError as exc:
+        return _render(request, "profile", status_code=400, user=user, error=str(exc), message=None)
+    if new_email == user.email:
+        return _render(request, "profile", user=user, error=None,
+                       message="That is already the email on this account.")
+    exists = (
+        await session.execute(select(User).where(User.email == new_email, User.id != user.id))
+    ).scalars().first()
+    if exists:
+        return _render(request, "profile", status_code=409, user=user,
+                       error="That email address cannot be used.", message=None)
+    action_key = f"email-change:{user.id}"
+    if _recent_count(_email_action_attempts, action_key, EMAIL_ACTION_WINDOW_SECONDS) >= EMAIL_ACTION_LIMIT:
+        return _render(request, "profile", status_code=429, user=user,
+                       error="Too many email-change requests. Please try again later.", message=None)
+    _record(_email_action_attempts, action_key)
+
+    raw_token = await create_account_token(
+        session, user, "email_change", pending_email=new_email
+    )
+    link = account_action_url(
+        request, "/account/email-action?" + urlencode({"token": raw_token, "purpose": "email_change"})
+    )
+    try:
+        await send_account_email(
+            new_email,
+            "Confirm your Radar email change",
+            "To confirm this email address for your Radar account, open this link within 45 minutes:\n\n"
+            + link
+            + "\n\nIf you did not request this change, you can ignore this message.",
+        )
+        await session.commit()
+    except Exception:
+        await session.rollback()
+        logger.exception("Could not send account email-change message")
+        return _render(request, "profile", status_code=503, user=user,
+                       error="We could not send the confirmation email right now. Please try again later.",
+                       message=None)
+    return _render(request, "profile", user=user, error=None,
+                   message="Check the new address for a confirmation link. Your account email has not changed yet.")
+
+
+@router.post("/profile/send-verification", response_class=HTMLResponse)
+async def send_verification(request: Request, session: AsyncSession = Depends(get_session)):
+    user = get_request_user(request)
+    if not user:
+        return _login_redirect(request)
+    form = await request.form()
+    if not _csrf_valid(form, request):
+        return _render(request, "profile", status_code=403, user=user,
+                       error="Your session expired. Reload and try again.", message=None)
+    if user.email_verified_at:
+        return _render(request, "profile", user=user, error=None, message="Your email is already verified.")
+    action_key = f"verify-email:{user.id}"
+    if _recent_count(_email_action_attempts, action_key, EMAIL_ACTION_WINDOW_SECONDS) >= EMAIL_ACTION_LIMIT:
+        return _render(request, "profile", status_code=429, user=user,
+                       error="Too many verification requests. Please try again later.", message=None)
+    _record(_email_action_attempts, action_key)
+    raw_token = await create_account_token(session, user, "verify_email")
+    link = account_action_url(
+        request, "/account/email-action?" + urlencode({"token": raw_token, "purpose": "verify_email"})
+    )
+    try:
+        await send_account_email(
+            user.email,
+            "Verify your Radar email address",
+            "To verify the email address on your Radar account, open this link within 45 minutes:\n\n"
+            + link
+            + "\n\nIf you did not request this, you can ignore this message.",
+        )
+        await session.commit()
+    except Exception:
+        await session.rollback()
+        logger.exception("Could not send account verification message")
+        return _render(request, "profile", status_code=503, user=user,
+                       error="We could not send the verification email right now. Please try again later.",
+                       message=None)
+    return _render(request, "profile", user=user, error=None,
+                   message="Check your inbox for a verification link. You can still contribute while unverified.")
+
+
+@router.get("/email-action", response_class=HTMLResponse)
+async def email_action_page(
+    request: Request,
+    token: str = "",
+    purpose: str = "",
+    session: AsyncSession = Depends(get_session),
+):
+    valid = purpose in {"verify_email", "email_change"} and await account_token_is_valid(
+        session, token, purpose
+    )
+    if not valid:
+        return _render(request, "email_action", token="", purpose="",
+                       error="This link is invalid, has already been used, or has expired.")
+    return _render(request, "email_action", token=token, purpose=purpose, error=None)
+
+
+@router.post("/email-action", response_class=HTMLResponse)
+async def email_action_submit(request: Request, session: AsyncSession = Depends(get_session)):
+    form = await request.form()
+    token_value = (form.get("token") or "").strip()
+    purpose = (form.get("purpose") or "").strip()
+    if not _csrf_valid(form, request):
+        return _render(request, "email_action", status_code=403, token=token_value,
+                       purpose=purpose, error="Your session expired. Reload this page and try again.")
+    if purpose not in {"verify_email", "email_change"}:
+        return _render(request, "email_action", token="", purpose="",
+                       error="This link is invalid or has expired.")
+
+    action = await consume_account_token(session, token_value, purpose)
+    if not action:
+        await session.rollback()
+        return _render(request, "email_action", token="", purpose="",
+                       error="This link is invalid, has already been used, or has expired.")
+    user = await session.get(User, action.user_id)
+    if not user or not user.is_active:
+        await session.rollback()
+        return _render(request, "email_action", token="", purpose="",
+                       error="This link is invalid or has expired.")
+
+    now = datetime.now(timezone.utc)
+    if purpose == "email_change":
+        if not action.pending_email:
+            await session.rollback()
+            return _render(request, "email_action", token="", purpose="",
+                           error="This link is invalid or has expired.")
+        duplicate = (
+            await session.execute(select(User).where(
+                User.email == action.pending_email, User.id != user.id
+            ))
+        ).scalars().first()
+        if duplicate:
+            await session.rollback()
+            return _render(request, "email_action", token="", purpose="",
+                           error="That email address can no longer be used.")
+        user.email = action.pending_email
+        user.session_version += 1
+        await invalidate_pending_account_tokens(session, user.id)
+    user.email_verified_at = now
+    user.updated_at = now
+    session.add(user)
+    await session.commit()
+    await session.refresh(user)
+
+    response = RedirectResponse("/account?message=email-verified", status_code=303)
+    if get_request_user(request) and get_request_user(request).id == user.id:
+        _set_user_cookie(response, user)
+    return response
+
+
+@router.get("/forgot-password", response_class=HTMLResponse)
+async def forgot_password_page(request: Request, message: str | None = None):
+    if get_request_user(request):
+        return RedirectResponse("/account", status_code=303)
+    return _render(request, "forgot_password", email="", error=None, message=message)
+
+
+@router.post("/forgot-password", response_class=HTMLResponse)
+async def forgot_password_submit(
+    request: Request,
+    background_tasks: BackgroundTasks,
+    session: AsyncSession = Depends(get_session),
+):
+    started_at = time.monotonic()
+    form = await request.form()
+    email_raw = (form.get("email") or "").strip()
+    if not _csrf_valid(form, request):
+        return _render(request, "forgot_password", status_code=403, email=email_raw,
+                       error="Your session expired. Reload and try again.", message=None)
+    key = _rate_key(request)
+    if _recent_count(_recovery_attempts, key, RECOVERY_WINDOW_SECONDS) >= RECOVERY_LIMIT:
+        return _render(request, "forgot_password", status_code=429, email=email_raw,
+                       error="Too many recovery requests. Please try again later.", message=None)
+    _record(_recovery_attempts, key)
+
+    # Always return the same confirmation so an address cannot be probed for account existence.
+    generic = "If an active account uses that address, a recovery link will be sent shortly."
+    try:
+        email = normalize_email(email_raw)
+    except ValueError:
+        await _pad_recovery_response(started_at)
+        return _render(request, "forgot_password", email="", error=None, message=generic)
+
+    user = (
+        await session.execute(select(User).where(User.email == email, User.is_active.is_(True)))
+    ).scalars().first()
+    if user:
+        try:
+            raw_token = await create_account_token(session, user, "password_reset")
+            link = account_action_url(
+                request, "/account/reset-password?" + urlencode({"token": raw_token})
+            )
+            await session.commit()
+            # Do not wait for SMTP: response timing must not reveal whether an
+            # account exists. A small floor also smooths the database lookup.
+            background_tasks.add_task(_deliver_recovery_email, user.email, link)
+        except Exception:
+            await session.rollback()
+            logger.exception("Could not create password recovery request")
+
+    await _pad_recovery_response(started_at)
+    return _render(request, "forgot_password", email="", error=None, message=generic)
+
+
+@router.get("/reset-password", response_class=HTMLResponse)
+async def reset_password_page(
+    request: Request,
+    token: str = "",
+    session: AsyncSession = Depends(get_session),
+):
+    if not await account_token_is_valid(session, token, "password_reset"):
+        return _render(request, "reset_password", token="",
+                       error="This recovery link is invalid, has already been used, or has expired.")
+    return _render(request, "reset_password", token=token, error=None)
+
+
+@router.post("/reset-password", response_class=HTMLResponse)
+async def reset_password_submit(request: Request, session: AsyncSession = Depends(get_session)):
+    form = await request.form()
+    raw_token = (form.get("token") or "").strip()
+    if not _csrf_valid(form, request):
+        return _render(request, "reset_password", status_code=403, token=raw_token,
+                       error="Your session expired. Reload and try again.")
+    password = form.get("password") or ""
+    confirm = form.get("password_confirm") or ""
+    password_error = validate_password(password)
+    if password_error:
+        return _render(request, "reset_password", status_code=400, token=raw_token, error=password_error)
+    if password != confirm:
+        return _render(request, "reset_password", status_code=400, token=raw_token,
+                       error="The passwords do not match.")
+
+    action = await consume_account_token(session, raw_token, "password_reset")
+    if not action:
+        await session.rollback()
+        return _render(request, "reset_password", status_code=400, token="",
+                       error="This recovery link is invalid, has already been used, or has expired.")
+    user = await session.get(User, action.user_id)
+    if not user or not user.is_active:
+        await session.rollback()
+        return _render(request, "reset_password", status_code=400, token="",
+                       error="This recovery link is invalid or has expired.")
+
+    now = datetime.now(timezone.utc)
+    user.password_hash = hash_user_password(password)
+    # Completing the email-link recovery proves control of the account address.
+    user.email_verified_at = now
+    user.session_version += 1
+    user.updated_at = now
+    await invalidate_pending_account_tokens(session, user.id)
+    session.add(user)
+    await session.commit()
+    return RedirectResponse(
+        "/account/login?" + urlencode({"message": "Password reset. Sign in with your new password."}),
+        status_code=303,
+    )

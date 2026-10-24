@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from typing import Optional, TYPE_CHECKING
 from sqlmodel import SQLModel, Field, Relationship, Column
-from sqlalchemy import Enum as SAEnum
+from sqlalchemy import Enum as SAEnum, ForeignKey, Integer
 
 from app.models.types import TZ_DATETIME, utcnow
 from app.models.enums import ReportType, ReportModeration
@@ -16,11 +16,19 @@ class CommunityReport(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     opportunity_id: int = Field(foreign_key="opportunities.id", index=True)
 
-    # Reserved for post-MVP user accounts
-    user_id: Optional[int] = Field(default=None, index=True)
+    # Nullable for reports created before account support; new reports link to the author.
+    user_id: Optional[int] = Field(
+        default=None,
+        sa_column=Column(
+            Integer,
+            ForeignKey("users.id", ondelete="SET NULL"),
+            nullable=True,
+            index=True,
+        ),
+    )
 
-    # Optional public display name (for anonymous reports)
-    display_name: Optional[str] = None
+    # Public pseudonym copied from the account at submission time.
+    display_name: Optional[str] = Field(default=None, max_length=40)
 
     report_type: ReportType = Field(
         sa_column=Column(SAEnum(ReportType), index=True),

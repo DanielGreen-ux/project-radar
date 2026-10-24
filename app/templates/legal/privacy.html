@@ -10,11 +10,11 @@
 <div class="border border-radar-border rounded-lg p-5 bg-radar-panel">
     <h2 class="text-base font-semibold text-radar-text mb-2">The short version</h2>
     <ul class="text-radar-muted list-disc pl-5 space-y-1.5">
-        <li>You can browse all of Radar without an account, and without being tracked.</li>
-        <li>There is no advertising, no analytics, and no third-party tracking script on this site.</li>
-        <li>We do not sell, rent or trade personal information. Ever.</li>
-        <li>We never store a raw IP address. Where we need to recognise repeat activity, we store a salted hash.</li>
-        <li>Anyone can post a community report without giving a name or an email address.</li>
+        <li>You can browse Radar without creating an account. We do not build profiles of readers or keep page-view histories in the application database.</li>
+        <li>There is no advertising, analytics, or third-party tracking script on this site. Your browser does request the Inter typeface from Google Fonts, which can receive connection data such as your IP address.</li>
+        <li>We do not sell, rent or trade personal information.</li>
+        <li>The Radar application database does not store raw IP addresses. Where needed for abuse prevention, it stores a salted hash instead; the hosting provider may separately process connection metadata.</li>
+        <li>An account is required to contribute. Community reports use your account’s optional display name, or appear as Anonymous.</li>
     </ul>
 </div>
 
@@ -46,18 +46,23 @@
                 </tr>
                 <tr class="border-b border-radar-border/60">
                     <td class="py-2 pr-3">You post a community report</td>
-                    <td class="py-2 pr-3">The report text, the optional display name you choose, a salted hash of your IP, your browser's user-agent string, and the time.</td>
-                    <td class="py-2">To publish the report, and to detect spam, flooding and repeat abuse.</td>
+                    <td class="py-2 pr-3">The report text, a link to your account, the display-name snapshot (if set), a salted hash of your IP, your browser's user-agent string, and the time.</td>
+                    <td class="py-2">To review and publish the report, attribute it to your account, and detect spam, flooding and repeat abuse. A chosen display name may appear publicly; Radar does not display your account email unless you include it in the report text.</td>
                 </tr>
                 <tr class="border-b border-radar-border/60">
                     <td class="py-2 pr-3">You suggest a tool</td>
-                    <td class="py-2 pr-3">The suggestion, an optional email address if you give one, a salted IP hash, user-agent, and the time.</td>
-                    <td class="py-2">To review the suggestion, to reply if you asked us to, and to rate-limit the form.</td>
+                    <td class="py-2 pr-3">The suggestion, a link to your account, any optional reply email you provide, a salted IP hash, user-agent, and the time.</td>
+                    <td class="py-2">To review the suggestion, reply if you asked us to, link it to your account, and rate-limit the form.</td>
                 </tr>
                 <tr class="border-b border-radar-border/60">
                     <td class="py-2 pr-3">You send feedback, a correction, a dispute, or an opportunity suggestion</td>
-                    <td class="py-2 pr-3">Your message, an optional email address, the link you are writing about, a salted IP hash, your user-agent, and the time.</td>
-                    <td class="py-2">To read it, reply if you asked us to, and keep a record of what we decided and why. Nothing you send is published automatically.</td>
+                    <td class="py-2 pr-3">Your message, a link to your account, any optional reply email you provide, the link you are writing about, a salted IP hash, your user-agent, and the time.</td>
+                    <td class="py-2">To read it, reply if you asked us to, link it to your account, and keep a record of what we decided and why. Nothing you send is published automatically.</td>
+                </tr>
+                <tr class="border-b border-radar-border/60">
+                    <td class="py-2 pr-3">You create or use a Radar account</td>
+                    <td class="py-2 pr-3">Your email address, a bcrypt password hash, optional display name, account status, verification time, and sign-in timestamps. A signed session cookie is stored in your browser.</td>
+                    <td class="py-2">To provide sign-in, account recovery and account settings. Email verification is not required to contribute; a verified link is used for recovery and email changes. The display name may appear beside a community report; Radar does not display the account email publicly unless you include it in contribution text.</td>
                 </tr>
                 <tr class="border-b border-radar-border/60">
                     <td class="py-2 pr-3">You sign in to the admin console</td>
@@ -65,13 +70,17 @@
                     <td class="py-2">To keep the console secure. This applies to Radar administrators, not to visitors.</td>
                 </tr>
                 <tr>
-                    <td class="py-2 pr-3">Any request, in memory only</td>
-                    <td class="py-2 pr-3">A short-lived count of recent requests per IP, used to enforce rate limits.</td>
-                    <td class="py-2">To stop one person or script from exhausting the service. This is held in memory and is lost when the service restarts.</td>
+                    <td class="py-2 pr-3">Some sign-in, account, Checker, and admin requests</td>
+                    <td class="py-2 pr-3">Short-lived per-IP counters, plus submitted-email or account-ID counters for sign-in and account actions, are held in process memory. Contribution limits also use the account link and the salted IP hash already stored with each contribution.</td>
+                    <td class="py-2">To limit automated or excessive requests. In-memory counters disappear when the service restarts; contribution-linked data follows the retention periods below.</td>
                 </tr>
             </tbody>
         </table>
     </div>
+    <p class="text-radar-muted mt-3">
+        Your account email is used for sign-in and account messages. Radar does not automatically
+        copy it into the optional reply-email fields on contributions.
+    </p>
     <p class="text-radar-muted mt-3">
         The IP hash is a one-way salted SHA-256 digest. It is not the address itself and cannot be
         turned back into one, but we treat it as personal information because it can still
@@ -82,9 +91,13 @@
 <div class="border border-radar-border rounded-lg p-5 bg-radar-panel">
     <h2 class="text-base font-semibold text-radar-text mb-2">3. Cookies</h2>
     <p class="text-radar-muted">
-        Radar sets exactly one cookie, and only for administrators: <code class="font-mono text-radar-text">radar_console_session</code>,
-        a signed token that keeps you signed in to the admin console for up to 12 hours. It is
-        marked HttpOnly and SameSite, and Secure when served over HTTPS.
+        Ordinary-account sign-in uses <code class="font-mono text-radar-text">radar_user_session</code>;
+        administrator sign-in uses the separate <code class="font-mono text-radar-text">radar_console_session</code>.
+        They can exist independently in the same browser. Each lasts 12 hours by default (the
+        configured lifetime may differ), is marked HttpOnly and SameSite=Lax, and is Secure over HTTPS.
+        Radar also sets <code class="font-mono text-radar-text">radar_csrf_session</code>, a signed,
+        HttpOnly, SameSite=Lax cookie that binds form-protection tokens to this browser; it is used
+        only for form security, is Secure over HTTPS, and expires after 12 hours.
     </p>
     <p class="text-radar-muted mt-2">
         There are no advertising, analytics or preference cookies, which is why you are not asked
@@ -118,9 +131,11 @@
         anything from X.
     </p>
     <p class="text-radar-muted mt-2">
-        The Community page links to our X account. It is a plain link — nothing is embedded, so
-        visiting Radar does not load anything from X.
+        When account email is enabled for production, the SMTP provider selected by Radar will
+        process your address and the account message to deliver recovery or email-change links.
+        We will name that provider here before production email is enabled.
     </p>
+
 </div>
 
 <div class="border border-radar-border rounded-lg p-5 bg-radar-panel">
@@ -128,8 +143,10 @@
     <ul class="text-radar-muted list-disc pl-5 space-y-1.5">
         <li><span class="text-radar-text">Rate-limit counters:</span> minutes, in memory, discarded on restart.</li>
         <li><span class="text-radar-text">URL check records:</span> kept for now as an audit trail of how results were produced. There is no automatic expiry yet; when we add one, this page will state the period.</li>
-        <li><span class="text-radar-text">Feedback, corrections and opportunity suggestions:</span> kept while they are useful as a record, including the note explaining what we decided. Deleted on request.</li>
+        <li><span class="text-radar-text">Feedback, corrections and opportunity suggestions:</span> kept while useful as a review record. On an account-removal request, account links may be removed where practical; contribution text may be retained in de-identified form for review history, abuse prevention, or legal requirements.</li>
         <li><span class="text-radar-text">Community reports and tool suggestions:</span> kept while the report or suggestion is part of the site. Removed reports may be retained in moderated form for abuse records.</li>
+        <li><span class="text-radar-text">Ordinary account records:</span> retained while the account is active. You can request removal by email; some contribution records may be retained separately for review history, abuse prevention, or legal requirements and unlinked from the account where practical.</li>
+        <li><span class="text-radar-text">Account-action token records:</span> raw links are not stored; token hashes expire after 45 minutes and cannot be reused. A requested new email address is also stored with an email-change token. Expired or consumed token records, including that address, are not yet automatically purged.</li>
         <li><span class="text-radar-text">Admin sign-in records:</span> kept for the life of the account.</li>
     </ul>
     <p class="text-radar-muted mt-2">
@@ -147,19 +164,20 @@
         and say what you are asking about.
     </p>
     <p class="text-radar-muted mt-2">
-        One honest limitation: if you posted a report anonymously, we may have no way to know it
-        was yours. We do not hold anything that would let us identify you, so we may ask for
-        details that only the author would know before acting on a request.
+        A community report can appear as “Anonymous” when your profile has no display name, but it
+        is still linked to your account internally. A public pseudonym is not anonymous to Radar.
+        Contact us from your account email if you need help locating or removing account data.
     </p>
 </div>
 
 <div class="border border-radar-border rounded-lg p-5 bg-radar-panel">
     <h2 class="text-base font-semibold text-radar-text mb-2">8. Security</h2>
     <p class="text-radar-muted">
-        Passwords are stored as bcrypt hashes and are never recoverable. Administrator sessions use
-        signed, HttpOnly cookies. Forms on the site are protected against cross-site request
-        forgery, and sign-in attempts are rate-limited. Raw IP addresses are not stored in the
-        database.
+        Passwords are stored as bcrypt hashes and are never recoverable. Ordinary-user and
+        administrator sessions use separate signed, HttpOnly cookies. Account recovery and email
+        change links are stored as hashes, expire after 45 minutes, and can be used once. Forms are
+        protected against cross-site request forgery, sign-in attempts are rate-limited, and raw IP
+        addresses are not stored in the database.
     </p>
     <p class="text-radar-muted mt-2">
         No service can promise perfect security. If you believe you have found a

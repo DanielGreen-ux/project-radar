@@ -38,6 +38,7 @@
                                 <span class="ml-0.5 inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1 rounded-full bg-yellow-400 text-black text-[10px] font-semibold" aria-label="{{ request.state.new_submissions_count }} new submissions">{{ request.state.new_submissions_count }}</span>
                             {% endif %}
                         </a>
+                        <a href="{{ settings.admin_url_prefix }}/users" class="hover:text-radar-text flex items-center gap-1.5">Users</a>
                     </div>
                 {% endif %}
             </div>
@@ -61,6 +62,7 @@
                             <span class="ml-1 inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1 rounded-full bg-yellow-400 text-black text-[10px] font-semibold" aria-label="{{ request.state.new_submissions_count }} new submissions">{{ request.state.new_submissions_count }}</span>
                         {% endif %}
                     </a>
+                    <a href="{{ settings.admin_url_prefix }}/users" class="inline-flex items-center min-h-[44px] px-3 rounded-md hover:bg-radar-bg hover:text-radar-text">Users</a>
                 </div>
             </nav>
         {% endif %}

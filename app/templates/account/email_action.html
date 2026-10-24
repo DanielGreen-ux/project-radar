@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Confirm your email — Radar{% endblock %}
+{% block content %}
+<section class="max-w-lg mx-auto">
+    <header class="mb-6"><p class="text-xs uppercase tracking-widest text-radar-accent mb-2">Radar account</p><h1 class="text-3xl font-bold mb-2">Confirm your email address</h1><p class="text-sm text-radar-muted">Confirm that you control this email address. The link can be used once and expires after 45 minutes.</p></header>
+    {% if error %}<div class="mb-4 rounded-lg border border-red-400/40 bg-red-400/5 p-4 text-sm text-red-300" role="alert">{{ error }}</div>{% endif %}
+    {% if token and purpose %}
+    <form method="post" action="/account/email-action" class="space-y-4 rounded-xl border border-radar-border bg-radar-panel p-5 sm:p-6">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" /><input type="hidden" name="token" value="{{ token }}" /><input type="hidden" name="purpose" value="{{ purpose }}" />
+        <p class="text-sm text-radar-muted">{% if purpose == 'email_change' %}Confirm this address to change the email on your Radar account.{% else %}This confirms the email address on your Radar account.{% endif %}</p>
+        <button type="submit" class="inline-flex min-h-[44px] w-full items-center justify-center rounded-md bg-radar-accent px-4 font-semibold text-black hover:bg-radar-accentSoft">Confirm email</button>
+    </form>
+    {% endif %}
+</section>
+{% endblock %}

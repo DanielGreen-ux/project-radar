@@ -32,17 +32,28 @@ def sanitize_body(text: str) -> str:
     return text.strip()
 
 
-async def check_rate_limit(session: AsyncSession, ip_hash: str) -> tuple[bool, str | None]:
-    """Returns (allowed, reason_if_denied)."""
+async def check_rate_limit(
+    session: AsyncSession, ip_hash: str, user_id: int | None = None
+) -> tuple[bool, str | None]:
+    """Returns (allowed, reason_if_denied), enforcing both IP and account limits."""
     since = datetime.now(timezone.utc) - RATE_LIMIT_WINDOW
-    result = await session.execute(
-        select(CommunityReport)
+    by_ip = await session.execute(
+        select(CommunityReport.id)
         .where(CommunityReport.ip_hash == ip_hash)
         .where(CommunityReport.created_at >= since)
         .limit(1)
     )
-    if result.scalars().first():
+    if by_ip.first():
         return False, "Please wait a few minutes before submitting another report."
+    if user_id is not None:
+        by_user = await session.execute(
+            select(CommunityReport.id)
+            .where(CommunityReport.user_id == user_id)
+            .where(CommunityReport.created_at >= since)
+            .limit(1)
+        )
+        if by_user.first():
+            return False, "Please wait a few minutes before submitting another report."
     return True, None
 
 

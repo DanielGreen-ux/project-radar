@@ -1,4 +1,7 @@
-from pydantic import field_validator
+from email.utils import parseaddr
+from urllib.parse import urlsplit
+
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DEV_SECRET_PLACEHOLDER = "dev-only-change-me"
@@ -11,6 +14,17 @@ class Settings(BaseSettings):
     database_url: str = "sqlite+aiosqlite:///./project_radar.db"
     admin_url_prefix: str = "/radar-console"
     session_lifetime_hours: int = 12
+    user_session_lifetime_hours: int = 12
+
+    # SMTP is provider-neutral. Production account recovery requires a verified
+    # sender and a stable public URL; development may use the console mailer.
+    smtp_host: str = ""
+    smtp_port: int = Field(default=587, ge=1, le=65535)
+    smtp_username: str = ""
+    smtp_password: str = ""
+    smtp_starttls: bool = True
+    email_from: str = ""
+    public_base_url: str = ""
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
@@ -44,8 +58,8 @@ class Settings(BaseSettings):
         """
         Refuse to start in production with a missing or placeholder SECRET_KEY.
 
-        SECRET_KEY signs admin session cookies. Falling back to a known default
-        would let anyone forge an admin session, so this fails loudly instead.
+        SECRET_KEY signs admin/user sessions and CSRF tokens and salts stored IP
+        hashes. Falling back to a known default would let anyone forge sessions.
         """
         if self.is_production and (
             not self.secret_key
@@ -68,6 +82,56 @@ class Settings(BaseSettings):
                 "reset on every deploy. Set DATABASE_URL to a PostgreSQL URL:\n"
                 "  postgresql+asyncpg://user:password@host:5432/dbname"
             )
+
+        if self.is_production:
+            missing_mail = [
+                name for name, value in (
+                    ("SMTP_HOST", self.smtp_host),
+                    ("SMTP_USERNAME", self.smtp_username),
+                    ("SMTP_PASSWORD", self.smtp_password),
+                    ("EMAIL_FROM", self.email_from),
+                    ("PUBLIC_BASE_URL", self.public_base_url),
+                ) if not value.strip()
+            ]
+            if missing_mail:
+                raise RuntimeError(
+                    "Account recovery email is part of the production account feature. "
+                    "Configure these settings before production startup: "
+                    + ", ".join(missing_mail)
+                )
+            public_url = urlsplit(self.public_base_url.strip())
+            try:
+                public_url.port
+            except ValueError as exc:
+                raise RuntimeError("PUBLIC_BASE_URL has an invalid port.") from exc
+            if (
+                public_url.scheme.lower() != "https"
+                or not public_url.hostname
+                or public_url.username
+                or public_url.password
+                or public_url.path not in {"", "/"}
+                or public_url.query
+                or public_url.fragment
+            ):
+                raise RuntimeError(
+                    "PUBLIC_BASE_URL must be an HTTPS origin without credentials, path, "
+                    "query, or fragment (for example, https://radar.example)."
+                )
+            email_from = self.email_from.strip()
+            sender_address = parseaddr(email_from)[1]
+            local_part, separator, domain = sender_address.rpartition("@")
+            if (
+                any(char in email_from for char in "\r\n")
+                or not separator
+                or not local_part
+                or "." not in domain
+                or any(char.isspace() for char in sender_address)
+            ):
+                raise RuntimeError("EMAIL_FROM must be a valid email address or display-name address.")
+            if not self.smtp_starttls:
+                raise RuntimeError(
+                    "SMTP_STARTTLS must be enabled in production to protect account-email credentials."
+                )
 
 
 settings = Settings()

@@ -1,70 +1,83 @@
-"""
-Manual API tester for the community reports endpoint.
-Uses httpx (already installed) — no curl needed.
+"""Manual authenticated API tester for community reports.
 
-Run: python -m scripts.test_reports_api
+Run against an app backed by an isolated QA database. By default this script
+only verifies that signed-out requests are rejected (no database writes).
+For authenticated tests, set RADAR_TEST_EMAIL and RADAR_TEST_PASSWORD. To run
+cases that create permanent report rows, also set RADAR_ALLOW_TEST_WRITES=YES.
 """
 import asyncio
+
 import httpx
 
+try:
+    from scripts.api_test_support import login_and_csrf, test_writes_allowed
+except ModuleNotFoundError:
+    from api_test_support import login_and_csrf, test_writes_allowed
 
-BASE = "http://127.0.0.1:8000/api/reports"
 
-
-async def post(client: httpx.AsyncClient, label: str, payload: dict) -> None:
-    print(f"\n=== {label} ===")
-    try:
-        r = await client.post(BASE, json=payload)
-        print(f"Status: {r.status_code}")
-        try:
-            print(f"Body:   {r.json()}")
-        except Exception:
-            print(f"Body:   {r.text}")
-    except httpx.HTTPError as e:
-        print(f"HTTP error: {type(e).__name__}: {e}")
+BASE = "http://127.0.0.1:8000"
 
 
 async def main() -> None:
-    async with httpx.AsyncClient(timeout=30.0) as client:
-        # Test 1 — valid submission
-        await post(client, "Test 1 — Valid submission", {
+    async with httpx.AsyncClient(base_url=BASE, timeout=30.0) as client:
+        headers = await login_and_csrf(client)
+        payload = {
             "opportunity_id": 1,
             "report_type": "payment_received",
             "body": "Received my commission within two days, no issues at all.",
-            "display_name": "TestUser",
-        })
+        }
 
-        # Test 2 — rate limit (same IP, immediate)
-        await post(client, "Test 2 — Rate limit", {
+        if headers is None:
+            response = await client.post("/api/reports", json=payload)
+            print(f"Signed-out contribution gate: HTTP {response.status_code}")
+            if response.status_code != 401:
+                raise SystemExit("Expected HTTP 401; no account-gate test passed.")
+            print("PASS — signed-out requests cannot create a report.")
+            print("For authorized checks, set RADAR_TEST_EMAIL and RADAR_TEST_PASSWORD.")
+            return
+
+        if not test_writes_allowed():
+            response = await client.post(
+                "/api/reports",
+                json={**payload, "report_type": "not-a-real-type"},
+                headers=headers,
+            )
+            print(f"Authenticated non-writing validation check: HTTP {response.status_code}")
+            if response.status_code != 400:
+                raise SystemExit("Expected HTTP 400 for an invalid report type.")
+            print("PASS — authenticated API and CSRF validation are active; no row was written.")
+            print("Set RADAR_ALLOW_TEST_WRITES=YES only for an isolated QA database to run write cases.")
+            return
+
+        async def post(label: str, data: dict) -> httpx.Response:
+            print(f"\n=== {label} ===")
+            response = await client.post("/api/reports", json=data, headers=headers)
+            print(f"Status: {response.status_code}\nBody:   {response.text}")
+            return response
+
+        await post("Valid report (writes one row)", payload)
+        await post("Rate limit", {
             "opportunity_id": 1,
             "report_type": "payment_received",
-            "body": "Second submission quickly, should hit rate limit.",
+            "body": "A second report to confirm the short rate limit.",
         })
-
-        # Test 3 — honeypot
-        await post(client, "Test 3 — Honeypot", {
+        await post("Honeypot", {
             "opportunity_id": 1,
             "report_type": "payment_received",
-            "body": "This is a bot submission attempt.",
+            "body": "Bot report attempt for the honeypot test.",
             "website": "http://spam.example",
         })
-
-        # Test 4 — invalid report type
-        await post(client, "Test 4 — Invalid report type", {
+        await post("Invalid report type", {
             "opportunity_id": 1,
             "report_type": "hacked_type",
             "body": "Testing invalid report type value.",
         })
-
-        # Test 5 — short body (should 422)
-        await post(client, "Test 5 — Short body", {
+        await post("Short body", {
             "opportunity_id": 1,
             "report_type": "payment_received",
             "body": "short",
         })
-
-        # Test 6 — script tag sanitization (should succeed but strip tags)
-        await post(client, "Test 6 — Script tag sanitization", {
+        await post("Script-tag sanitization", {
             "opportunity_id": 1,
             "report_type": "suspicious_activity",
             "body": "<script>alert('xss')</script>Real report text here about the platform.",

@@ -12,6 +12,7 @@ from app.config import settings
 from app.database import get_session
 from app.models import (
     AdminUser,
+    User,
     Opportunity,
     Category,
     CommunityReport,
@@ -48,7 +49,9 @@ router = APIRouter(prefix=settings.admin_url_prefix, tags=["admin"])
 
 async def verify_csrf(request: Request) -> None:
     form = await request.form()
-    if not validate_csrf_token(form.get(CSRF_FORM_FIELD)):
+    if not validate_csrf_token(
+        form.get(CSRF_FORM_FIELD), request.state.csrf_nonce
+    ):
         raise HTTPException(
             status_code=403,
             detail="Your session expired or the form was not submitted from Radar. Reload the page and try again.",
@@ -908,6 +911,13 @@ async def submissions_list(
         query = query.where(Submission.status == SubmissionStatus(current_status))
 
     submissions = (await session.execute(query)).scalars().all()
+    linked_user_ids = {row.user_id for row in submissions if row.user_id is not None}
+    linked_users = {}
+    if linked_user_ids:
+        linked_users = {
+            user.id: user
+            for user in (await session.execute(select(User).where(User.id.in_(linked_user_ids)))).scalars().all()
+        }
 
     counts = {"total": 0, "unread": 0}
     for k in SubmissionKind:
@@ -924,6 +934,7 @@ async def submissions_list(
             "request": request,
             "admin": admin,
             "submissions": submissions,
+            "linked_users": linked_users,
             "current_kind": current_kind,
             "current_status": current_status,
             "counts": counts,
@@ -959,4 +970,47 @@ async def submission_update(
 
     return RedirectResponse(
         url=f"{settings.admin_url_prefix}/submissions?updated=1", status_code=303
+    )
+
+
+# ---------------------------------------------------------------------------
+# Ordinary-user management. Admin credentials and sessions remain separate.
+# ---------------------------------------------------------------------------
+@router.get("/users", response_class=HTMLResponse)
+async def users_list(
+    request: Request,
+    admin: AdminUser = Depends(current_admin),
+    session: AsyncSession = Depends(get_session),
+    q: str = "",
+):
+    search = (q or "").strip()[:100]
+    query = select(User).order_by(User.created_at.desc()).limit(200)
+    if search:
+        pattern = f"%{search}%"
+        query = query.where(or_(User.email.ilike(pattern), User.display_name.ilike(pattern)))
+    users = (await session.execute(query)).scalars().all()
+    total = (await session.execute(select(func.count(User.id)))).scalar_one()
+    return templates.TemplateResponse(
+        "admin/users.html",
+        {"request": request, "admin": admin, "users": users, "query": search, "total": total},
+    )
+
+
+@router.post("/users/{user_id}/toggle")
+async def user_toggle(
+    user_id: int,
+    admin: AdminUser = Depends(current_admin),
+    session: AsyncSession = Depends(get_session),
+    _csrf: None = Depends(verify_csrf),
+):
+    user = await session.get(User, user_id)
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    user.is_active = not user.is_active
+    user.session_version += 1  # invalidate all current sessions on either state change
+    user.updated_at = datetime.now(timezone.utc)
+    session.add(user)
+    await session.commit()
+    return RedirectResponse(
+        url=f"{settings.admin_url_prefix}/users?updated=1", status_code=303
     )

@@ -36,8 +36,8 @@ async def send_account_email(to_address: str, subject: str, text_body: str) -> N
     if not settings.smtp_host:
         if settings.is_production:
             raise RuntimeError("SMTP is not configured for account email.")
-        logger.info(
-            "Development-only account email to %s\nSubject: %s\n\n%s",
+        logger.warning(
+            "DEVELOPMENT ONLY — no email was sent. Account email to %s\nSubject: %s\n\n%s",
             to_address,
             subject,
             text_body,

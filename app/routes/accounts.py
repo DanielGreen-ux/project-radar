@@ -440,8 +440,14 @@ async def request_email_change(request: Request, session: AsyncSession = Depends
         return _render(request, "profile", status_code=503, user=user,
                        error="We could not send the confirmation email right now. Please try again later.",
                        message=None)
-    return _render(request, "profile", user=user, error=None,
-                   message="Check the new address for a confirmation link. Your account email has not changed yet.")
+    if settings.smtp_host:
+        message = "Check the new address for a confirmation link. Your account email has not changed yet."
+    else:
+        message = (
+            "No email was sent in this development run. The confirmation link is in the "
+            "app server console. Your account email has not changed yet."
+        )
+    return _render(request, "profile", user=user, error=None, message=message)
 
 
 @router.post("/profile/send-verification", response_class=HTMLResponse)
@@ -479,8 +485,14 @@ async def send_verification(request: Request, session: AsyncSession = Depends(ge
         return _render(request, "profile", status_code=503, user=user,
                        error="We could not send the verification email right now. Please try again later.",
                        message=None)
-    return _render(request, "profile", user=user, error=None,
-                   message="Check your inbox for a verification link. You can still contribute while unverified.")
+    if settings.smtp_host:
+        message = "Check your inbox for a verification link. You can still contribute while unverified."
+    else:
+        message = (
+            "No email was sent in this development run. The verification link is in the "
+            "app server console. You can still contribute while unverified."
+        )
+    return _render(request, "profile", user=user, error=None, message=message)
 
 
 @router.get("/email-action", response_class=HTMLResponse)
@@ -579,6 +591,8 @@ async def forgot_password_submit(
 
     # Always return the same confirmation so an address cannot be probed for account existence.
     generic = "If an active account uses that address, a recovery link will be sent shortly."
+    if not settings.smtp_host and not settings.is_production:
+        generic += " In development without SMTP, any generated link is printed in the app server console."
     try:
         email = normalize_email(email_raw)
     except ValueError:

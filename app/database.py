@@ -1,6 +1,9 @@
+import asyncio
 import logging
+from pathlib import Path
 
-from sqlmodel import SQLModel
+from alembic import command
+from alembic.config import Config
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession
 from sqlalchemy.orm import sessionmaker
@@ -9,8 +12,9 @@ from app.config import settings
 
 logger = logging.getLogger(__name__)
 
-# Import all models so SQLModel.metadata knows about them
-import app.models # noqa: F401
+# Import all models so SQLModel.metadata is available to Alembic autogenerate.
+import app.models  # noqa: F401
+
 engine = create_async_engine(settings.database_url, echo=False, future=True)
 
 async_session = sessionmaker(
@@ -18,14 +22,15 @@ async_session = sessionmaker(
 )
 
 
-async def _assert_migrations_applied() -> None:
-    """Refuse to serve traffic against an unmigrated schema.
+def _upgrade_development_schema() -> None:
+    """Run the same versioned migrations in development as production."""
+    config_path = Path(__file__).resolve().parent.parent / "alembic.ini"
+    config = Config(str(config_path))
+    command.upgrade(config, "head")
 
-    In production the schema is owned by Alembic. create_all() is deliberately
-    not used there: it would create missing tables but never alter existing
-    ones, which is exactly how `verified_at` went missing from a dev database
-    and had to be patched in with a stopgap ALTER.
-    """
+
+async def _assert_migrations_applied() -> None:
+    """Refuse to serve production traffic against an unversioned schema."""
     try:
         async with engine.connect() as conn:
             current = (
@@ -45,12 +50,16 @@ async def _assert_migrations_applied() -> None:
 
 
 async def init_db() -> None:
-    """Development convenience only — production runs migrations instead."""
+    """Apply Alembic migrations in development; production uses its pre-deploy step."""
     if settings.is_production:
         await _assert_migrations_applied()
         return
-    async with engine.begin() as conn:
-        await conn.run_sync(SQLModel.metadata.create_all)
+
+    # Running create_all() here used to create tables ahead of Alembic. Later
+    # upgrades then failed with "table already exists", while create_all could
+    # never add columns to old tables. Use the versioned migration chain instead.
+    # Run it in a worker thread because Alembic's async env starts its own loop.
+    await asyncio.to_thread(_upgrade_development_schema)
 
 
 async def get_session() -> AsyncSession:

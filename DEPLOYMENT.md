@@ -17,13 +17,13 @@ The Inter typeface is still requested from Google Fonts; that remaining external
 
 ## Existing local database after a schema update
 
-Development startup creates missing tables but does not alter existing tables. After pulling a schema-changing update, stop the app, make a backup copy of the local database, confirm `.env` points to that database, then run this from the repository root before restarting:
+Development startup applies the Alembic migrations. Before the first restart after pulling a schema-changing update, stop the app, make a backup copy of the local database, and confirm `.env` points to that database. You can apply the migration manually from the repository root, or restart the development app to apply it automatically:
 
 ```sh
 python -m alembic upgrade head
 ```
 
-The Phase 2 account migration adds account tables and nullable ownership links; it preserves existing contributions and leaves legacy rows unclaimed. This is a schema migration, not a test-data cleanup.
+The Phase 2 migrations tolerate compatible tables that an older development startup may already have created. They add missing account links without replacing contribution rows; legacy rows remain unclaimed. This is a schema migration, not a test-data cleanup.
 
 ## Railway first deployment
 
@@ -39,7 +39,7 @@ Set these app-service deployment values:
 
 Set `APP_ENV=production`, a unique `SECRET_KEY` of at least 32 characters, and `DATABASE_URL` using Railway's variable reference to the Postgres service. Keep secrets in Railway Variables, never in Git. The production client-IP helper reads Railway's `X-Real-IP` header and does not trust arbitrary `X-Forwarded-For` values. Use the generated Railway domain for the first smoke tests; attach a custom domain after the app and database pass validation.
 
-Phase 2 account recovery uses provider-neutral SMTP. Before production startup, select a transactional email provider and verify the sender domain, then configure `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_STARTTLS`, `EMAIL_FROM`, and `PUBLIC_BASE_URL` in Railway Variables. The current mailer uses authenticated SMTP with STARTTLS; select a provider/port that supports STARTTLS (implicit-TLS-only SMTP is not currently supported). `PUBLIC_BASE_URL` must be the stable HTTPS origin used in one-time recovery links. The application refuses production startup if these account-email settings are incomplete; development uses a local log preview instead.
+Phase 2 account recovery uses provider-neutral SMTP. Before production startup, select a transactional email provider and verify the sender domain, then configure `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_STARTTLS`, `EMAIL_FROM`, and `PUBLIC_BASE_URL` in Railway Variables. The current mailer uses authenticated SMTP with STARTTLS; select a provider/port that supports STARTTLS (implicit-TLS-only SMTP is not currently supported). SMTP delivers the message; `PUBLIC_BASE_URL` only sets the host used inside action links. The application refuses production startup if these account-email settings are incomplete. In development without SMTP, no message is sent; the action link is printed to the app server console.
 
 Password-reset and email-action URLs contain short-lived bearer tokens in their query strings. The start command above disables Uvicorn access logs; also ensure any proxy or host logs do not retain the full query string for these account routes.
 

@@ -34,7 +34,13 @@ from app.services.auth import (
     SESSION_LIFETIME_SECONDS,
 )
 from app.services.slugs import slugify
-from app.services.moderation_audit import record_community_report_status_change
+from app.services.moderation_audit import (
+    MAX_MODERATION_REASON_LENGTH,
+    PLATFORM_CORRECTION_STATUS_TO_SUBMISSION_STATUS,
+    platform_correction_status_for_submission,
+    record_community_report_status_change,
+    record_platform_correction_request_status_change,
+)
 from app.services.reports import client_ip
 from app.templates_config import templates
 
@@ -973,11 +979,15 @@ async def submissions_list(
     session: AsyncSession = Depends(get_session),
     kind: str = "all",
     status: str = "all",
+    error: str = "",
+    submission_id: int | None = None,
 ):
     valid_kinds = {k.value for k in SubmissionKind} | {"all"}
     current_kind = kind if kind in valid_kinds else "all"
     valid_status = {s.value for s in SubmissionStatus} | {"all"}
     current_status = status if status in valid_status else "all"
+    valid_errors = {"reason_required", "reason_too_long", "status_unchanged"}
+    form_error = error if error in valid_errors else ""
 
     query = select(Submission).order_by(Submission.created_at.desc()).limit(200)
     if current_kind != "all":
@@ -993,6 +1003,39 @@ async def submissions_list(
             user.id: user
             for user in (await session.execute(select(User).where(User.id.in_(linked_user_ids)))).scalars().all()
         }
+
+    linked_opportunity_ids = {
+        row.related_opportunity_id for row in submissions if row.related_opportunity_id is not None
+    }
+    linked_opportunities = {}
+    if linked_opportunity_ids:
+        linked_opportunities = {
+            opportunity.id: opportunity
+            for opportunity in (
+                await session.execute(
+                    select(Opportunity).where(Opportunity.id.in_(linked_opportunity_ids))
+                )
+            ).scalars().all()
+        }
+
+    correction_request_ids = {
+        row.id for row in submissions if row.kind == SubmissionKind.DISPUTE and row.id is not None
+    }
+    correction_audit_events = {}
+    if correction_request_ids:
+        events = (
+            await session.execute(
+                select(ModerationAuditEvent)
+                .where(
+                    ModerationAuditEvent.subject_type
+                    == ModerationSubjectType.PLATFORM_CORRECTION_REQUEST.value
+                )
+                .where(ModerationAuditEvent.subject_id.in_(correction_request_ids))
+                .order_by(ModerationAuditEvent.created_at.asc(), ModerationAuditEvent.id.asc())
+            )
+        ).scalars().all()
+        for event in events:
+            correction_audit_events.setdefault(event.subject_id, []).append(event)
 
     counts = {"total": 0, "unread": 0}
     for k in SubmissionKind:
@@ -1010,9 +1053,13 @@ async def submissions_list(
             "admin": admin,
             "submissions": submissions,
             "linked_users": linked_users,
+            "linked_opportunities": linked_opportunities,
+            "correction_audit_events": correction_audit_events,
             "current_kind": current_kind,
             "current_status": current_status,
             "counts": counts,
+            "form_error": form_error,
+            "submission_id": submission_id,
         },
     )
 
@@ -1032,14 +1079,59 @@ async def submission_update(
     if not submission:
         raise HTTPException(status_code=404, detail="Submission not found")
 
-    try:
-        submission.status = SubmissionStatus(status)
-    except ValueError:
-        submission.status = SubmissionStatus.READ
+    if submission.kind == SubmissionKind.DISPUTE:
+        if status not in PLATFORM_CORRECTION_STATUS_TO_SUBMISSION_STATUS:
+            raise HTTPException(status_code=400, detail="Invalid correction request status")
+        try:
+            previous_status = platform_correction_status_for_submission(submission.status)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="Invalid stored correction request status") from exc
+        if status == previous_status:
+            return RedirectResponse(
+                url=(
+                    f"{settings.admin_url_prefix}/submissions?kind=dispute"
+                    f"&submission_id={submission_id}&error=status_unchanged"
+                ),
+                status_code=303,
+            )
 
-    submission.admin_note = (admin_note or "").strip()[:1000] or None
+        reason = (admin_note or "").strip()
+        if not reason:
+            return RedirectResponse(
+                url=(
+                    f"{settings.admin_url_prefix}/submissions?kind=dispute"
+                    f"&submission_id={submission_id}&error=reason_required"
+                ),
+                status_code=303,
+            )
+        if len(reason) > MAX_MODERATION_REASON_LENGTH:
+            return RedirectResponse(
+                url=(
+                    f"{settings.admin_url_prefix}/submissions?kind=dispute"
+                    f"&submission_id={submission_id}&error=reason_too_long"
+                ),
+                status_code=303,
+            )
+
+        try:
+            record_platform_correction_request_status_change(
+                session,
+                submission,
+                new_status=status,
+                actor=f"admin:{admin.username}",
+                reason=reason,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    else:
+        try:
+            submission.status = SubmissionStatus(status)
+        except ValueError:
+            submission.status = SubmissionStatus.READ
+        submission.admin_note = (admin_note or "").strip()[:1000] or None
+        submission.updated_at = datetime.now(timezone.utc)
+
     submission.handled_by = admin.username
-    submission.updated_at = datetime.now(timezone.utc)
     session.add(submission)
     await session.commit()
 

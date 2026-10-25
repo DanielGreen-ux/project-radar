@@ -3,27 +3,31 @@
 {% block legal_title %}Corrections &amp; disputes{% endblock %}
 {% block heading %}Corrections and disputes{% endblock %}
 {% block lede %}
-    How to have something on Radar reviewed, corrected, or taken down — and what to expect back.
+    How to ask Radar to review a listing or community report — and what happens to the request.
 {% endblock %}
 
 {% block sections %}
 <div class="border border-radar-border rounded-lg p-5 bg-radar-panel">
-    <h2 class="text-base font-semibold text-radar-text mb-2">Write to us</h2>
+    <h2 class="text-base font-semibold text-radar-text mb-2">Send a request for review</h2>
     <p class="text-radar-muted">
-        The quickest way is the form — it arrives in the same queue we work from:
+        Use the form to ask us to review a factual correction, changed listing, or community report.
+        It is public and does not require an account or an email address. A report-specific link
+        attaches the request to that report and its listing; for a general listing correction, start
+        from the listing page or choose the listing in the form.
     </p>
     <a href="/feedback?kind=dispute"
        class="inline-flex items-center min-h-[44px] mt-2 px-5 rounded-md bg-radar-accent text-black font-medium text-sm hover:bg-radar-accentSoft">
         Send a correction or dispute
     </a>
     <p class="text-radar-muted mt-3 text-xs">
-        Prefer email, or need to send attachments?
-        <a href="mailto:radar.complaints@gmail.com" class="text-radar-accent hover:underline">radar.complaints@gmail.com</a>
+        Prefer email for a message the form cannot handle?
+        <a href="mailto:radar.complaints@gmail.com" class="text-radar-accent hover:underline">radar.complaints@gmail.com</a>.
+        The form does not accept file attachments yet; link to a public supporting source where possible.
     </p>
-    <p class="text-radar-muted mt-2">
-        Include the listing's URL or the name exactly as it appears on Radar, and say what you
-        believe is wrong. If you can, link to something that supports your position — an official
-        page, a policy document, a notice. We aim to acknowledge within 5 working days.
+    <p class="text-radar-muted mt-3">
+        Requests are stored in Radar's admin review queue. Identity and claims are not verified by
+        submission. Receiving a request does not edit a listing, publish a claim, or hide a report.
+        Email is optional; there is no automated email or status notification, and a reply is not guaranteed.
     </p>
 </div>
 
@@ -31,61 +35,61 @@
     <h2 class="text-base font-semibold text-radar-text mb-2">If you run a platform we list</h2>
     <p class="text-radar-muted">You can ask us to:</p>
     <ul class="text-radar-muted list-disc pl-5 space-y-1.5 mt-2">
-        <li>correct a factual error — a wrong URL, an expired programme, a mistyped requirement;</li>
-        <li>update a listing that has changed — new terms, closed rewards, a rebrand;</li>
-        <li>add your own statement to a listing, so readers see your side next to what we publish;</li>
-        <li>review or remove a community report you believe is false or defamatory;</li>
-        <li>delist an opportunity entirely.</li>
+        <li>correct a factual error — a wrong URL, an expired programme, or a mistyped requirement;</li>
+        <li>review a listing that has changed — new terms, closed rewards, or a rebrand;</li>
+        <li>consider a response or clarification for readers;</li>
+        <li>review a community report you believe is inaccurate; or</li>
+        <li>consider whether a listing should remain on Radar.</li>
     </ul>
     <p class="text-radar-muted mt-3">
-        We will look at the request and reply with what we did and why. Corrections we can verify
-        are made quickly and the verification date on the page is updated, so readers can see it
-        was revisited. We will not remove accurate information because it is unwelcome, and we will
-        not remove something simply because it is critical — but we will always correct what is
-        demonstrably wrong, and we will always let you respond on the record.
+        We assess requests independently and may ask for a public source or further details. We record
+        each review status and its reason. A request alone is not proof of who sent it or whether its
+        claims are correct; it does not automatically change the listing or report. If we make a
+        verified correction, the relevant page is updated through the normal admin process.
     </p>
 </div>
 
 <div class="border border-radar-border rounded-lg p-5 bg-radar-panel">
-    <h2 class="text-base font-semibold text-radar-text mb-2">If a report about your experience is wrong</h2>
+    <h2 class="text-base font-semibold text-radar-text mb-2">If you want to correct a report about your experience</h2>
     <p class="text-radar-muted">
-        If you posted a report and want it edited or withdrawn — because the situation was
-        resolved, or because you made a mistake — email us with the listing and roughly when you
-        posted. We will remove or amend it.
+        Use the form to tell us which listing and report need review, or email us with the listing
+        and roughly when the report appeared. We will review the request; it does not automatically
+        remove or amend the report.
     </p>
     <p class="text-radar-muted mt-2">
-        If you are the author and cannot remember the exact wording, we may ask you for details
-        only the author would know. That is the price of letting people post anonymously: we do
-        not keep anything that identifies you.
+        Reports may be anonymous. We do not keep identifying details about report authors for the
+        purpose of matching later requests, so we may not be able to confirm authorship from a name
+        or email address alone.
     </p>
 </div>
 
 <div class="border border-radar-border rounded-lg p-5 bg-radar-panel">
     <h2 class="text-base font-semibold text-radar-text mb-2">If an automated check is simply wrong</h2>
     <p class="text-radar-muted">
-        Automated results are the ones most likely to be mistaken — a brand-new domain, an
-        unusual certificate, a redirect that looks suspicious and is not. Tell us the URL you
-        checked and what the result claimed, and we will look at it. Genuine false positives are
-        worth fixing, because they make every other warning less believable.
+        Automated results can be mistaken — for example, a new domain, unusual certificate, or
+        redirect may be misunderstood. Tell us the URL and what the result claimed, and we will
+        review it. A correction request does not automatically alter an automated result.
     </p>
 </div>
 
 <div class="border border-radar-border rounded-lg p-5 bg-radar-panel">
     <h2 class="text-base font-semibold text-radar-text mb-2">What we will not do</h2>
     <ul class="text-radar-muted list-disc pl-5 space-y-1.5">
-        <li>Remove a listing, a report or a check result because someone paid us. Nobody can buy a favourable listing here.</li>
-        <li>Remove accurate information about a platform's behaviour simply because the platform objects to it.</li>
-        <li>Publish an unverified accusation as fact. Reports stay labelled as one person's experience.</li>
-        <li>Hand over information about who posted a report. We do not keep anything that identifies authors.</li>
+        <li>Remove or favour a listing because someone paid us. Nobody can buy a favourable listing here.</li>
+        <li>Remove accurate information simply because a platform objects to it.</li>
+        <li>Publish an unverified accusation as fact. Community reports remain labelled as individual experiences.</li>
+        <li>Hide or remove a report just because someone filed a correction request or a flag.</li>
+        <li>Hand over information about who posted an anonymous report; we do not keep identifying details for that purpose.</li>
     </ul>
 </div>
 
 <div class="border border-radar-border rounded-lg p-5 bg-radar-panel">
     <h2 class="text-base font-semibold text-radar-text mb-2">If we have your personal information</h2>
     <p class="text-radar-muted">
-        Requests to access, correct or delete personal information are handled under our
+        Requests to access, correct, or delete personal information are handled under our
         <a href="/privacy" class="text-radar-accent hover:underline">Privacy Policy</a>. Send them
-        to the same address and say clearly that it is a data request.
+        to <a href="mailto:radar.complaints@gmail.com" class="text-radar-accent hover:underline">radar.complaints@gmail.com</a>
+        and say clearly that it is a data request.
     </p>
 </div>
 {% endblock %}

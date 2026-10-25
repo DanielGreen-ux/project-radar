@@ -27,9 +27,9 @@
                 They are not proof of legitimacy or wrongdoing.
             </p>
             <p class="mt-1.5">
-                If a report is inaccurate or missing important context,
-                <a href="/feedback?kind=dispute" class="relative inline-flex items-center min-h-[44px] text-radar-accent hover:underline">tell us here</a>
-                with the report details. We may edit, annotate, or remove reports where warranted.
+                If a report is inaccurate or missing important context, use “Dispute this report” on its card to attach both the report and listing, or
+                <a href="/feedback?kind=dispute" class="relative inline-flex items-center min-h-[44px] text-radar-accent hover:underline">send a listing-level correction request</a>.
+                A request does not automatically hide a report; we review it and may amend or remove information where warranted.
             </p>
         </div>
     </div>
@@ -83,8 +83,8 @@
                                                     {{ report.opportunity_name }} →
                                                 </a>
                                             {% endif %}
-                                            <a href="/feedback?kind=dispute&report={{ report.id }}" class="relative inline-flex items-center min-h-[44px] text-radar-muted hover:text-radar-text">
-                                                Dispute
+                                            <a href="/feedback?kind=dispute&amp;report={{ report.id }}" class="relative inline-flex items-center min-h-[44px] text-radar-muted hover:text-radar-text">
+                                                Dispute this report
                                             </a>
                                         </div>
                                     </div>

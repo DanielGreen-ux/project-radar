@@ -10,6 +10,9 @@ from app.models import (
     ModerationAuditEvent,
     ModerationSubjectType,
     ReportModeration,
+    Submission,
+    SubmissionKind,
+    SubmissionStatus,
 )
 from app.models.types import utcnow
 
@@ -140,4 +143,110 @@ def record_community_report_status_change(
     report.moderator_note = event.reason
     report.updated_at = now
     session.add(report)
+    return event
+
+
+PLATFORM_CORRECTION_STATUS_TO_SUBMISSION_STATUS = {
+    "received": SubmissionStatus.NEW,
+    "under_review": SubmissionStatus.READ,
+    "corrected": SubmissionStatus.ACTIONED,
+    "declined": SubmissionStatus.REJECTED,
+}
+SUBMISSION_STATUS_TO_PLATFORM_CORRECTION_STATUS = {
+    submission_status: correction_status
+    for correction_status, submission_status in PLATFORM_CORRECTION_STATUS_TO_SUBMISSION_STATUS.items()
+}
+
+
+def platform_correction_status_for_submission(status: SubmissionStatus | str) -> str:
+    """Translate the legacy inbox enum into the correction workflow's public states."""
+    try:
+        normalized_status = status if isinstance(status, SubmissionStatus) else SubmissionStatus(status)
+    except ValueError as exc:
+        raise ValueError("Unknown correction request status.") from exc
+    try:
+        return SUBMISSION_STATUS_TO_PLATFORM_CORRECTION_STATUS[normalized_status]
+    except KeyError as exc:
+        raise ValueError("Unknown correction request status.") from exc
+
+
+def platform_correction_request_snapshot(submission: Submission) -> str:
+    """Freeze the request content and target references in the audit stream."""
+    parts = []
+    if submission.related_opportunity_id is not None:
+        parts.append(f"Opportunity ID: {submission.related_opportunity_id}")
+    if submission.related_report_id is not None:
+        parts.append(f"Community report ID: {submission.related_report_id}")
+    if submission.subject:
+        parts.append(f"Subject: {submission.subject}")
+    if submission.opportunity_url:
+        parts.append(f"Related URL: {submission.opportunity_url}")
+    parts.append(f"Message:\n{submission.body}")
+    return "\n".join(parts)
+
+
+def record_initial_platform_correction_request(
+    session: AsyncSession,
+    submission: Submission,
+    actor: str,
+) -> ModerationAuditEvent:
+    """Append the initial `received` event after the request has been flushed."""
+    if submission.id is None:
+        raise ValueError("A correction request must be persisted before it can be audited.")
+    if submission.kind != SubmissionKind.DISPUTE:
+        raise ValueError("Only correction/dispute submissions use the correction audit stream.")
+    if submission.status != SubmissionStatus.NEW:
+        raise ValueError("A new correction request must begin in the received state.")
+
+    return append_moderation_audit_event(
+        session,
+        subject_type=ModerationSubjectType.PLATFORM_CORRECTION_REQUEST,
+        subject_id=submission.id,
+        previous_status=None,
+        new_status="received",
+        actor=actor,
+        reason=None,
+        subject_text_snapshot=platform_correction_request_snapshot(submission),
+        require_reason=False,
+    )
+
+
+def record_platform_correction_request_status_change(
+    session: AsyncSession,
+    submission: Submission,
+    new_status: str,
+    actor: str,
+    reason: str,
+) -> ModerationAuditEvent:
+    """Update an inbox request and append a reasoned event in the same transaction."""
+    if submission.id is None:
+        raise ValueError("A correction request must be persisted before it can be audited.")
+    if submission.kind != SubmissionKind.DISPUTE:
+        raise ValueError("Only correction/dispute submissions use the correction audit stream.")
+
+    normalized_new_status = (new_status or "").strip().lower()
+    next_submission_status = PLATFORM_CORRECTION_STATUS_TO_SUBMISSION_STATUS.get(
+        normalized_new_status
+    )
+    if next_submission_status is None:
+        raise ValueError("Unknown correction request status.")
+
+    previous_status = platform_correction_status_for_submission(submission.status)
+    if previous_status == normalized_new_status:
+        raise ValueError("The correction request already has that status.")
+
+    event = append_moderation_audit_event(
+        session,
+        subject_type=ModerationSubjectType.PLATFORM_CORRECTION_REQUEST,
+        subject_id=submission.id,
+        previous_status=previous_status,
+        new_status=normalized_new_status,
+        actor=actor,
+        reason=reason,
+        subject_text_snapshot=platform_correction_request_snapshot(submission),
+        require_reason=True,
+    )
+    submission.status = next_submission_status
+    submission.updated_at = event.created_at
+    session.add(submission)
     return event

@@ -36,7 +36,7 @@ class Submission(SQLModel, table=True):
     __tablename__ = "submissions"
 
     id: Optional[int] = Field(default=None, primary_key=True)
-    # Nullable for historical rows created before accounts existed.
+    # Nullable for historical rows and for intentionally anonymous correction requests.
     user_id: Optional[int] = Field(
         default=None,
         sa_column=Column(

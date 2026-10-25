@@ -174,7 +174,7 @@ def main() -> None:
         assert {
             table: qa_row_count(table) for table in baseline_counts
         } == baseline_counts
-        print("PASS — account routes and all three public contribution paths are blocked without writing rows; public and admin surfaces remain available")
+        print("PASS — account routes and account-required contribution writes are blocked without adding rows; public and admin surfaces remain available")
 
         # Re-enable without touching the database: the existing session and profile return.
         settings.accounts_enabled = True

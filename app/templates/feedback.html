@@ -5,8 +5,8 @@
 {% block content %}
 {% set copy = {
     'feedback': ('Send feedback', 'Something broken, confusing, or missing? Tell us. It goes straight to the person who maintains Radar.'),
-    'dispute':  ('Corrections and disputes', 'If a listing or a community report is inaccurate, tell us here. We read every message.'),
-    'opportunity': ('Suggest an opportunity', 'Know something worth listing? Send it in. Everything is reviewed by hand before it appears.'),
+    'dispute':  ('Corrections and disputes', 'Ask us to review a listing or a community report. Requests are stored for human review.'),
+    'opportunity': ('Suggest an opportunity', 'Know something worth listing? Send it in. Everything is reviewed by hand before it appears.')
 } %}
 {% set heading, lede = copy.get(kind.value, copy['feedback']) %}
 
@@ -17,10 +17,10 @@
         <p class="text-radar-muted text-sm">{{ lede }}</p>
     </header>
 
-    {% if not settings.accounts_enabled %}
+    {% if not settings.accounts_enabled and kind.value != 'dispute' %}
         <div class="border border-radar-border rounded-lg p-6 bg-radar-panel">
             <h2 class="text-lg font-semibold text-radar-text mb-2">Contributions are temporarily paused</h2>
-            <p class="text-sm text-radar-muted">Radar is in public-only mode while account email is being prepared. Sign-up, sign-in and new contributions are unavailable for now. Existing account information and previously submitted messages are not deleted by this setting.</p>
+            <p class="text-sm text-radar-muted">Radar is in public-only mode while account email is being prepared. Sign-up, sign-in and account-required contributions are unavailable for now. Existing account information and previously submitted messages are not deleted by this setting.</p>
             <div class="flex flex-wrap gap-3 mt-5">
                 <a href="/" class="inline-flex items-center min-h-[44px] px-4 rounded-md bg-radar-accent text-black font-medium text-sm hover:bg-radar-accentSoft">Browse Radar</a>
                 <a href="/checker" class="inline-flex items-center min-h-[44px] px-4 rounded-md border border-radar-border text-sm hover:border-radar-accent">Use the Checker</a>
@@ -41,8 +41,10 @@
                 </p>
             {% elif kind.value == 'dispute' %}
                 <p class="text-sm text-radar-muted mt-3">
-                    We aim to respond within 5 working days. If we change or remove anything, the
-                    date on the affected page is updated so readers can see it was revisited.
+                    It is recorded for admin review. The requester and claims are unverified; receipt
+                    does not automatically edit a listing or hide a community report. No automated
+                    email or status notification is sent. If you provided a contact email, it gives
+                    Radar a way to reach you, but a reply is not guaranteed.
                 </p>
             {% endif %}
             <p class="text-sm text-radar-muted mt-3">
@@ -57,7 +59,7 @@
     {% elif auth_required %}
         <div class="border border-radar-accent/40 rounded-lg p-6 bg-radar-accent/5">
             <h2 class="text-lg font-semibold text-radar-text mb-2">Sign in to contribute</h2>
-            <p class="text-sm text-radar-muted">An account is required before you can send feedback, corrections, disputes, or opportunity suggestions. Your message is not saved until you submit it while signed in.</p>
+            <p class="text-sm text-radar-muted">An account is required before you can send general feedback or suggest an opportunity. Correction and dispute requests remain public and do not require an account.</p>
             <div class="flex flex-wrap gap-3 mt-5">
                 <a href="/account/register?next={{ auth_next | urlencode }}" class="inline-flex items-center min-h-[44px] px-4 rounded-md bg-radar-accent text-black font-medium text-sm hover:bg-radar-accentSoft">Create account</a>
                 <a href="/account/login?next={{ auth_next | urlencode }}" class="inline-flex items-center min-h-[44px] px-4 rounded-md border border-radar-border text-sm hover:border-radar-accent">Sign in</a>
@@ -100,11 +102,36 @@
             {% endif %}
 
             {% if kind.value == 'dispute' %}
+                {% if related_report_id %}
+                    <div class="rounded-md border border-radar-border bg-radar-bg/50 p-3">
+                        <div class="text-xs text-radar-muted">Request about community report #{{ related_report_id }}</div>
+                        {% if selected_opportunity %}
+                            <a href="/opportunities/{{ selected_opportunity.slug }}#reports" class="inline-flex min-h-[44px] items-center text-sm text-radar-accent hover:underline">
+                                {{ selected_opportunity.name }} — listing and report linked
+                            </a>
+                            <input type="hidden" name="related_opportunity_id" value="{{ selected_opportunity.id }}" />
+                        {% else %}
+                            <p class="text-sm text-red-400">The linked listing could not be loaded. Please go back and try again.</p>
+                        {% endif %}
+                    </div>
+                {% else %}
+                    <div>
+                        <label for="related_opportunity_id" class="block text-xs text-radar-muted mb-1">Radar listing <span class="text-red-400">*</span></label>
+                        <select id="related_opportunity_id" name="related_opportunity_id" required
+                                class="w-full bg-radar-bg border border-radar-border rounded-md px-3 py-2 text-sm min-h-[44px] focus:border-radar-accent outline-none">
+                            <option value="">Choose the listing this request concerns</option>
+                            {% for item in opportunities %}
+                                <option value="{{ item.id }}" {{ 'selected' if related_opportunity_id == item.id else '' }}>{{ item.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <p class="text-xs text-radar-muted mt-1">For a report-specific request, use the report’s “Dispute” link so both the report and its listing are attached.</p>
+                    </div>
+                {% endif %}
                 <div>
-                    <label for="opportunity_url" class="block text-xs text-radar-muted mb-1">Which listing?</label>
+                    <label for="opportunity_url" class="block text-xs text-radar-muted mb-1">Specific URL involved (optional)</label>
                     <input id="opportunity_url" name="opportunity_url" type="text" inputmode="url" maxlength="500"
                            value="{{ values.get('opportunity_url', opportunity_url or '') }}"
-                           placeholder="https://... or the listing name"
+                           placeholder="https://..."
                            class="w-full bg-radar-bg border border-radar-border rounded-md px-3 py-2 text-sm min-h-[44px] focus:border-radar-accent outline-none" />
                 </div>
             {% endif %}
@@ -113,7 +140,7 @@
                 <label for="subject" class="block text-xs text-radar-muted mb-1">Subject</label>
                 <input id="subject" name="subject" type="text" maxlength="200"
                        value="{{ values.get('subject', '') }}"
-                       placeholder="{{ {'feedback': 'Short summary', 'dispute': 'What is wrong?', 'opportunity': 'Anything else worth knowing'}.get(kind.value, 'Short summary') }}"
+                       placeholder="{{ {'feedback': 'Short summary', 'dispute': 'What needs review?', 'opportunity': 'Anything else worth knowing'}.get(kind.value, 'Short summary') }}"
                        class="w-full bg-radar-bg border border-radar-border rounded-md px-3 py-2 text-sm min-h-[44px] focus:border-radar-accent outline-none" />
             </div>
 
@@ -124,7 +151,7 @@
                 {% set body_placeholder = {
                     'feedback': 'What happened, and where?',
                     'dispute': 'What is inaccurate, and what should it say instead?',
-                    'opportunity': 'What is it, who can take part, and when does it end?',
+                    'opportunity': 'What is it, who can take part, and when does it end?'
                 } %}
                 <textarea id="body" name="body" rows="7" required minlength="{{ min_body }}" maxlength="{{ max_body }}"
                           placeholder="{{ body_placeholder.get(kind.value, body_placeholder['feedback']) }}"
@@ -136,12 +163,21 @@
                 <label for="contact_email" class="block text-xs text-radar-muted mb-1">Email (optional)</label>
                 <input id="contact_email" name="contact_email" type="email" maxlength="200"
                        value="{{ values.get('contact_email', '') }}"
-                       placeholder="Only if you want a reply"
+                       placeholder="Only if you want Radar to contact you"
                        class="w-full bg-radar-bg border border-radar-border rounded-md px-3 py-2 text-sm min-h-[44px] focus:border-radar-accent outline-none" />
                 <p class="text-xs text-radar-muted mt-1">
-                    We keep it only to reply to this message. You can leave it blank and still send.
+                    We keep it only with this request. Leaving it blank does not prevent submission;
+                    without it, Radar cannot reply directly.
                 </p>
             </div>
+
+            {% if kind.value == 'dispute' %}
+                <p class="text-xs text-radar-muted border-l-2 border-radar-accent/50 pl-3">
+                    Requester identity and claims are not verified. Sending this request does not
+                    automatically edit the listing or hide a community report. The request is stored
+                    for human review; no production email service is required.
+                </p>
+            {% endif %}
 
             <div class="flex flex-wrap items-center gap-3 pt-1">
                 <button type="submit" class="inline-flex items-center min-h-[44px] px-5 rounded-md bg-radar-accent text-black font-medium text-sm hover:bg-radar-accentSoft">

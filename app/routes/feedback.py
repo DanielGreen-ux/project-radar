@@ -1,9 +1,9 @@
 """The public feedback form.
 
-One form, three intents (feedback / correction or dispute / opportunity
-suggestion) chosen by a `kind` query parameter so the links elsewhere on the
-site can land on the right wording. Nothing submitted here is published: it
-all goes to the admin console.
+One form handles feedback, correction/dispute requests, and opportunity
+suggestions. Correction requests are intentionally public and anonymous: they
+are stored for human review even when account access is paused. Nothing
+submitted here is published or changes a listing/report automatically.
 """
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -14,7 +14,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.templates_config import templates
 from app.config import settings
 from app.database import get_session
-from app.models import Submission, SubmissionKind, Opportunity
+from app.models import (
+    CommunityReport,
+    Opportunity,
+    Submission,
+    SubmissionKind,
+)
 from app.services.user_auth import get_request_user
 from app.services.account_dependencies import ACCOUNTS_DISABLED_DETAIL
 from app.services.csrf import validate_csrf_token, CSRF_FORM_FIELD
@@ -31,6 +36,7 @@ from app.services.submissions import (
     MIN_BODY,
     MAX_BODY,
 )
+from app.services.moderation_audit import record_initial_platform_correction_request
 
 router = APIRouter()
 
@@ -44,6 +50,20 @@ def _coerce_kind(raw: str | None) -> SubmissionKind:
     return SubmissionKind.FEEDBACK
 
 
+def _positive_form_id(raw: str | None, label: str) -> int | None:
+    candidate = (raw or "").strip()
+    if not candidate:
+        return None
+    if not candidate.isdecimal() or int(candidate) <= 0:
+        raise SubmissionError(f"Choose a valid {label}.")
+    return int(candidate)
+
+
+async def _opportunity_choices(session: AsyncSession) -> list[Opportunity]:
+    result = await session.execute(select(Opportunity).order_by(Opportunity.name))
+    return result.scalars().all()
+
+
 def _render(request: Request, kind: SubmissionKind, status_code: int = 200, **extra):
     return templates.TemplateResponse(
         "feedback.html",
@@ -53,7 +73,11 @@ def _render(request: Request, kind: SubmissionKind, status_code: int = 200, **ex
             "kind_label": describe_kind(kind),
             "min_body": MIN_BODY,
             "max_body": MAX_BODY,
-            "auth_required": get_request_user(request) is None,
+            # Corrections/disputes have a public anonymous path by design.
+            "auth_required": (
+                kind is not SubmissionKind.DISPUTE
+                and get_request_user(request) is None
+            ),
             "auth_next": request.url.path + ("?" + request.url.query if request.url.query else ""),
             **extra,
         },
@@ -66,24 +90,75 @@ async def feedback_form(
     request: Request,
     kind: str | None = None,
     report: int | None = None,
+    opportunity_id: int | None = None,
     opportunity: str | None = None,
+    session: AsyncSession = Depends(get_session),
 ):
     submission_kind = _coerce_kind(kind)
-
-    # Pre-fill what we already know, so the sender does not retype it.
-    related_report_id = report
+    related_report_id = None
+    related_opportunity_id = None
+    selected_opportunity = None
+    opportunities: list[Opportunity] = []
     opportunity_url = (opportunity or "").strip()
 
-    prefill_subject = ""
-    if related_report_id:
-        prefill_subject = f"Dispute about report #{related_report_id}"
+    if submission_kind is SubmissionKind.DISPUTE:
+        if report is not None:
+            report_row = await session.get(CommunityReport, report)
+            if report_row is None:
+                raise HTTPException(status_code=404, detail="Community report not found")
+            if opportunity_id is not None and opportunity_id != report_row.opportunity_id:
+                raise HTTPException(
+                    status_code=400,
+                    detail="The selected report does not belong to that listing.",
+                )
+            related_report_id = report_row.id
+            related_opportunity_id = report_row.opportunity_id
+        else:
+            related_opportunity_id = opportunity_id
+
+        opportunities = await _opportunity_choices(session)
+        if related_opportunity_id is not None:
+            selected_opportunity = await session.get(Opportunity, related_opportunity_id)
+            if selected_opportunity is None:
+                raise HTTPException(status_code=404, detail="Opportunity not found")
+            if not opportunity_url:
+                opportunity_url = selected_opportunity.official_url or ""
+        elif opportunity_url:
+            # Keep old URL-prefilled links useful when the URL exactly identifies
+            # one of Radar's stored listing URLs; the submitted ID is still checked
+            # again on POST.
+            try:
+                normalized_url = clean_url(opportunity_url).rstrip("/").casefold()
+            except SubmissionError:
+                normalized_url = ""
+            if normalized_url:
+                selected_opportunity = next(
+                    (
+                        item
+                        for item in opportunities
+                        if (item.official_url or "").rstrip("/").casefold() == normalized_url
+                    ),
+                    None,
+                )
+                if selected_opportunity is not None:
+                    related_opportunity_id = selected_opportunity.id
+
+    if related_report_id is not None:
+        prefill_subject = f"Review request about community report #{related_report_id}"
+    elif selected_opportunity is not None:
+        prefill_subject = f"Correction request for {selected_opportunity.name}"
     elif opportunity_url:
-        prefill_subject = f"Correction for {opportunity_url}"
+        prefill_subject = f"Correction request about {opportunity_url}"
+    else:
+        prefill_subject = ""
 
     return _render(
         request,
         submission_kind,
         related_report_id=related_report_id,
+        related_opportunity_id=related_opportunity_id,
+        selected_opportunity=selected_opportunity,
+        opportunities=opportunities,
         opportunity_url=opportunity_url,
         values={"subject": prefill_subject},
         error=None,
@@ -96,12 +171,24 @@ async def feedback_submit(
     request: Request,
     session: AsyncSession = Depends(get_session),
 ):
-    if not settings.accounts_enabled:
-        raise HTTPException(status_code=503, detail=ACCOUNTS_DISABLED_DETAIL)
-
     form = await request.form()
     user = get_request_user(request)
     submission_kind = _coerce_kind(form.get("kind"))
+
+    # Public-only mode still permits the pre-launch correction/dispute intake;
+    # all other contribution types remain account-dependent.
+    if not settings.accounts_enabled and submission_kind is not SubmissionKind.DISPUTE:
+        raise HTTPException(status_code=503, detail=ACCOUNTS_DISABLED_DETAIL)
+
+    opportunities = (
+        await _opportunity_choices(session)
+        if submission_kind is SubmissionKind.DISPUTE
+        else []
+    )
+    related_report_id = None
+    related_opportunity_id = None
+    selected_opportunity = None
+    opportunity_url = (form.get("opportunity_url") or "").strip()
 
     # Every field is echoed back on error: retyping a long message because of a
     # typo in the email address is the fastest way to lose a submission.
@@ -109,7 +196,7 @@ async def feedback_submit(
         "subject": (form.get("subject") or "").strip(),
         "body": (form.get("body") or "").strip(),
         "contact_email": (form.get("contact_email") or "").strip(),
-        "opportunity_url": (form.get("opportunity_url") or "").strip(),
+        "opportunity_url": opportunity_url,
         "proposed_name": (form.get("proposed_name") or "").strip(),
         "proposed_url": (form.get("proposed_url") or "").strip(),
     }
@@ -118,15 +205,18 @@ async def feedback_submit(
         return _render(
             request,
             submission_kind,
-            related_report_id=form.get("related_report_id") or None,
-            opportunity_url=values["opportunity_url"],
+            related_report_id=related_report_id,
+            related_opportunity_id=related_opportunity_id,
+            selected_opportunity=selected_opportunity,
+            opportunities=opportunities,
+            opportunity_url=opportunity_url,
             values=values,
             error=message,
             sent=False,
             status_code=status_code,
         )
 
-    if not user:
+    if not user and submission_kind is not SubmissionKind.DISPUTE:
         return fail("Sign in or create an account before sending a contribution.", status_code=401)
 
     token = form.get(CSRF_FORM_FIELD) or ""
@@ -154,16 +244,54 @@ async def feedback_submit(
             if not proposed_url:
                 raise SubmissionError("Where does this opportunity live? A link is required.")
         elif submission_kind is SubmissionKind.DISPUTE:
-            opportunity_url = clean_url(values["opportunity_url"])
-            if not opportunity_url and not form.get("related_report_id"):
-                raise SubmissionError(
-                    "Which listing or report is this about? A link helps us find it."
+            related_report_id = _positive_form_id(
+                form.get("related_report_id"), "community report"
+            )
+            submitted_opportunity_id = _positive_form_id(
+                form.get("related_opportunity_id"), "Radar listing"
+            )
+            if related_report_id is not None:
+                report_row = await session.get(CommunityReport, related_report_id)
+                if report_row is None:
+                    raise SubmissionError("That community report could not be found.")
+                related_opportunity_id = report_row.opportunity_id
+                if (
+                    submitted_opportunity_id is not None
+                    and submitted_opportunity_id != related_opportunity_id
+                ):
+                    raise SubmissionError("The selected listing does not match that report.")
+            else:
+                related_opportunity_id = submitted_opportunity_id
+
+            if related_opportunity_id is None and values["opportunity_url"]:
+                candidate_url = clean_url(values["opportunity_url"])
+                related_opportunity_id = next(
+                    (
+                        item.id
+                        for item in opportunities
+                        if (item.official_url or "").rstrip("/").casefold()
+                        == candidate_url.rstrip("/").casefold()
+                    ),
+                    None,
                 )
+
+            if related_opportunity_id is None:
+                raise SubmissionError("Choose the Radar listing this request is about.")
+            selected_opportunity = await session.get(Opportunity, related_opportunity_id)
+            if selected_opportunity is None:
+                raise SubmissionError("That Radar listing could not be found. Please choose it again.")
+
+            # A report request is always linked to the report's own listing,
+            # regardless of the hidden form value supplied by the browser.
+            if related_report_id is not None and selected_opportunity.id != related_opportunity_id:
+                raise SubmissionError("The selected listing does not match that report.")
+
+            opportunity_url = clean_url(values["opportunity_url"]) or ""
 
         ip_hash = hash_ip(client_ip(request))
         # Duplicate first: "you already sent this" is more useful than "slow down".
         await check_duplicate(session, ip_hash, body)
-        await check_rate_limit(session, ip_hash, user.id)
+        await check_rate_limit(session, ip_hash, user.id if user else None)
 
         # Suggesting something already listed is the commonest wasted message.
         if submission_kind is SubmissionKind.OPPORTUNITY:
@@ -175,16 +303,19 @@ async def feedback_submit(
                 )
 
         submission = Submission(
-            user_id=user.id,
+            user_id=user.id if user else None,
             kind=submission_kind,
             subject=subject,
             body=body,
             contact_email=email or None,
-            opportunity_url=(clean_url(values["opportunity_url"]) or None)
+            opportunity_url=opportunity_url or None
             if submission_kind is SubmissionKind.DISPUTE
             else None,
-            related_report_id=int(form["related_report_id"])
-            if (form.get("related_report_id") or "").isdigit()
+            related_opportunity_id=related_opportunity_id
+            if submission_kind is SubmissionKind.DISPUTE
+            else None,
+            related_report_id=related_report_id
+            if submission_kind is SubmissionKind.DISPUTE
             else None,
             proposed_name=values["proposed_name"] or None
             if submission_kind is SubmissionKind.OPPORTUNITY
@@ -194,6 +325,10 @@ async def feedback_submit(
             user_agent=(request.headers.get("user-agent", "") or "")[:500],
         )
         session.add(submission)
+        await session.flush()
+        if submission_kind is SubmissionKind.DISPUTE:
+            actor = f"public:account:{user.id}" if user else "public:anonymous"
+            record_initial_platform_correction_request(session, submission, actor=actor)
         await session.commit()
         await session.refresh(submission)
 
@@ -203,7 +338,7 @@ async def feedback_submit(
         await session.rollback()
         return fail(
             "Something went wrong on our side and your message was not saved. "
-            "Please try again, or email us directly.",
+            "Please try again later; the request form does not rely on email.",
             status_code=500,
         )
 
@@ -211,6 +346,9 @@ async def feedback_submit(
         request,
         submission_kind,
         related_report_id=None,
+        related_opportunity_id=None,
+        selected_opportunity=None,
+        opportunities=opportunities,
         opportunity_url="",
         values={},
         error=None,
@@ -227,6 +365,9 @@ async def feedback_sent(request: Request):
         request,
         SubmissionKind.FEEDBACK,
         related_report_id=None,
+        related_opportunity_id=None,
+        selected_opportunity=None,
+        opportunities=[],
         opportunity_url="",
         values={},
         error=None,

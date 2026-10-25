@@ -2,12 +2,15 @@
 {% block title %}Submissions — Radar Console{% endblock %}
 
 {% block content %}
-{% set kind_labels = {'feedback': 'Feedback', 'dispute': 'Dispute', 'opportunity': 'Opportunity'} %}
+{% set kind_labels = {'feedback': 'Feedback', 'dispute': 'Correction / dispute', 'opportunity': 'Opportunity'} %}
+{% set correction_status_labels = {'new': 'Received', 'read': 'Under review', 'actioned': 'Corrected', 'rejected': 'Declined'} %}
+{% set correction_status_values = {'new': 'received', 'read': 'under_review', 'actioned': 'corrected', 'rejected': 'declined'} %}
+{% set audit_status_labels = {'received': 'Received', 'under_review': 'Under review', 'corrected': 'Corrected', 'declined': 'Declined'} %}
 <section>
     <div class="flex flex-wrap items-end justify-between gap-3 mb-6">
         <div>
             <h1 class="text-2xl font-bold text-radar-text">Submissions</h1>
-            <p class="text-sm text-radar-muted mt-1">Everything the public sent. Nothing here is published.</p>
+            <p class="text-sm text-radar-muted mt-1">Everything the public sent. Nothing here is published automatically.</p>
         </div>
         <div class="flex flex-wrap gap-2 text-xs">
             <a href="{{ settings.admin_url_prefix }}/submissions?kind=all"
@@ -27,11 +30,29 @@
         </div>
     </div>
 
+    {% if form_error %}
+        {% set error_messages = {
+            'reason_required': 'Add a reason before changing the status of a correction or dispute request.',
+            'reason_too_long': 'The decision reason must be 2,000 characters or fewer.',
+            'status_unchanged': 'Choose a different status to record a new decision; no status or audit event was changed.'
+        } %}
+        <div class="border border-red-400/40 bg-red-400/5 rounded-lg p-4 mb-5" role="alert">
+            <p class="text-sm text-red-400">{{ error_messages.get(form_error, 'The request was not changed.') }}{% if submission_id %} Request #{{ submission_id }} remains unchanged.{% endif %}</p>
+        </div>
+    {% endif %}
+
     {% if submissions %}
         <div class="space-y-3">
             {% for s in submissions %}
+                {% if s.kind.value == 'dispute' %}
+                    {% set display_status = correction_status_labels.get(s.status.value, s.status.value) %}
+                    {% set status_field_value = correction_status_values.get(s.status.value, 'received') %}
+                {% else %}
+                    {% set display_status = s.status.value %}
+                    {% set status_field_value = s.status.value %}
+                {% endif %}
                 <article class="border rounded-lg p-4 bg-radar-panel
-                    {{ 'border-yellow-400/40' if s.status.value == 'new' else 'border-radar-border' }}">
+                    {{ 'border-radar-accent' if submission_id == s.id else ('border-yellow-400/40' if s.status.value == 'new' else 'border-radar-border') }}">
                     <div class="flex flex-wrap items-center gap-2 mb-2 text-xs">
                         <span class="px-2 py-0.5 rounded border
                             {% if s.kind.value == 'opportunity' %}border-blue-400/30 text-blue-400
@@ -41,8 +62,10 @@
                         </span>
                         <span class="text-radar-muted">#{{ s.id }}</span>
                         <span class="text-radar-muted">{{ s.created_at.strftime('%d %b %Y, %H:%M') }} UTC</span>
-                        {% if s.user_id and linked_users.get(s.user_id) %}
-                            <span class="text-radar-muted">Account #{{ s.user_id }} · {{ linked_users[s.user_id].email }}</span>
+                        {% if s.kind.value == 'dispute' and not s.user_id %}
+                            <span class="text-radar-muted">Anonymous public request · identity unverified</span>
+                        {% elif s.user_id and linked_users.get(s.user_id) %}
+                            <span class="text-radar-muted">Account #{{ s.user_id }} · {{ linked_users[s.user_id].email }}{% if s.kind.value == 'dispute' %} · representation unverified{% endif %}</span>
                         {% else %}
                             <span class="text-radar-muted">Unlinked account</span>
                         {% endif %}
@@ -51,10 +74,13 @@
                             {% elif s.status.value == 'actioned' %}border-green-400/40 text-green-400
                             {% elif s.status.value == 'rejected' %}border-red-400/40 text-red-400
                             {% else %}border-radar-border text-radar-muted{% endif %}">
-                            {{ s.status.value }}
+                            {{ display_status }}
                         </span>
                     </div>
 
+                    {% if s.kind.value == 'dispute' %}
+                        <p class="text-xs text-yellow-400/90 mb-2">Unverified request: receiving it does not establish the sender’s identity or the truth of a claim, and does not change a listing or report.</p>
+                    {% endif %}
                     {% if s.subject %}<h2 class="text-sm font-semibold text-radar-text mb-1">{{ s.subject }}</h2>{% endif %}
                     <p class="text-sm text-radar-text whitespace-pre-wrap break-words">{{ s.body }}</p>
 
@@ -66,24 +92,55 @@
                             <div>Link: <a href="{{ s.proposed_url }}" target="_blank" rel="noopener noreferrer nofollow" class="inline-flex items-center min-h-[44px] text-radar-accent hover:underline break-all">{{ s.proposed_url }}</a></div>
                         {% endif %}
                         {% if s.opportunity_url %}
-                            <div>Listing: <span class="text-radar-text break-all">{{ s.opportunity_url }}</span></div>
+                            <div>Related URL: <span class="text-radar-text break-all">{{ s.opportunity_url }}</span></div>
                         {% endif %}
                         {% if s.related_report_id %}
-                            <div>About report: <span class="text-radar-text">#{{ s.related_report_id }}</span></div>
+                            <div>About community report: <span class="text-radar-text">#{{ s.related_report_id }}</span></div>
                         {% endif %}
                         {% if s.related_opportunity_id %}
-                            <div>Draft listing: <a class="inline-flex items-center min-h-[44px] text-radar-accent hover:underline" href="{{ settings.admin_url_prefix }}/opportunities/{{ s.related_opportunity_id }}/edit">open in editor ↗</a></div>
+                            {% set related_opportunity = linked_opportunities.get(s.related_opportunity_id) %}
+                            <div>
+                                Radar listing:
+                                {% if related_opportunity %}<span class="text-radar-text">{{ related_opportunity.name }}</span>{% else %}<span class="text-radar-text">#{{ s.related_opportunity_id }}</span>{% endif %}
+                                <a class="inline-flex items-center min-h-[44px] ml-1 text-radar-accent hover:underline" href="{{ settings.admin_url_prefix }}/opportunities/{{ s.related_opportunity_id }}/edit">open in editor ↗</a>
+                            </div>
                         {% endif %}
                         {% if s.contact_email %}
-                            <div>Reply to: <a href="mailto:{{ s.contact_email }}" class="inline-flex items-center min-h-[44px] text-radar-accent hover:underline">{{ s.contact_email }}</a></div>
+                            <div>{% if s.kind.value == 'dispute' %}Claimed reply email (unverified):{% else %}Reply to:{% endif %} <a href="mailto:{{ s.contact_email }}" class="inline-flex items-center min-h-[44px] text-radar-accent hover:underline">{{ s.contact_email }}</a></div>
                         {% else %}
-                            <div>No contact given — cannot reply.</div>
+                            <div>No reply address supplied.</div>
                         {% endif %}
                     </div>
 
+                    {% if s.kind.value == 'dispute' %}
+                        <div class="mt-4 border-t border-radar-border pt-3">
+                            <h3 class="text-[10px] uppercase tracking-wider text-radar-muted mb-2">Shared audit history</h3>
+                            {% if correction_audit_events.get(s.id) %}
+                                {% if correction_audit_events.get(s.id)[0].previous_status %}
+                                    <p class="text-xs text-radar-muted mb-2">Earlier status history predates the shared audit workflow; no historical events were backfilled.</p>
+                                {% endif %}
+                                <ol class="space-y-2">
+                                    {% for event in correction_audit_events.get(s.id, []) %}
+                                        <li class="border-l-2 border-radar-border pl-3">
+                                            <div class="text-xs text-radar-text">
+                                                {% if event.previous_status %}{{ audit_status_labels.get(event.previous_status, event.previous_status) }} → {% else %}Initial receipt → {% endif %}{{ audit_status_labels.get(event.new_status, event.new_status) }}
+                                            </div>
+                                            <div class="text-[10px] text-radar-muted">{{ event.created_at.strftime('%d %b %Y, %H:%M') }} UTC · {{ event.actor }}</div>
+                                            {% if event.reason %}<p class="text-xs text-radar-muted whitespace-pre-wrap mt-1">{{ event.reason }}</p>{% endif %}
+                                        </li>
+                                    {% endfor %}
+                                </ol>
+                            {% else %}
+                                <p class="text-xs text-radar-muted">No audit event is on record for this request. Pre-feature requests are not backfilled.</p>
+                            {% endif %}
+                        </div>
+                    {% endif %}
+
                     {% if s.admin_note %}
                         <div class="mt-3 border-l-2 border-radar-border pl-3">
-                            <div class="text-[10px] uppercase tracking-wider text-radar-muted">Note{% if s.handled_by %} · {{ s.handled_by }}{% endif %}</div>
+                            <div class="text-[10px] uppercase tracking-wider text-radar-muted">
+                                {% if s.kind.value == 'dispute' %}Existing inbox note (not an audit event){% else %}Note{% endif %}{% if s.handled_by %} · {{ s.handled_by }}{% endif %}
+                            </div>
                             <p class="text-xs text-radar-text whitespace-pre-wrap">{{ s.admin_note }}</p>
                         </div>
                     {% endif %}
@@ -91,18 +148,33 @@
                     <form method="post" action="{{ settings.admin_url_prefix }}/submissions/{{ s.id }}/update"
                           class="mt-3 flex flex-wrap items-end gap-2">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-                        <div class="flex-1 min-w-[180px]">
-                            <label for="note-{{ s.id }}" class="block text-[10px] uppercase tracking-wider text-radar-muted mb-1">Note (kept with the record)</label>
-                            <input id="note-{{ s.id }}" name="admin_note" type="text" maxlength="500"
-                                   value="{{ s.admin_note or '' }}" placeholder="Why you decided this"
-                                   class="w-full bg-radar-bg border border-radar-border rounded-md px-2 py-1.5 text-xs min-h-[44px] focus:border-radar-accent outline-none" />
-                        </div>
-                        <select name="status" aria-label="Status for submission {{ s.id }}"
-                                class="bg-radar-bg border border-radar-border rounded-md px-2 text-xs min-h-[44px]">
-                            {% for value, label in [('new','New'),('read','Read'),('actioned','Actioned'),('rejected','Rejected')] %}
-                                <option value="{{ value }}" {{ 'selected' if s.status.value == value else '' }}>{{ label }}</option>
-                            {% endfor %}
-                        </select>
+                        {% if s.kind.value == 'dispute' %}
+                            <div class="flex-1 min-w-[220px]">
+                                <label for="note-{{ s.id }}" class="block text-[10px] uppercase tracking-wider text-radar-muted mb-1">Decision reason (required for every status change)</label>
+                                <textarea id="note-{{ s.id }}" name="admin_note" maxlength="2000" rows="2"
+                                          placeholder="Why this request is moving to the selected status"
+                                          class="w-full bg-radar-bg border border-radar-border rounded-md px-2 py-1.5 text-xs focus:border-radar-accent outline-none resize-y"></textarea>
+                            </div>
+                            <select name="status" aria-label="Correction request status for submission {{ s.id }}"
+                                    class="bg-radar-bg border border-radar-border rounded-md px-2 text-xs min-h-[44px]">
+                                {% for value, label in [('received','Received'),('under_review','Under review'),('corrected','Corrected'),('declined','Declined')] %}
+                                    <option value="{{ value }}" {{ 'selected' if status_field_value == value else '' }}>{{ label }}</option>
+                                {% endfor %}
+                            </select>
+                        {% else %}
+                            <div class="flex-1 min-w-[180px]">
+                                <label for="note-{{ s.id }}" class="block text-[10px] uppercase tracking-wider text-radar-muted mb-1">Note (kept with the record)</label>
+                                <input id="note-{{ s.id }}" name="admin_note" type="text" maxlength="500"
+                                       value="{{ s.admin_note or '' }}" placeholder="Why you decided this"
+                                       class="w-full bg-radar-bg border border-radar-border rounded-md px-2 py-1.5 text-xs min-h-[44px] focus:border-radar-accent outline-none" />
+                            </div>
+                            <select name="status" aria-label="Status for submission {{ s.id }}"
+                                    class="bg-radar-bg border border-radar-border rounded-md px-2 text-xs min-h-[44px]">
+                                {% for value, label in [('new','New'),('read','Read'),('actioned','Actioned'),('rejected','Rejected')] %}
+                                    <option value="{{ value }}" {{ 'selected' if s.status.value == value else '' }}>{{ label }}</option>
+                                {% endfor %}
+                            </select>
+                        {% endif %}
                         <button type="submit" class="inline-flex items-center min-h-[44px] px-3 rounded-md bg-radar-accent text-black text-xs font-medium hover:bg-radar-accentSoft">Save</button>
                         {% if s.kind.value == 'opportunity' and s.proposed_url and not s.related_opportunity_id %}
                             <a href="{{ settings.admin_url_prefix }}/opportunities/new?submission={{ s.id }}"

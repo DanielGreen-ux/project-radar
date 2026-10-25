@@ -245,7 +245,12 @@
             <!-- Reports -->
             <div role="tabpanel" id="panel-reports" data-panel="reports" class="hidden">
                 <div class="flex justify-between items-center mb-3">
-                    <h2 class="text-lg font-semibold">Community Reports ({{ total_approved }})</h2>
+                    <div>
+                        <h2 class="text-lg font-semibold">Community Reports ({{ total_approved }})</h2>
+                        <a href="/feedback?kind=dispute&amp;opportunity_id={{ opp.id }}" class="inline-flex min-h-[44px] items-center text-xs text-radar-accent hover:underline">
+                            Request a listing correction
+                        </a>
+                    </div>
                     {% if current_user %}
                         <button type="button" id="open-report-modal" class="text-xs text-radar-accent hover:underline" data-opportunity-id="{{ opp.id }}">
                             + Share your experience
@@ -279,6 +284,9 @@
                                             <span class="text-[10px] text-radar-muted/70 uppercase tracking-wider">Unverified community experience</span>
                                         </div>
                                         <p class="text-sm text-radar-text mt-1.5">{{ report.body }}</p>
+                                        <a href="/feedback?kind=dispute&amp;report={{ report.id }}" class="inline-flex min-h-[44px] items-center mt-1 text-xs text-radar-muted hover:text-radar-accent hover:underline">
+                                            Request review of this report
+                                        </a>
                                     </div>
                                 </div>
                             </article>

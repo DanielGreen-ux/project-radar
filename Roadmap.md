@@ -44,6 +44,10 @@ inbox-placement tests.
   appended atomically with actor, reason, UTC timestamp and text snapshot. Rejection/removal
   require reasons; `removed` is distinct from `rejected`. Old decisions are not backfilled.
   History is read-only in the admin queue and verified in isolated QA.
+- Anonymous platform correction/dispute intake: requests attach to a listing and optionally a
+  specific community report, work with `ACCOUNTS_ENABLED=false`, and enter the admin queue without
+  production email. Receipt and reasoned status decisions use the shared audit stream. Requests
+  are unverified and do not automatically edit listings or hide reports.
 - Terms, Privacy and corrections/disputes pages, plus footer Trust navigation.
 - Public submissions and the admin inbox. CSRF, honeypot, salted-IP rate limiting,
   duplicate checks, notes, manual status changes and an unread-count badge are in place.
@@ -92,9 +96,9 @@ custom domain or deciding what content to import.
    Alembic at head and a strong `SECRET_KEY`.
 4. Verify hardened admin access and mobile admin navigation on staging; confirm the Terms,
    Privacy and corrections/disputes pages. The operational platform-correction request form and
-   admin review flow are a pre-launch requirement (Phase 4, after the audit trail); static
-   correction information alone is not enough. Include the selected mail-provider disclosure if
-   account email will be enabled.
+   admin review flow are implemented as a pre-launch feature; verify anonymous submission and
+   reasoned audit decisions on staging. Static correction information alone is not enough.
+   Include the selected mail-provider disclosure if account email will be enabled.
 5. Repeat the SSRF test against the deployed environment and verify Railway's trusted proxy
    header on staging.
 6. **At deployment cutover only:** back up first, then remove agreed test/demo accounts and
@@ -256,7 +260,7 @@ Goal: Put Radar online safely.
 | Rate limits | **✅ Local, with a scaling caveat.** Checker, login, reports and submissions are limited in memory per process. This is acceptable for a single worker; use Redis before multiple workers or horizontal scaling. |
 | Harden admin console | **✅ Done.** Signed HttpOnly sessions, production Secure cookies, CSRF, login throttling, noindex/noarchive/no-referrer, and no public Admin link. The submissions inbox adds manual review statuses, notes and an unread badge in the desktop/mobile admin navigation. |
 | Pre-launch data cleanup | **Go-live cutover only.** Keep seed/test data and accounts through development and staging. After a backup and launch checks, remove agreed test/demo accounts and records from the production dataset; do not delete local SQLite or QA/test records before deployment. |
-| Trust pages and correction response | **Static pages shipped; operational correction intake still open and required before public launch.** Verify Terms, Privacy and contact details on staging. Phase 4 adds a stored request form and admin review workflow so a named platform can submit a correction without production email; disclose the selected email provider in Privacy before enabling account email. |
+| Trust pages and correction response | **Operational correction intake implemented; staging verification remains.** Verify Terms, Privacy and contact details on staging. The public form stores anonymous correction/dispute requests and the admin queue records reasoned decisions in the shared audit stream; it does not depend on production email. Disclose the selected email provider in Privacy before enabling account email. |
 | Production email / account activation | **Email setup open; public-only fallback ✅ implemented and QA'd.** For account-enabled launch, authenticate a Radar sending domain (provider-required SPF/DKIM plus appropriate DMARC), configure SMTP and stable HTTPS `PUBLIC_BASE_URL`, and test inbox placement/action links at Gmail and Outlook. Otherwise set `ACCOUNTS_ENABLED=false`; account data is retained, while public pages, Checker and admin remain available and account-required writes are blocked. |
 | Production assets | **✅ Compiled locally.** `npm ci` then `npm run build:css` creates the committed `app/static/css/app.css`; public and admin templates load it locally. |
 | Railway deployment prep | **✅ Prepared; not deployed.** `/health` endpoint added; dashboard settings are documented in `DEPLOYMENT.md` (start command, pre-deploy migration, and sleep-off guidance). |
@@ -274,10 +278,12 @@ Goal: Put Radar online safely.
 # Phase 2 — User Accounts and Authentication
 **Status: ✅ Implemented; isolated QA passed; local acceptance largely complete; not deployed.**
 
-**Decisions recorded:** an account is required to submit public feedback, corrections/disputes,
-community reports, and opportunity/tool suggestions. Unverified accounts may contribute; email
-confirmation is used for password recovery and email changes. Password changes require the current
-password. Ordinary accounts and admin accounts use separate models and sessions.
+**Decisions recorded:** an account is required for general public feedback, community reports,
+and opportunity/tool suggestions. Phase 4 correction/dispute requests are a deliberate exception:
+they are public and anonymous, including when `ACCOUNTS_ENABLED=false`. Unverified accounts may
+contribute where accounts are required; email confirmation is used for password recovery and email
+changes. Password changes require the current password. Ordinary accounts and admin accounts use
+separate models and sessions.
 
 ### Implemented
 
@@ -286,8 +292,9 @@ password. Ordinary accounts and admin accounts use separate models and sessions.
   empty until new account-linked contributions are made.
 - Registration, login/logout, profile display-name settings, password changes, email changes,
   recovery links, browser-bound CSRF protection, and separate HttpOnly user-session cookies.
-- Account-required gates on feedback, community-report and tool-suggestion endpoints. New records
-  link to the signed-in user; community reports use the profile pseudonym (or “Anonymous”).
+- Account-required gates on general feedback, community-report and tool-suggestion endpoints.
+  New account-backed records link to the signed-in user; community reports use the profile
+  pseudonym (or “Anonymous”). Correction/dispute intake is handled separately in Phase 4.
 - Per-account contribution limits in addition to per-IP limits; a separate admin Users page can
   disable or reactivate accounts and revoke their sessions.
 - Terms/Privacy updates and sign-in/sign-up links with mobile-friendly navigation.
@@ -298,7 +305,7 @@ to contribute. The current production host is still unset; deploy only after Rai
 and staging checks pass.
 
 **QA performed on isolated SQLite databases:** clean Alembic upgrade; upgrade with a legacy report
-row preserved; guest rejection; account registration/login; unverified account contributions;
+row preserved; guest rejection on account-required contribution endpoints; account registration/login; unverified account contributions;
 record linking for feedback, reports and tool suggestions; password recovery and email change;
 admin user disable/session revocation; browser-bound CSRF rejected a token copied from another
 browser; and Jinja rendering. The send-verification route also passed its per-account throttle
@@ -351,7 +358,7 @@ remain out of scope.
 **Public submission:** One form at `/feedback` handles general feedback, corrections/disputes,
 and opportunity suggestions. Suggestions include a proposed name and official URL; contact
 email is optional. Honeypot, CSRF, rate limits, duplicate-body checks and duplicate-listing
-checks are in place. Nothing is published automatically.
+checks are in place. Correction requests are anonymous; general feedback and opportunity suggestions remain account-required. Nothing is published automatically.
 
 **Human review:** Suggestions land in the admin inbox with status, contact details and an
 admin note. An administrator can create a linked listing draft from a suggestion; it starts
@@ -361,8 +368,9 @@ status. Disputes and feedback are handled in the same inbox.
 
 **Not in the manual MVP:** notifications, evidence attachments, automatic URL-Checker runs,
 risk screening, automated accept/reject decisions, and automatic publication. The Phase 2 account
-layer is implemented and locally accepted, but not deployed; it requires accounts for
-contributions. Once deployed, the manual review and unpublished-draft rules remain unchanged.
+layer is implemented and locally accepted, but not deployed; Phase 3 opportunity suggestions and
+general feedback remain account-required. The Phase 4 correction/dispute path is public and
+anonymous. Once deployed, the manual review and unpublished-draft rules remain unchanged.
 
 **Outcome:** Radar can receive contributions without sacrificing editorial control. The
 first manual slice is shipped; automation is not a launch requirement.
@@ -370,26 +378,29 @@ first manual slice is shipped; automation is not a launch requirement.
 ---
 
 # Phase 4 — Community Reporting and Moderation Improvements
-**Status: Existing report intake and manual moderation foundation shipped. The append-only audit-trail slice is implemented and isolated-QA tested; operational platform correction intake is next and is a pre-launch requirement.**
+**Status: Report intake, the shared audit trail, and anonymous operational correction intake are implemented and isolated-QA tested. Flagging and later moderation improvements remain.**
 
 Build on reports attached to opportunities and the aggregated reports on the Community page.
-The existing public report page is informational about corrections/disputes; it is not yet an
-operational request form or admin workflow.
+The operational correction path uses the existing `/feedback?kind=dispute` form and admin inbox.
 
 **Agreed sequence:**
 
 1. **Moderation audit trail — implemented.** Record the initial `none → pending` submission and
 every moderation status transition with a subject type/ID (report ID for reports), previous/new
 state, reason, actor, UTC time, and a text snapshot. Write the event in the same transaction as the
-status change; the shared event table is ready for correction requests too.
+status change; the same shared event table now records correction-request receipt and decisions.
 The history is read-only in the admin interface. Rejection and removal require a reason; approval
 may have one. `removed` is distinct from `rejected`. Existing decisions are not backfilled with
 invented history; the audit trail begins with this migration.
-2. **Platform correction/dispute request path — next, pre-launch.** Provide a public form that
-stores a request for admin review without relying on production email. Treat identity and claims
-as unverified; do not change a listing solely because a request was received. Track `received`,
-`under review`, `corrected`, and `declined`, with a recorded reason for each decision in the same
-shared audit stream from day one.
+2. **Platform correction/dispute request path — implemented; pre-launch verification remains.**
+The public form is available anonymously, including when `ACCOUNTS_ENABLED=false`, and stores
+requests in the admin inbox without relying on production email. A report-specific request is
+linked to both the report and its opportunity; a general correction is linked to the selected
+opportunity. The shared `platform_correction_request` audit stream records initial receipt and
+every later status transition (`received`, `under review`, `corrected`, `declined`); each later
+transition requires a reason. Identity and claims are unverified. A request never automatically
+edits a listing or hides a report. Pre-feature requests are not backfilled with invented events;
+evidence uploads remain deferred to the final Phase 4 slice.
 3. **Public report flagging.** A flag sends an approved report for human review; flags alone must
 never hide or remove it. Keep public visibility separate from review/flag counts so a named
 platform cannot suppress accurate negative reports by accumulating flags.

@@ -16,6 +16,9 @@
             All {{ total_approved }} approved report{{ "" if total_approved == 1 else "s" }} for
             <span class="text-radar-text">{{ opp.name }}</span>
         </p>
+        <a href="/feedback?kind=dispute&amp;opportunity_id={{ opp.id }}" class="inline-flex min-h-[44px] items-center mt-2 text-xs text-radar-accent hover:underline">
+            Request a listing correction
+        </a>
     </header>
 
     {% if approved_reports %}
@@ -41,6 +44,9 @@
                         </span>
                     </div>
                     <p class="text-sm text-radar-text whitespace-pre-line">{{ report.body }}</p>
+                    <a href="/feedback?kind=dispute&amp;report={{ report.id }}" class="inline-flex min-h-[44px] items-center mt-1 text-xs text-radar-muted hover:text-radar-accent hover:underline">
+                        Request review of this report
+                    </a>
                 </article>
             {% endfor %}
         </div>

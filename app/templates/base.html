@@ -54,9 +54,11 @@
                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
                         <button type="submit" class="inline-flex items-center min-h-[44px] px-2 text-radar-muted hover:text-radar-text">Sign out</button>
                     </form>
-                {% else %}
+                {% elif settings.accounts_enabled %}
                     <a href="/account/login" class="inline-flex items-center min-h-[44px] px-2 text-radar-muted hover:text-radar-text">Sign in</a>
                     <a href="/account/register" class="inline-flex items-center min-h-[44px] px-3 rounded-md bg-radar-accent text-black font-medium hover:bg-radar-accentSoft">Sign up</a>
+                {% else %}
+                    <span class="inline-flex items-center min-h-[44px] px-2 text-radar-muted" aria-label="Account features temporarily paused">Accounts paused</span>
                 {% endif %}
             </div>
         </nav>

@@ -6,15 +6,17 @@ site can land on the right wording. Nothing submitted here is published: it
 all goes to the admin console.
 """
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.templates_config import templates
+from app.config import settings
 from app.database import get_session
 from app.models import Submission, SubmissionKind, Opportunity
 from app.services.user_auth import get_request_user
+from app.services.account_dependencies import ACCOUNTS_DISABLED_DETAIL
 from app.services.csrf import validate_csrf_token, CSRF_FORM_FIELD
 from app.services.reports import hash_ip, client_ip
 from app.services.submissions import (
@@ -94,6 +96,9 @@ async def feedback_submit(
     request: Request,
     session: AsyncSession = Depends(get_session),
 ):
+    if not settings.accounts_enabled:
+        raise HTTPException(status_code=503, detail=ACCOUNTS_DISABLED_DETAIL)
+
     form = await request.form()
     user = get_request_user(request)
     submission_kind = _coerce_kind(form.get("kind"))
@@ -216,6 +221,8 @@ async def feedback_submit(
 
 @router.get("/feedback/sent", response_class=HTMLResponse)
 async def feedback_sent(request: Request):
+    if not settings.accounts_enabled:
+        raise HTTPException(status_code=503, detail=ACCOUNTS_DISABLED_DETAIL)
     return _render(
         request,
         SubmissionKind.FEEDBACK,

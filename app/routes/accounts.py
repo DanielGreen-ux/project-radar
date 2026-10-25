@@ -17,6 +17,7 @@ from app.config import settings
 from app.database import get_session
 from app.models import User
 from app.services.account_email import send_account_email
+from app.services.account_dependencies import require_accounts_enabled
 from app.services.account_security import (
     account_action_url,
     account_token_is_valid,
@@ -41,7 +42,11 @@ from app.services.user_auth import (
 from app.templates_config import templates
 
 logger = logging.getLogger(__name__)
-router = APIRouter(prefix="/account", tags=["accounts"])
+router = APIRouter(
+    prefix="/account",
+    tags=["accounts"],
+    dependencies=[Depends(require_accounts_enabled)],
+)
 
 LOGIN_FAILURE_LIMIT = 5
 LOGIN_WINDOW_SECONDS = 15 * 60

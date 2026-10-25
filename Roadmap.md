@@ -24,14 +24,20 @@ Email deliverability is the outstanding launch decision. Local Gmail SMTP delive
 but Gmail placed them in Spam. The preferred account-enabled launch needs an authenticated Radar
 sender domain, a stable HTTPS `PUBLIC_BASE_URL`, and inbox-placement tests at Gmail and Outlook
 (including spam folders). The Gmail app password and Dev Tunnel URL are temporary QA settings,
-not production configuration. A public-only launch with sign-up/login off is a possible fallback,
-but the current app requires SMTP at production startup and has no account-off switch; that
-fallback requires a tested feature gate that also disables account-only contributions.
+not production configuration. A reversible public-only fallback is now implemented as
+`ACCOUNTS_ENABLED=false`: it blocks account routes and account-required contributions while
+leaving public pages, the Checker and admin access available. It does not delete account or
+submission data. Account-enabled production still requires authenticated SMTP and passing
+inbox-placement tests.
 
 ### Shipped and verified
 
 - PostgreSQL support and Alembic migrations, including production startup guards.
 - `.env.example` is present again; production requires a real `SECRET_KEY` and PostgreSQL.
+- Reversible public-only launch mode (`ACCOUNTS_ENABLED=false`): account routes and all
+  account-required contribution writes are blocked; public pages, Checker and admin remain up.
+  Existing user/account-token/submission records are not modified. Isolated QA confirms the
+  prior account remains available after re-enabling the flag.
 - Terms, Privacy and corrections/disputes pages, plus footer Trust navigation.
 - Public submissions and the admin inbox. CSRF, honeypot, salted-IP rate limiting,
   duplicate checks, notes, manual status changes and an unread-count badge are in place.
@@ -74,10 +80,10 @@ custom domain or deciding what content to import.
    configure `SMTP_*`, `EMAIL_FROM`, and a stable HTTPS `PUBLIC_BASE_URL`; then test verification,
    recovery and email-change flows at Gmail and Outlook, checking inbox *and* spam placement and
    completing links on desktop and phone. Do not use the temporary Gmail app password or Dev
-   Tunnel URL in production. If deliverability is not ready, a public-only launch with sign-up,
-   login and account-only contributions disabled is an option **only after** a feature gate is
-   implemented and tested; the current app has no such switch and requires SMTP settings at
-   production startup.
+   Tunnel URL in production. If deliverability is not ready, set `ACCOUNTS_ENABLED=false` for
+   public-only mode; this is implemented and isolated-QA tested. It disables account access and
+   contribution writes without altering user/submission records, and still requires PostgreSQL,
+   Alembic at head and a strong `SECRET_KEY`.
 4. Verify hardened admin access and mobile admin navigation on staging; confirm the Terms,
    Privacy and corrections/disputes pages, including the selected mail-provider disclosure if
    account email will be enabled.
@@ -243,7 +249,7 @@ Goal: Put Radar online safely.
 | Harden admin console | **✅ Done.** Signed HttpOnly sessions, production Secure cookies, CSRF, login throttling, noindex/noarchive/no-referrer, and no public Admin link. The submissions inbox adds manual review statuses, notes and an unread badge in the desktop/mobile admin navigation. |
 | Pre-launch data cleanup | **Go-live cutover only.** Keep seed/test data and accounts through development and staging. After a backup and launch checks, remove agreed test/demo accounts and records from the production dataset; do not delete local SQLite or QA/test records before deployment. |
 | Trust pages | **✅ Code shipped; recheck before launch.** Terms, Privacy and corrections/disputes pages are live. Confirm their production content/contact details, and name the selected email provider in Privacy before enabling account email. |
-| Production email / account activation | **Open.** Authenticate a Radar sending domain (provider-required SPF/DKIM plus appropriate DMARC), configure SMTP and stable HTTPS `PUBLIC_BASE_URL`, and test inbox placement/action links at Gmail and Outlook. If not ready, a public-only launch requires a new, tested feature gate: no account-off switch exists today, and production startup currently requires SMTP. |
+| Production email / account activation | **Email setup open; public-only fallback ✅ implemented and QA'd.** For account-enabled launch, authenticate a Radar sending domain (provider-required SPF/DKIM plus appropriate DMARC), configure SMTP and stable HTTPS `PUBLIC_BASE_URL`, and test inbox placement/action links at Gmail and Outlook. Otherwise set `ACCOUNTS_ENABLED=false`; account data is retained, while public pages, Checker and admin remain available and account-required writes are blocked. |
 | Production assets | **✅ Compiled locally.** `npm ci` then `npm run build:css` creates the committed `app/static/css/app.css`; public and admin templates load it locally. |
 | Railway deployment prep | **✅ Prepared; not deployed.** `/health` endpoint added; dashboard settings are documented in `DEPLOYMENT.md` (start command, pre-deploy migration, and sleep-off guidance). |
 | HTTPS, domain, logs, monitoring, backups | **Open — Railway setup required.** Use a Railway-generated domain for staging; choose/attach the production domain, confirm HTTPS, and set up logs/alerts, database backups and a restore test. |
@@ -512,8 +518,8 @@ The phases describe product areas, not a requirement to build everything sequent
    PostgreSQL/migrations, HTTPS/domain, trusted proxy verification, backups/monitoring, the email
    launch-mode decision, cleanup at cutover, Trust-page recheck, and a live SSRF check.
 3. **Build the account foundation** (Phase 2) — implemented and locally accepted. Enable accounts
-   only with proven email deliverability, or implement and test the public-only/account-off fallback
-   first. Keep ordinary and admin identities separate.
+   only with proven email deliverability; otherwise launch public-only with `ACCOUNTS_ENABLED=false`
+   until the sender-domain and inbox-placement checks pass. Keep ordinary and admin identities separate.
 4. **Extend the human-reviewed contribution MVP** (Phase 3) — the form, inbox and manual draft
    workflow are shipped and locally verified. Hold further Phase 3 work until after launch; the
    first post-launch addition is the admin-triggered, CSRF-protected, rate-limited URL Checker run

@@ -17,7 +17,16 @@
         <p class="text-radar-muted text-sm">{{ lede }}</p>
     </header>
 
-    {% if sent %}
+    {% if not settings.accounts_enabled %}
+        <div class="border border-radar-border rounded-lg p-6 bg-radar-panel">
+            <h2 class="text-lg font-semibold text-radar-text mb-2">Contributions are temporarily paused</h2>
+            <p class="text-sm text-radar-muted">Radar is in public-only mode while account email is being prepared. Sign-up, sign-in and new contributions are unavailable for now. Existing account information and previously submitted messages are not deleted by this setting.</p>
+            <div class="flex flex-wrap gap-3 mt-5">
+                <a href="/" class="inline-flex items-center min-h-[44px] px-4 rounded-md bg-radar-accent text-black font-medium text-sm hover:bg-radar-accentSoft">Browse Radar</a>
+                <a href="/checker" class="inline-flex items-center min-h-[44px] px-4 rounded-md border border-radar-border text-sm hover:border-radar-accent">Use the Checker</a>
+            </div>
+        </div>
+    {% elif sent %}
         <div class="border border-radar-accent/40 rounded-lg p-6 bg-radar-accent/5">
             <h2 class="text-lg font-semibold text-radar-text mb-2">Received — thank you.</h2>
             <p class="text-sm text-radar-muted">

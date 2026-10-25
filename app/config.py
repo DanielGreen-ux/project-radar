@@ -15,9 +15,12 @@ class Settings(BaseSettings):
     admin_url_prefix: str = "/radar-console"
     session_lifetime_hours: int = 12
     user_session_lifetime_hours: int = 12
+    # Explicit public-only launch mode: public pages and the Checker remain live,
+    # while ordinary-user accounts and account-required contributions are paused.
+    accounts_enabled: bool = True
 
     # SMTP is provider-neutral. Production account recovery requires a verified
-    # sender and a stable public URL; development may use the console mailer.
+    # sender and a stable public URL when ordinary-user accounts are enabled.
     smtp_host: str = ""
     smtp_port: int = Field(default=587, ge=1, le=65535)
     smtp_username: str = ""
@@ -83,7 +86,10 @@ class Settings(BaseSettings):
                 "  postgresql+asyncpg://user:password@host:5432/dbname"
             )
 
-        if self.is_production:
+        # User account email is required only when ordinary-user accounts are enabled.
+        # The explicit public-only mode leaves admin security, PostgreSQL, and the
+        # production SECRET_KEY requirements unchanged.
+        if self.is_production and self.accounts_enabled:
             missing_mail = [
                 name for name, value in (
                     ("SMTP_HOST", self.smtp_host),

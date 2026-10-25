@@ -250,12 +250,14 @@
                         <button type="button" id="open-report-modal" class="text-xs text-radar-accent hover:underline" data-opportunity-id="{{ opp.id }}">
                             + Share your experience
                         </button>
-                    {% else %}
+                    {% elif settings.accounts_enabled %}
                         <div class="flex flex-wrap items-center gap-2 text-xs">
                             <a href="/account/login?next={{ (request.url.path ~ '#reports') | urlencode }}" class="inline-flex min-h-[44px] items-center text-radar-accent hover:underline">Sign in to share your experience</a>
                             <span class="text-radar-muted">or</span>
                             <a href="/account/register?next={{ (request.url.path ~ '#reports') | urlencode }}" class="inline-flex min-h-[44px] items-center text-radar-accent hover:underline">Create an account</a>
                         </div>
+                    {% else %}
+                        <p class="text-xs text-radar-muted">Community reports are temporarily paused.</p>
                     {% endif %}
                 </div>
 
@@ -291,7 +293,11 @@
                     </div>
                 {% else %}
                     <div class="border border-radar-border rounded-lg p-6 text-center text-sm text-radar-muted">
-                        No community reports yet. Be the first to share your experience.
+                        {% if settings.accounts_enabled %}
+                            No community reports yet. Be the first to share your experience.
+                        {% else %}
+                            No community reports yet. New reports are temporarily paused.
+                        {% endif %}
                     </div>
                 {% endif %}
             </div>

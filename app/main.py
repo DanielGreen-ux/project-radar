@@ -19,6 +19,7 @@ from app.models import (
     ReportModeration,
 )
 from app.services.user_auth import USER_COOKIE_NAME, read_user_session_token
+from app.services.account_dependencies import ACCOUNTS_DISABLED_DETAIL
 from app.services.csrf import (
     CSRF_COOKIE_NAME,
     CSRF_MAX_AGE_SECONDS,
@@ -61,8 +62,10 @@ app = FastAPI(
 async def attach_current_user(request: Request, call_next):
     """Resolve the public-user cookie for templates and account-gated endpoints.
 
-    Anonymous requests avoid a database lookup. Admin sessions use a different
-    cookie and signing salt and are never interpreted as ordinary users.
+    Anonymous requests avoid a database lookup. In public-only mode, ordinary-user
+    cookies are ignored entirely while the account routes are paused; stored account
+    records are untouched. Admin sessions use a different cookie and signing salt
+    and are never interpreted as ordinary users.
     """
     request.state.current_user = None
     csrf_cookie = request.cookies.get(CSRF_COOKIE_NAME)
@@ -70,7 +73,7 @@ async def attach_current_user(request: Request, call_next):
     request.state.csrf_nonce = csrf_cookie if csrf_cookie_valid else create_csrf_nonce()
     request.state.set_csrf_cookie = not csrf_cookie_valid
 
-    if not request.url.path.startswith("/static/"):
+    if settings.accounts_enabled and not request.url.path.startswith("/static/"):
         payload = read_user_session_token(request.cookies.get(USER_COOKIE_NAME))
         if payload:
             try:
@@ -145,6 +148,14 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException):
 
     # Only HTML routes get the HTML page; API clients keep JSON responses.
     accepts_html = "text/html" in request.headers.get("accept", "")
+    if (
+        exc.status_code == 503
+        and exc.detail == ACCOUNTS_DISABLED_DETAIL
+        and accepts_html
+    ):
+        return templates.TemplateResponse(
+            "account/disabled.html", {"request": request}, status_code=503
+        )
     if exc.status_code == 404 and accepts_html:
         return templates.TemplateResponse(
             "404.html", {"request": request}, status_code=404

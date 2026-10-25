@@ -103,12 +103,17 @@
                     <div class="w-10 h-10 rounded-md bg-radar-accent/10 border border-radar-accent/30 flex items-center justify-center text-radar-accent shrink-0 text-lg font-bold">+</div>
                     <div><div class="text-sm font-semibold text-radar-text">Suggest a Tool</div><div class="text-xs text-radar-muted mt-1">Help shape the Radar Toolbox.</div></div>
                 </button>
-            {% else %}
+            {% elif settings.accounts_enabled %}
                 <a href="/account/register?next={{ request.url.path | urlencode }}"
                    class="border border-dashed border-radar-border rounded-lg p-5 hover:border-radar-accent/60 transition flex flex-col gap-3 min-h-[120px] text-left bg-radar-panel/40">
                     <div class="w-10 h-10 rounded-md bg-radar-accent/10 border border-radar-accent/30 flex items-center justify-center text-radar-accent shrink-0 text-lg font-bold">+</div>
                     <div><div class="text-sm font-semibold text-radar-text">Sign in to suggest a tool</div><div class="text-xs text-radar-muted mt-1">An account is required to contribute.</div></div>
                 </a>
+            {% else %}
+                <div class="border border-dashed border-radar-border rounded-lg p-5 flex flex-col gap-3 min-h-[120px] bg-radar-panel/40">
+                    <div class="w-10 h-10 rounded-md bg-radar-panel/40 flex items-center justify-center text-radar-muted shrink-0 text-lg">+</div>
+                    <div><div class="text-sm font-semibold text-radar-muted">Tool suggestions paused</div><div class="text-xs text-radar-muted mt-1">Suggestions will reopen when account email is ready.</div></div>
+                </div>
             {% endif %}
         </div>
     {% else %}

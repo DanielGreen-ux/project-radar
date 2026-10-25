@@ -1,12 +1,25 @@
 """Request dependencies for ordinary user accounts and API form protection."""
 from fastapi import HTTPException, Request
 
+from app.config import settings
 from app.models import User
 from app.services.csrf import validate_csrf_token
 from app.services.user_auth import get_request_user
 
 
+ACCOUNTS_DISABLED_DETAIL = (
+    "User accounts and account-required contributions are temporarily unavailable."
+)
+
+
+def require_accounts_enabled() -> None:
+    """Fail closed when public-only mode is explicitly enabled."""
+    if not settings.accounts_enabled:
+        raise HTTPException(status_code=503, detail=ACCOUNTS_DISABLED_DETAIL)
+
+
 async def require_user(request: Request) -> User:
+    require_accounts_enabled()
     user = get_request_user(request)
     if not user or not user.is_active:
         raise HTTPException(

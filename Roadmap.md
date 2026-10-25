@@ -1,21 +1,32 @@
 # Project Radar — Product Roadmap
 **Discover. Check. Research. Decide.**
 
-Last updated: **23 October 2026** · refreshed against current `main`
+Last updated: **24 October 2026** · updated after Phase 2 acceptance and launch sequencing decision
 
 ---
 
 ## Where we are right now
 
-Radar is in **Phase 1B — Launch Readiness**. The core application and most code-side
-launch blockers are in place, but there is **no production deployment yet**. Phase 1 is
-largely complete; remaining work is focused on deployment setup and final verification.
+Phase 2 account implementation is complete, and local acceptance has confirmed the repaired
+migration, Admin Submissions, verification and email-change flows, and an account-linked
+contribution from an unverified user. There is still **no production deployment**. I have not
+yet received confirmation of password recovery on the user's local installation; isolated QA
+passed that flow.
 
-The **minimum public contribution slice of Phase 3 is implemented**: one form for
+The **minimum public contribution slice of Phase 3 is already implemented**: one form for
 feedback, corrections/disputes and opportunity suggestions; an admin inbox; and a manual,
-unpublished draft handoff. Phase 2 account work is implemented in the current development
-branch, including account-required contributions. It is not deployed. Automated screening and
-additional contributor-tracking features remain deferred.
+unpublished draft handoff. Phase 2 account integration is verified locally. Phase 3 extensions
+are deliberately on hold until launch; the manual MVP is sufficient, and real visitors should
+inform what to build next. The first post-launch addition is an admin-triggered URL Checker on a
+submission, with the safeguards and acceptance criteria recorded in Phase 3 below.
+
+Email deliverability is the outstanding launch decision. Local Gmail SMTP delivered messages,
+but Gmail placed them in Spam. The preferred account-enabled launch needs an authenticated Radar
+sender domain, a stable HTTPS `PUBLIC_BASE_URL`, and inbox-placement tests at Gmail and Outlook
+(including spam folders). The Gmail app password and Dev Tunnel URL are temporary QA settings,
+not production configuration. A public-only launch with sign-up/login off is a possible fallback,
+but the current app requires SMTP at production startup and has no account-off switch; that
+fallback requires a tested feature gate that also disables account-only contributions.
 
 ### Shipped and verified
 
@@ -43,8 +54,9 @@ While waiting:
   all test databases and records.
 - Review which curated opportunities, if any, should be copied to the production database.
   Keep the local SQLite file and all test/demo data unchanged until the go-live decision.
-- Continue Phase 2 account work in parallel; the auth and contribution-gating implementation is
-  ready for local QA. Keep Railway as the deployment target unless that decision is revisited.
+- Phase 2 local acceptance is largely complete; keep all test databases and records. Do not
+  remove test data before the go-live decision. Keep Railway as the deployment target unless
+  that decision is revisited.
 
 When sign-ups reopen, use a fresh Railway PostgreSQL database and Railway-generated domain for
 staging first. Validate the app, database, proxy IP header and performance before attaching a
@@ -55,15 +67,30 @@ custom domain or deciding what content to import.
 1. **Target host: Railway.** Use an always-on service (Serverless/sleep off); choose a domain
    and configure HTTPS. The `/health` probe and Railway-specific `X-Real-IP` handling are
    prepared; verify the edge header on staging before relying on it for IP-based limits.
-2. Configure production secrets and PostgreSQL, run `alembic upgrade head`, and set up
-   backups, monitoring and a restore check.
-3. Repeat the SSRF test against the deployed environment.
-4. Keep seed/test data through validation. Any agreed demo-data cleanup is a **go-live
-   action only**, not a pre-deployment task.
+2. Provision production PostgreSQL and secrets, run `alembic upgrade head`, and set up backups,
+   monitoring and a restore check. Confirm the deployed revision is at Alembic head.
+3. **Settle the email launch path.** Preferred: select a transactional SMTP provider; authenticate
+   Radar's sending domain with the required SPF/DKIM records and an appropriate DMARC policy;
+   configure `SMTP_*`, `EMAIL_FROM`, and a stable HTTPS `PUBLIC_BASE_URL`; then test verification,
+   recovery and email-change flows at Gmail and Outlook, checking inbox *and* spam placement and
+   completing links on desktop and phone. Do not use the temporary Gmail app password or Dev
+   Tunnel URL in production. If deliverability is not ready, a public-only launch with sign-up,
+   login and account-only contributions disabled is an option **only after** a feature gate is
+   implemented and tested; the current app has no such switch and requires SMTP settings at
+   production startup.
+4. Verify hardened admin access and mobile admin navigation on staging; confirm the Terms,
+   Privacy and corrections/disputes pages, including the selected mail-provider disclosure if
+   account email will be enabled.
+5. Repeat the SSRF test against the deployed environment and verify Railway's trusted proxy
+   header on staging.
+6. **At deployment cutover only:** back up first, then remove agreed test/demo accounts and
+   records from the production dataset. Do not delete local SQLite databases or QA/test records
+   before deployment.
 
 The per-process rate limiters are sufficient for a single worker. Add Redis before running
-multiple workers or scaling horizontally. Phase 2 account implementation is ready for local
-QA; Railway deployment remains blocked on new-account sign-ups.
+multiple workers or scaling horizontally. Phase 2 account work is locally accepted apart from
+explicit confirmation of password recovery on the user's installation. Production email,
+Railway setup and the launch-mode decision remain open.
 
 ---
 
@@ -203,19 +230,20 @@ community reports "Unverified", and the checker carries three explicit disclaime
 ---
 
 # Phase 1B — Deployment and Launch Readiness
-**Status: Code-side readiness largely complete; provider-specific deployment remains.**
+**Status: Code-side readiness largely complete; no production deployment yet. The account-enabled versus public-only launch path remains to be settled.**
 
 Goal: Put Radar online safely.
 
 | Item | Status |
 |---|---|
-| PostgreSQL and Alembic | **✅ Implemented and verified.** Production refuses SQLite and refuses to start without an Alembic revision. The submissions revision `d81b7f3c2a94` has also passed fresh upgrade, downgrade/re-upgrade and `alembic check` on isolated SQLite and PostgreSQL databases. |
+| PostgreSQL and Alembic | **✅ Code-side complete; local migration recovery verified.** Production refuses SQLite and refuses to start without an Alembic revision. Isolated migration QA preserved legacy rows; the user's local database now reports `f42a91d8b6c0 (head)`, and Admin Submissions loads. Railway PostgreSQL provisioning and production migration/restore checks remain open. |
 | Secrets and `.env.example` | **✅ Template present.** `.env` is ignored; `.env.example` documents development and production settings. Rotate `SECRET_KEY` before launch; rotation invalidates existing signed sessions/CSRF tokens, which is expected. |
 | Proxy headers | **Prepared for Railway; staging verification required.** Production client-IP extraction uses Railway's `X-Real-IP` and ignores arbitrary `X-Forwarded-For`; verify the edge header on the deployed staging domain before launch. |
 | Rate limits | **✅ Local, with a scaling caveat.** Checker, login, reports and submissions are limited in memory per process. This is acceptable for a single worker; use Redis before multiple workers or horizontal scaling. |
 | Harden admin console | **✅ Done.** Signed HttpOnly sessions, production Secure cookies, CSRF, login throttling, noindex/noarchive/no-referrer, and no public Admin link. The submissions inbox adds manual review statuses, notes and an unread badge in the desktop/mobile admin navigation. |
-| Pre-launch data cleanup | **Deferred until go-live.** Keep seed/test data during development and validation. Cleanup happens only as part of the deployment cutover after checks pass. |
-| Trust pages | **✅ Done.** Terms, Privacy and corrections/disputes pages are live. Privacy describes submissions and the remaining Google Fonts request; Tailwind is now served locally. |
+| Pre-launch data cleanup | **Go-live cutover only.** Keep seed/test data and accounts through development and staging. After a backup and launch checks, remove agreed test/demo accounts and records from the production dataset; do not delete local SQLite or QA/test records before deployment. |
+| Trust pages | **✅ Code shipped; recheck before launch.** Terms, Privacy and corrections/disputes pages are live. Confirm their production content/contact details, and name the selected email provider in Privacy before enabling account email. |
+| Production email / account activation | **Open.** Authenticate a Radar sending domain (provider-required SPF/DKIM plus appropriate DMARC), configure SMTP and stable HTTPS `PUBLIC_BASE_URL`, and test inbox placement/action links at Gmail and Outlook. If not ready, a public-only launch requires a new, tested feature gate: no account-off switch exists today, and production startup currently requires SMTP. |
 | Production assets | **✅ Compiled locally.** `npm ci` then `npm run build:css` creates the committed `app/static/css/app.css`; public and admin templates load it locally. |
 | Railway deployment prep | **✅ Prepared; not deployed.** `/health` endpoint added; dashboard settings are documented in `DEPLOYMENT.md` (start command, pre-deploy migration, and sleep-off guidance). |
 | HTTPS, domain, logs, monitoring, backups | **Open — Railway setup required.** Use a Railway-generated domain for staging; choose/attach the production domain, confirm HTTPS, and set up logs/alerts, database backups and a restore test. |
@@ -230,7 +258,7 @@ Goal: Put Radar online safely.
 ---
 
 # Phase 2 — User Accounts and Authentication
-**Status: Implemented in development code; isolated QA passed; not deployed.**
+**Status: ✅ Implemented; isolated QA passed; local acceptance largely complete; not deployed.**
 
 **Decisions recorded:** an account is required to submit public feedback, corrections/disputes,
 community reports, and opportunity/tool suggestions. Unverified accounts may contribute; email
@@ -263,18 +291,48 @@ browser; and Jinja rendering. The send-verification route also passed its per-ac
 check. The existing `project_radar.db` and pre-existing QA databases were not modified or cleaned
 up; new isolated QA databases were created and retained.
 
-**Open before production:** choose an SMTP provider, verify a sender domain, and configure the
-production `SMTP_*`, `EMAIL_FROM`, and HTTPS `PUBLIC_BASE_URL` variables. Recovery and email-change
-links are one-use and expire after 45 minutes.
+**Local acceptance update:** the user's SQLite database reached `f42a91d8b6c0 (head)`; Admin
+Submissions loads; verification email was delivered and confirmed, email change succeeded, and an
+unverified account contribution appeared linked in the admin inbox. Admin disable/reactivate was
+also previously confirmed. Gmail placed the test email in Spam. **Password-recovery local test is
+not yet confirmed** (the isolated QA flow passed).
+
+**Open before production:** configure a transactional SMTP provider with an authenticated sender
+domain, SPF/DKIM and an appropriate DMARC policy; configure production `SMTP_*`, `EMAIL_FROM`, and
+stable HTTPS `PUBLIC_BASE_URL`; send verification, recovery and email-change messages to Gmail and
+Outlook, check inbox and spam placement, and complete the links on desktop and phone. Name the
+selected provider in the Privacy page before enabling account email. The Gmail app password and
+Dev Tunnel address are QA-only. Recovery and email-change links are one-use and expire after 45
+minutes.
 
 **Outcome: Users can participate in Radar through their own accounts.**
 
 ---
 
 # Phase 3 — Opportunity Submission and Review
-**Status: Manual MVP shipped; extended workflow deferred.**
+**Status: Manual MVP shipped; follow-on development held until after launch.**
 
 Allow people to suggest opportunities while keeping publication under Radar's control.
+
+Phase 2's account-linked contribution flow is now locally verified: an unverified account's new
+opportunity suggestion appeared under that account in Admin Submissions, while the older
+pre-account entry remained unlinked. The manual MVP is already built and is sufficient for launch;
+real visitor feedback should inform further work. The selected post-launch sequence is:
+
+**First post-launch addition — admin-triggered URL Checker:** give an administrator an explicit
+way to run the existing Checker against a submitted opportunity while reviewing it. Use a CSRF-
+protected, rate-limited POST; reuse the existing protections against internal/private addresses;
+save the result and timestamp to the submission under an `Automated analysis` source. A run must
+never change the submission/listing status or publish anything. This feature is deliberately
+after launch; it does not block the manual MVP or public launch.
+
+**Later follow-ons, in order:** (1) admin email alerts only after production email deliverability
+is proven; until then, a pending-submissions count on the admin dashboard is the interim option
+(the dashboard currently has no submissions metric, though the inbox already shows a new/unread
+badge); (2) evidence attachments last, after defining storage limits, file-type and malware
+checks, redaction for personal information in screenshots, and a retention policy. Automatic
+URL-Checker runs, automated accept/reject decisions, risk screening and automatic publication
+remain out of scope.
 
 **Public submission:** One form at `/feedback` handles general feedback, corrections/disputes,
 and opportunity suggestions. Suggestions include a proposed name and official URL; contact
@@ -289,8 +347,8 @@ status. Disputes and feedback are handled in the same inbox.
 
 **Not in the manual MVP:** notifications, evidence attachments, automatic URL-Checker runs,
 risk screening, automated accept/reject decisions, and automatic publication. The Phase 2 account
-layer is implemented in development code and requires accounts for contributions; once deployed,
-the manual review and unpublished-draft rules remain unchanged.
+layer is implemented and locally accepted, but not deployed; it requires accounts for
+contributions. Once deployed, the manual review and unpublished-draft rules remain unchanged.
 
 **Outcome:** Radar can receive contributions without sacrificing editorial control. The
 first manual slice is shipped; automation is not a launch requirement.
@@ -450,15 +508,16 @@ The phases describe product areas, not a requirement to build everything sequent
    are substantially complete (Phase 1). Keep addressing verified defects rather than
    reopening completed areas without evidence.
 2. **Launch safely** — application-side foundations are in place (Phase 1B): PostgreSQL,
-   Alembic, admin hardening, basic Trust pages, `.env.example`, and compiled local CSS. Next
-   is host/domain setup, secrets, trusted proxy configuration, backups/monitoring, production
-   migration, and a live SSRF check.
-3. **Build the account foundation** (Phase 2) — implemented in development code. Require an account
-   before public contributions and associate each contribution with its user; keep admin identities
-   separate. Stage and verify before public launch.
-4. **Connect accounts to the human-reviewed contribution MVP** (Phase 3) — the form, inbox and
-   manual draft workflow are shipped. Keep publication manual; do not add automatic screening
-   or publication without evidence that it is needed.
+   Alembic, admin hardening, Trust pages, `.env.example`, and compiled local CSS. Next is Railway
+   PostgreSQL/migrations, HTTPS/domain, trusted proxy verification, backups/monitoring, the email
+   launch-mode decision, cleanup at cutover, Trust-page recheck, and a live SSRF check.
+3. **Build the account foundation** (Phase 2) — implemented and locally accepted. Enable accounts
+   only with proven email deliverability, or implement and test the public-only/account-off fallback
+   first. Keep ordinary and admin identities separate.
+4. **Extend the human-reviewed contribution MVP** (Phase 3) — the form, inbox and manual draft
+   workflow are shipped and locally verified. Hold further Phase 3 work until after launch; the
+   first post-launch addition is the admin-triggered, CSRF-protected, rate-limited URL Checker run
+   saved to the submission as `Automated analysis`, never affecting status or publication.
 5. **Strengthen moderation and risk analysis** as traffic and evidence require (Phases 4 and 4B).
 6. **Complete toolbox suggestions** and other additions based on demand (Phase 5).
 7. **Explore automated discovery** only with permitted sources and continued human approval
@@ -468,7 +527,9 @@ The phases describe product areas, not a requirement to build everything sequent
 9. **Evaluate monetization** only when the value proposition is clear (Phase 10).
 
 Trust and safety improvements should accompany each phase, not wait until the end. Do not
-remove seed/test data before deployment; perform any cleanup during the go-live checklist.
+remove seed/test data or accounts before deployment cutover. At cutover, back up first and remove
+only agreed demo/test accounts and records from the production dataset; retain local QA databases
+and test data.
 
 ---
 

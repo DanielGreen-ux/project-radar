@@ -1,7 +1,7 @@
 # Project Radar — Product Roadmap
 **Discover. Check. Research. Decide.**
 
-Last updated: **24 October 2026** · updated after Phase 2 acceptance and launch sequencing decision
+Last updated: **25 October 2026** · updated after public-only launch-mode validation and Phase 4 sequencing decision
 
 ---
 
@@ -16,9 +16,11 @@ passed that flow.
 The **minimum public contribution slice of Phase 3 is already implemented**: one form for
 feedback, corrections/disputes and opportunity suggestions; an admin inbox; and a manual,
 unpublished draft handoff. Phase 2 account integration is verified locally. Phase 3 extensions
-are deliberately on hold until launch; the manual MVP is sufficient, and real visitors should
-inform what to build next. The first post-launch addition is an admin-triggered URL Checker on a
-submission, with the safeguards and acceptance criteria recorded in Phase 3 below.
+are deliberately on hold until launch; the manual submission/review MVP is sufficient for
+opportunity contributions, and real visitors should inform further work. Phase 4's operational
+platform-correction request workflow is a separate pre-launch requirement. The first
+post-launch addition is an admin-triggered URL Checker on a submission, with the safeguards and
+acceptance criteria recorded in Phase 3 below.
 
 Email deliverability is the outstanding launch decision. Local Gmail SMTP delivered messages,
 but Gmail placed them in Spam. The preferred account-enabled launch needs an authenticated Radar
@@ -38,6 +40,10 @@ inbox-placement tests.
   account-required contribution writes are blocked; public pages, Checker and admin remain up.
   Existing user/account-token/submission records are not modified. Isolated QA confirms the
   prior account remains available after re-enabling the flag.
+- Community-report moderation audit trail: initial submission and each status transition are
+  appended atomically with actor, reason, UTC timestamp and text snapshot. Rejection/removal
+  require reasons; `removed` is distinct from `rejected`. Old decisions are not backfilled.
+  History is read-only in the admin queue and verified in isolated QA.
 - Terms, Privacy and corrections/disputes pages, plus footer Trust navigation.
 - Public submissions and the admin inbox. CSRF, honeypot, salted-IP rate limiting,
   duplicate checks, notes, manual status changes and an unread-count badge are in place.
@@ -85,7 +91,9 @@ custom domain or deciding what content to import.
    contribution writes without altering user/submission records, and still requires PostgreSQL,
    Alembic at head and a strong `SECRET_KEY`.
 4. Verify hardened admin access and mobile admin navigation on staging; confirm the Terms,
-   Privacy and corrections/disputes pages, including the selected mail-provider disclosure if
+   Privacy and corrections/disputes pages. The operational platform-correction request form and
+   admin review flow are a pre-launch requirement (Phase 4, after the audit trail); static
+   correction information alone is not enough. Include the selected mail-provider disclosure if
    account email will be enabled.
 5. Repeat the SSRF test against the deployed environment and verify Railway's trusted proxy
    header on staging.
@@ -248,7 +256,7 @@ Goal: Put Radar online safely.
 | Rate limits | **✅ Local, with a scaling caveat.** Checker, login, reports and submissions are limited in memory per process. This is acceptable for a single worker; use Redis before multiple workers or horizontal scaling. |
 | Harden admin console | **✅ Done.** Signed HttpOnly sessions, production Secure cookies, CSRF, login throttling, noindex/noarchive/no-referrer, and no public Admin link. The submissions inbox adds manual review statuses, notes and an unread badge in the desktop/mobile admin navigation. |
 | Pre-launch data cleanup | **Go-live cutover only.** Keep seed/test data and accounts through development and staging. After a backup and launch checks, remove agreed test/demo accounts and records from the production dataset; do not delete local SQLite or QA/test records before deployment. |
-| Trust pages | **✅ Code shipped; recheck before launch.** Terms, Privacy and corrections/disputes pages are live. Confirm their production content/contact details, and name the selected email provider in Privacy before enabling account email. |
+| Trust pages and correction response | **Static pages shipped; operational correction intake still open and required before public launch.** Verify Terms, Privacy and contact details on staging. Phase 4 adds a stored request form and admin review workflow so a named platform can submit a correction without production email; disclose the selected email provider in Privacy before enabling account email. |
 | Production email / account activation | **Email setup open; public-only fallback ✅ implemented and QA'd.** For account-enabled launch, authenticate a Radar sending domain (provider-required SPF/DKIM plus appropriate DMARC), configure SMTP and stable HTTPS `PUBLIC_BASE_URL`, and test inbox placement/action links at Gmail and Outlook. Otherwise set `ACCOUNTS_ENABLED=false`; account data is retained, while public pages, Checker and admin remain available and account-required writes are blocked. |
 | Production assets | **✅ Compiled locally.** `npm ci` then `npm run build:css` creates the committed `app/static/css/app.css`; public and admin templates load it locally. |
 | Railway deployment prep | **✅ Prepared; not deployed.** `/health` endpoint added; dashboard settings are documented in `DEPLOYMENT.md` (start command, pre-deploy migration, and sleep-off guidance). |
@@ -362,32 +370,42 @@ first manual slice is shipped; automation is not a launch requirement.
 ---
 
 # Phase 4 — Community Reporting and Moderation Improvements
-**Status: Foundation exists; future improvements planned.**
+**Status: Existing report intake and manual moderation foundation shipped. The append-only audit-trail slice is implemented and isolated-QA tested; operational platform correction intake is next and is a pre-launch requirement.**
 
-Build on the existing reports attached to opportunities and the aggregated reports on the
-Community page.
+Build on reports attached to opportunities and the aggregated reports on the Community page.
+The existing public report page is informational about corrections/disputes; it is not yet an
+operational request form or admin workflow.
 
-**Potential improvements:** better moderation and review tools; more detailed report statuses;
-evidence attachments with privacy protections and redaction; correction and dispute handling
-with a response route for the platform being reported on; notifications on status change;
-improved reporting categories and filters; a contributor's ability to track their own
-submissions; an auditable record of moderation decisions.
+**Agreed sequence:**
 
-**Automated report screening:** spam checks first, then publish ordinary reports only as
-unverified community experiences; hold reports that use accusation language and reports
-arriving in a sudden burst on one opportunity; a "Flag this report" button that sends a
-published report back for review; record the reason for every automatic decision; keep a human
-in the loop for accusations about named platforms.
+1. **Moderation audit trail — implemented.** Record the initial `none → pending` submission and
+every moderation status transition with a subject type/ID (report ID for reports), previous/new
+state, reason, actor, UTC time, and a text snapshot. Write the event in the same transaction as the
+status change; the shared event table is ready for correction requests too.
+The history is read-only in the admin interface. Rejection and removal require a reason; approval
+may have one. `removed` is distinct from `rejected`. Existing decisions are not backfilled with
+invented history; the audit trail begins with this migration.
+2. **Platform correction/dispute request path — next, pre-launch.** Provide a public form that
+stores a request for admin review without relying on production email. Treat identity and claims
+as unverified; do not change a listing solely because a request was received. Track `received`,
+`under review`, `corrected`, and `declined`, with a recorded reason for each decision in the same
+shared audit stream from day one.
+3. **Public report flagging.** A flag sends an approved report for human review; flags alone must
+never hide or remove it. Keep public visibility separate from review/flag counts so a named
+platform cannot suppress accurate negative reports by accumulating flags.
+4. **Report categories and filters.** Refine the existing categories and make public/admin
+filters clearer; keep community experiences distinguishable from independently verified facts.
+5. **Helpful votes and contributor tracking — after ordinary accounts are re-enabled.**
+6. **Evidence attachments — last.** Only after storage limits, file-type and malware checks,
+personal-information redaction, and retention rules are decided.
 
-**Reports and risk:** reports never change an opportunity's risk indicators automatically;
-link risk indicators to the reports or sources that support them ("mentioned in N of M
-reports"), which needs a schema change; show helpful votes once Phase 2 accounts are deployed; use the same
-wording for what the platform actually does ("published", not "approved", if reports are only
-screened); categories can include payment received, withdrawal problems, unexpected fees,
-suspicious activity, account restrictions, and expired opportunities. Reports must remain
-distinguishable from independently verified findings.
+Automated screening, if later added, should be conservative and human-reviewed. It must record
+each decision and must not automatically change an opportunity's risk indicators or publish a
+verdict. Risk indicators remain independently reviewed and must be linked to their supporting
+reports/sources before any aggregation is shown.
 
-**Outcome: A more useful and trustworthy community reporting system.**
+**Outcome: A more useful and trustworthy community reporting system without allowing flags or
+unverified claims to determine platform risk automatically.**
 
 ---
 

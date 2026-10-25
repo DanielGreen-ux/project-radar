@@ -46,6 +46,12 @@ class ReportModeration(str, Enum):
     APPROVED = "approved"
     REJECTED = "rejected"
     FLAGGED = "flagged"
+    REMOVED = "removed"
+
+
+class ModerationSubjectType(str, Enum):
+    COMMUNITY_REPORT = "community_report"
+    PLATFORM_CORRECTION_REQUEST = "platform_correction_request"
 
 
 class RiskSeverity(str, Enum):

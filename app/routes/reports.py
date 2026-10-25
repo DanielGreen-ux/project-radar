@@ -19,6 +19,7 @@ from app.services.reports import (
     check_duplicate,
     client_ip,
 )
+from app.services.moderation_audit import record_initial_community_report_submission
 
 
 router = APIRouter(prefix="/api/reports", tags=["reports"])
@@ -93,6 +94,12 @@ async def submit_report(
         user_agent=request.headers.get("user-agent", "")[:500],
     )
     session.add(report)
+    await session.flush()
+    record_initial_community_report_submission(
+        session,
+        report,
+        actor=f"user:{user.id}",
+    )
     await session.commit()
     await session.refresh(report)
 

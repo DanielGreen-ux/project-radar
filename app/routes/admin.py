@@ -17,6 +17,8 @@ from app.models import (
     Category,
     CommunityReport,
     ReportModeration,
+    ModerationAuditEvent,
+    ModerationSubjectType,
     OpportunityStatus,
     VerificationStatus,
     Submission,
@@ -32,6 +34,7 @@ from app.services.auth import (
     SESSION_LIFETIME_SECONDS,
 )
 from app.services.slugs import slugify
+from app.services.moderation_audit import record_community_report_status_change
 from app.services.reports import client_ip
 from app.templates_config import templates
 
@@ -254,6 +257,7 @@ async def reports_list(
         "approved": ReportModeration.APPROVED,
         "rejected": ReportModeration.REJECTED,
         "flagged": ReportModeration.FLAGGED,
+        "removed": ReportModeration.REMOVED,
     }
     current_filter = status if status in valid_statuses else "pending"
 
@@ -279,9 +283,27 @@ async def reports_list(
         for opp in opp_result.scalars().all():
             opportunities_map[opp.id] = opp
 
+    # Load the append-only decision history for each report currently in this view.
+    report_ids = [report.id for report in reports if report.id is not None]
+    audit_history: dict[int, list[ModerationAuditEvent]] = defaultdict(list)
+    if report_ids:
+        history_result = await session.execute(
+            select(ModerationAuditEvent)
+            .where(
+                ModerationAuditEvent.subject_type == ModerationSubjectType.COMMUNITY_REPORT.value,
+                ModerationAuditEvent.subject_id.in_(report_ids),
+            )
+            .order_by(
+                ModerationAuditEvent.created_at.asc(),
+                ModerationAuditEvent.id.asc(),
+            )
+        )
+        for event in history_result.scalars().all():
+            audit_history[event.subject_id].append(event)
+
     # Counts per state for tab badges
     counts = {}
-    for state in ["pending", "approved", "rejected", "flagged"]:
+    for state in ["pending", "approved", "rejected", "flagged", "removed"]:
         c = await session.execute(
             select(CommunityReport)
             .where(CommunityReport.moderation_state == valid_statuses[state])
@@ -295,10 +317,30 @@ async def reports_list(
             "admin": admin,
             "reports": reports,
             "opportunities_map": opportunities_map,
+            "audit_history": audit_history,
             "current_filter": current_filter,
             "counts": counts,
         },
     )
+
+
+def _record_admin_report_transition(
+    session: AsyncSession,
+    report: CommunityReport,
+    new_status: ReportModeration,
+    admin: AdminUser,
+    reason: str,
+) -> None:
+    try:
+        record_community_report_status_change(
+            session,
+            report,
+            new_status,
+            actor=f"admin:{admin.username}",
+            reason=reason,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @router.post("/reports/{report_id}/approve")
@@ -307,23 +349,25 @@ async def approve_report(
     request: Request,
     admin: AdminUser = Depends(current_admin),
     session: AsyncSession = Depends(get_session),
-    moderator_note: str = Form(""),
+    reason: str = Form(""),
     _csrf: None = Depends(verify_csrf),
 ):
     result = await session.execute(
-        select(CommunityReport).where(CommunityReport.id == report_id)
+        select(CommunityReport).where(CommunityReport.id == report_id).with_for_update()
     )
     report = result.scalars().first()
     if not report:
         raise HTTPException(status_code=404, detail="Report not found")
+    if report.moderation_state not in {ReportModeration.PENDING, ReportModeration.FLAGGED}:
+        raise HTTPException(status_code=409, detail="Only pending or flagged reports can be approved.")
 
-    report.moderation_state = ReportModeration.APPROVED
-    report.moderator_note = moderator_note.strip() or None
-    session.add(report)
+    _record_admin_report_transition(
+        session, report, ReportModeration.APPROVED, admin, reason
+    )
     await session.commit()
 
     return RedirectResponse(
-        url=f"{settings.admin_url_prefix}/reports?status=pending",
+url=f"{settings.admin_url_prefix}/reports?status=approved",
         status_code=303,
     )
 
@@ -334,23 +378,54 @@ async def reject_report(
     request: Request,
     admin: AdminUser = Depends(current_admin),
     session: AsyncSession = Depends(get_session),
-    moderator_note: str = Form(""),
+    reason: str = Form(""),
     _csrf: None = Depends(verify_csrf),
 ):
     result = await session.execute(
-        select(CommunityReport).where(CommunityReport.id == report_id)
+        select(CommunityReport).where(CommunityReport.id == report_id).with_for_update()
     )
     report = result.scalars().first()
     if not report:
         raise HTTPException(status_code=404, detail="Report not found")
+    if report.moderation_state not in {ReportModeration.PENDING, ReportModeration.FLAGGED}:
+        raise HTTPException(status_code=409, detail="Only pending or flagged reports can be rejected.")
 
-    report.moderation_state = ReportModeration.REJECTED
-    report.moderator_note = moderator_note.strip() or None
-    session.add(report)
+    _record_admin_report_transition(
+        session, report, ReportModeration.REJECTED, admin, reason
+    )
     await session.commit()
 
     return RedirectResponse(
-        url=f"{settings.admin_url_prefix}/reports?status=pending",
+url=f"{settings.admin_url_prefix}/reports?status=rejected",
+        status_code=303,
+    )
+
+
+@router.post("/reports/{report_id}/remove")
+async def remove_report(
+    report_id: int,
+    request: Request,
+    admin: AdminUser = Depends(current_admin),
+    session: AsyncSession = Depends(get_session),
+    reason: str = Form(""),
+    _csrf: None = Depends(verify_csrf),
+):
+    result = await session.execute(
+        select(CommunityReport).where(CommunityReport.id == report_id).with_for_update()
+    )
+    report = result.scalars().first()
+    if not report:
+        raise HTTPException(status_code=404, detail="Report not found")
+    if report.moderation_state != ReportModeration.APPROVED:
+        raise HTTPException(status_code=409, detail="Only a published report can be removed.")
+
+    _record_admin_report_transition(
+        session, report, ReportModeration.REMOVED, admin, reason
+    )
+    await session.commit()
+
+    return RedirectResponse(
+        url=f"{settings.admin_url_prefix}/reports?status=removed",
         status_code=303,
     )
 

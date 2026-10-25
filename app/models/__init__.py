@@ -5,6 +5,7 @@ from app.models.enums import (
     SourceType,
     ReportType,
     ReportModeration,
+    ModerationSubjectType,
     RiskSeverity,
 )
 from app.models.category import Category
@@ -15,6 +16,7 @@ from app.models.opportunity import Opportunity
 from app.models.risk_indicator import RiskIndicator
 from app.models.source import Source
 from app.models.community_report import CommunityReport
+from app.models.moderation_audit_event import ModerationAuditEvent
 from app.models.analysis_run import AnalysisRun
 from app.models.tool_suggestion import ToolSuggestion
 from app.models.submission import Submission, SubmissionKind, SubmissionStatus
@@ -26,6 +28,7 @@ __all__ = [
     "SourceType",
     "ReportType",
     "ReportModeration",
+    "ModerationSubjectType",
     "RiskSeverity",
     "Category",
     "AdminUser",
@@ -35,6 +38,7 @@ __all__ = [
     "RiskIndicator",
     "Source",
     "CommunityReport",
+    "ModerationAuditEvent",
     "AnalysisRun",
     "ToolSuggestion",
     "Submission",

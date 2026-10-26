@@ -47,6 +47,8 @@
                     <a href="/feedback?kind=dispute&amp;report={{ report.id }}" class="inline-flex min-h-[44px] items-center mt-1 text-xs text-radar-muted hover:text-radar-accent hover:underline">
                         Request review of this report
                     </a>
+                    {% set flag_report_id = report.id %}
+                    {% include "report_flag_control.html" %}
                 </article>
             {% endfor %}
         </div>

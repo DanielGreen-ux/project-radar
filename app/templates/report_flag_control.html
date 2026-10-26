@@ -1,0 +1,35 @@
+{% if settings.accounts_enabled %}
+    {% if current_user %}
+        <details class="mt-2 text-xs">
+            <summary class="inline-flex min-h-[44px] items-center cursor-pointer text-radar-muted hover:text-radar-accent">
+                Flag for human review
+            </summary>
+            <form method="post" action="/api/reports/{{ flag_report_id }}/flag" class="mt-2 border border-radar-border rounded-lg bg-radar-bg/50 p-3 space-y-2">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                <label class="block text-radar-muted" for="flag-reason-{{ flag_report_id }}">Why are you flagging this report?</label>
+                <select id="flag-reason-{{ flag_report_id }}" name="reason" required class="w-full min-h-[44px] bg-radar-bg border border-radar-border rounded-md px-3 py-2 text-sm text-radar-text">
+                    <option value="" selected disabled>Select a reason</option>
+                    <option value="inaccurate">Possible factual inaccuracy</option>
+                    <option value="personal_information">Personal information</option>
+                    <option value="abuse">Abusive or harmful content</option>
+                    <option value="spam">Spam or irrelevant content</option>
+                    <option value="other">Other concern</option>
+                </select>
+                <label class="block text-radar-muted" for="flag-details-{{ flag_report_id }}">Additional context (optional)</label>
+                <textarea id="flag-details-{{ flag_report_id }}" name="details" maxlength="1000" rows="3" class="w-full bg-radar-bg border border-radar-border rounded-md px-3 py-2 text-sm text-radar-text" placeholder="Share concise context for the reviewer."></textarea>
+                <div class="absolute -left-[10000px] top-auto h-px w-px overflow-hidden" aria-hidden="true">
+                    <label for="flag-website-{{ flag_report_id }}">Leave this field empty</label>
+                    <input id="flag-website-{{ flag_report_id }}" type="text" name="website" tabindex="-1" autocomplete="off" />
+                </div>
+                <p class="text-radar-muted leading-relaxed">A flag requests human review. It does not hide or remove the report automatically. One flag per account per report.</p>
+                <button type="submit" class="inline-flex min-h-[44px] items-center justify-center px-4 py-2 rounded-md border border-radar-accent/50 text-radar-accent hover:bg-radar-accent/10 font-medium">
+                    Send for review
+                </button>
+            </form>
+        </details>
+    {% else %}
+        <a href="/account/login?next={{ request.url.path | urlencode }}" class="inline-flex min-h-[44px] items-center text-xs text-radar-muted hover:text-radar-accent hover:underline">
+            Sign in to flag for review
+        </a>
+    {% endif %}
+{% endif %}

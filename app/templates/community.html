@@ -31,6 +31,11 @@
                 <a href="/feedback?kind=dispute" class="relative inline-flex items-center min-h-[44px] text-radar-accent hover:underline">send a listing-level correction request</a>.
                 A request does not automatically hide a report; we review it and may amend or remove information where warranted.
             </p>
+            {% if settings.accounts_enabled %}
+                <p class="mt-1.5">Signed-in accounts can also flag a published report for review. A flag does not automatically hide it.</p>
+            {% else %}
+                <p class="mt-1.5">Account-only flagging is paused while accounts are disabled; use the anonymous correction request above to ask for review.</p>
+            {% endif %}
         </div>
     </div>
 
@@ -86,6 +91,8 @@
                                             <a href="/feedback?kind=dispute&amp;report={{ report.id }}" class="relative inline-flex items-center min-h-[44px] text-radar-muted hover:text-radar-text">
                                                 Dispute this report
                                             </a>
+                                            {% set flag_report_id = report.id %}
+                                            {% include "report_flag_control.html" %}
                                         </div>
                                     </div>
                                 </div>

@@ -16,6 +16,7 @@ from app.models.opportunity import Opportunity
 from app.models.risk_indicator import RiskIndicator
 from app.models.source import Source
 from app.models.community_report import CommunityReport
+from app.models.community_report_flag import CommunityReportFlag
 from app.models.moderation_audit_event import ModerationAuditEvent
 from app.models.analysis_run import AnalysisRun
 from app.models.tool_suggestion import ToolSuggestion
@@ -38,6 +39,7 @@ __all__ = [
     "RiskIndicator",
     "Source",
     "CommunityReport",
+    "CommunityReportFlag",
     "ModerationAuditEvent",
     "AnalysisRun",
     "ToolSuggestion",

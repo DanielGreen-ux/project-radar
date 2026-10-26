@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+
+{% block title %}Report review request — Radar{% endblock %}
+
+{% block content %}
+<section class="max-w-2xl mx-auto px-4 py-8">
+    <div class="border border-radar-border rounded-xl bg-radar-panel p-6 md:p-8">
+        {% if outcome == 'received' %}
+            <div class="text-xs text-radar-accent uppercase tracking-widest mb-2">Human review</div>
+            <h1 class="text-2xl font-bold mb-3">Flag received</h1>
+            <p class="text-sm text-radar-muted leading-relaxed">
+                Thanks. Your flag has been added to the review queue. The report remains publicly visible unless an admin separately decides to change its status; flags never hide it automatically.
+            </p>
+        {% elif outcome == 'duplicate' %}
+            <div class="text-xs text-radar-accent uppercase tracking-widest mb-2">Human review</div>
+            <h1 class="text-2xl font-bold mb-3">Already flagged</h1>
+            <p class="text-sm text-radar-muted leading-relaxed">
+                Your account has already flagged this report. It remains available for human review and its public visibility has not changed.
+            </p>
+        {% elif outcome == 'rate_limited' %}
+            <h1 class="text-2xl font-bold mb-3">Please try again later</h1>
+            <p class="text-sm text-radar-muted leading-relaxed">There have been several flags from this account or network recently. The report has not been changed.</p>
+        {% elif outcome == 'too_long' %}
+            <h1 class="text-2xl font-bold mb-3">Flag not sent</h1>
+            <p class="text-sm text-radar-muted leading-relaxed">Additional context must be 1000 characters or fewer. The report has not been changed.</p>
+        {% elif outcome == 'invalid' %}
+            <h1 class="text-2xl font-bold mb-3">Choose a reason</h1>
+            <p class="text-sm text-radar-muted leading-relaxed">Select one of the available reasons before sending a flag. The report has not been changed.</p>
+        {% else %}
+            <h1 class="text-2xl font-bold mb-3">Review request unavailable</h1>
+            <p class="text-sm text-radar-muted leading-relaxed">Reload the page and try again. The report has not been changed.</p>
+        {% endif %}
+
+        {% if opportunity %}
+            <a href="/opportunities/{{ opportunity.slug }}/reports" class="inline-flex min-h-[44px] items-center mt-5 px-4 py-2 rounded-md bg-radar-accent text-black font-semibold text-sm hover:bg-radar-accentSoft">
+                Back to {{ opportunity.name }} reports
+            </a>
+        {% else %}
+            <a href="/community" class="inline-flex min-h-[44px] items-center mt-5 px-4 py-2 rounded-md bg-radar-accent text-black font-semibold text-sm hover:bg-radar-accentSoft">Back to community reports</a>
+        {% endif %}
+        {% if report %}
+            <p class="text-xs text-radar-muted mt-4">Report #{{ report.id }} · Published reports remain unverified community experiences.</p>
+        {% endif %}
+    </div>
+</section>
+{% endblock %}

@@ -5,12 +5,12 @@
 {% block content %}
 <header class="mb-6">
     <h1 class="text-2xl font-bold mb-1">Community Reports</h1>
-    <p class="text-radar-muted text-sm">Review and moderate submitted reports.</p>
+    <p class="text-radar-muted text-sm">Review and moderate submitted reports. Account flags create a human-review queue only; they never hide a report automatically.</p>
 </header>
 
 <!-- Filter tabs -->
 <div class="flex flex-wrap gap-2 mb-6 border-b border-radar-border pb-3">
-    {% set tabs = [("pending", "Pending"), ("approved", "Approved"), ("rejected", "Rejected"), ("flagged", "Flagged"), ("removed", "Removed")] %}
+    {% set tabs = [("pending", "Pending"), ("approved", "Approved"), ("rejected", "Rejected"), ("flagged", "Flagged for review"), ("removed", "Removed")] %}
     {% for key, label in tabs %}
         <a href="{{ settings.admin_url_prefix }}/reports?status={{ key }}"
            class="inline-flex items-center min-h-[44px] text-xs px-3 py-1.5 rounded-md border transition
@@ -68,6 +68,62 @@
                             {% endif %}
                         </div>
                         <p class="text-sm text-radar-text whitespace-pre-line">{{ report.body }}</p>
+                        {% set report_flags = flags_by_report.get(report.id, []) %}
+                        {% if report_flags %}
+                            <section class="mt-3 border border-amber-400/30 bg-amber-500/5 rounded-lg p-3" aria-label="Report review flags">
+                                <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                                    <h2 class="text-sm font-semibold text-amber-300">Review flags</h2>
+                                    <span class="text-xs text-radar-muted">{{ open_flag_counts.get(report.id, 0) }} open · {{ report_flags|length }} total</span>
+                                </div>
+                                <p class="text-xs text-radar-muted mb-2">A flag does not change the report's moderation status or public visibility.</p>
+                                <ul class="space-y-3">
+                                    {% for flag in report_flags %}
+                                        <li class="border-t border-radar-border pt-2 text-xs">
+                                            <div class="flex flex-wrap items-center gap-2">
+                                                <strong class="text-radar-text">{{ flag_reason_labels.get(flag.reason, flag.reason) }}</strong>
+                                                <span class="text-radar-muted">· Account #{{ flag.user_id if flag.user_id is not none else 'unlinked' }}</span>
+                                                <span class="text-radar-muted">· {{ flag.created_at.strftime('%Y-%m-%d %H:%M UTC') }}</span>
+                                                {% if flag.reviewed_at %}
+                                                    <span class="text-green-400">Reviewed</span>
+                                                {% else %}
+                                                    <span class="text-amber-300">Awaiting review</span>
+                                                {% endif %}
+                                            </div>
+                                            {% if flag.details %}<p class="mt-1 text-radar-muted whitespace-pre-line">{{ flag.details }}</p>{% endif %}
+                                            {% if flag.reviewed_at and flag.review_note %}
+                                                <p class="mt-1 text-radar-muted"><strong>Review reason:</strong> {{ flag.review_note }} · {{ flag.reviewed_by or 'admin' }}</p>
+                                            {% endif %}
+                                            {% set flag_events = flag_audit_history.get(flag.id, []) %}
+                                            <details class="mt-1">
+                                                <summary class="cursor-pointer min-h-[36px] flex items-center text-radar-accent">Flag audit history ({{ flag_events|length }})</summary>
+                                                {% if flag_events %}
+                                                    <ol class="space-y-2 mt-1 text-radar-muted">
+                                                        {% for event in flag_events %}
+                                                            <li class="border-l-2 border-radar-border pl-3 py-1">
+                                                                <p class="font-medium text-radar-text">{% if event.previous_status %}{{ event.previous_status|title }}{% else %}Submitted{% endif %} → {{ event.new_status|title }}</p>
+                                                                <p>{{ event.created_at.strftime('%Y-%m-%d %H:%M UTC') }} · {{ event.actor }}</p>
+                                                                <p>Reason: {{ event.reason or ('Initial flag' if not event.previous_status else 'No reason recorded') }}</p>
+                                                                <p class="whitespace-pre-line mt-1">{{ event.subject_text_snapshot }}</p>
+                                                            </li>
+                                                        {% endfor %}
+                                                    </ol>
+                                                {% else %}
+                                                    <p class="mt-1 text-radar-muted">No flag audit history is available.</p>
+                                                {% endif %}
+                                            </details>
+                                        </li>
+                                    {% endfor %}
+                                </ul>
+                                {% if open_flag_counts.get(report.id, 0) %}
+                                    <form method="post" action="{{ settings.admin_url_prefix }}/reports/{{ report.id }}/flags/review" class="mt-3 flex w-full flex-col gap-2 border-t border-radar-border pt-3">
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                                        <label for="flag-review-reason-{{ report.id }}" class="text-xs text-radar-muted">Reason for closing open flags (required)</label>
+                                        <textarea id="flag-review-reason-{{ report.id }}" name="reason" rows="2" maxlength="2000" required class="w-full bg-radar-bg border border-radar-border rounded-md px-3 py-2 text-sm focus:border-radar-accent outline-none" placeholder="Explain what was reviewed and why no further action is needed, or what action was taken."></textarea>
+                                        <button type="submit" class="inline-flex min-h-[44px] items-center justify-center border border-amber-400/40 text-amber-200 font-medium px-4 py-2 rounded-md text-sm hover:bg-amber-500/10">Mark open flags reviewed</button>
+                                    </form>
+                                {% endif %}
+                            </section>
+                        {% endif %}
                         {% if report.moderator_note %}
                             <div class="mt-2 text-xs text-radar-muted border-l-2 border-radar-border pl-3">
                                 <strong>Latest moderation reason:</strong> {{ report.moderator_note }}

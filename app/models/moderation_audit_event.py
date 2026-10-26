@@ -10,8 +10,8 @@ from app.models.types import TZ_DATETIME, utcnow
 class ModerationAuditEvent(SQLModel, table=True):
     """Append-only snapshot of a moderation status transition.
 
-    `subject_type` + `subject_id` identify a community report today and allow a
-    platform-correction request to use the same audit stream later. There is no
+    `subject_type` + `subject_id` identify a community report, correction
+    request, or public-report flag. There is no
     subject foreign key so the log survives deletion of a primary record under
     an approved retention/privacy process. The application exposes events
     read-only; status changes and their events share one transaction.

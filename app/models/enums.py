@@ -52,6 +52,7 @@ class ReportModeration(str, Enum):
 class ModerationSubjectType(str, Enum):
     COMMUNITY_REPORT = "community_report"
     PLATFORM_CORRECTION_REQUEST = "platform_correction_request"
+    COMMUNITY_REPORT_FLAG = "community_report_flag"
 
 
 class RiskSeverity(str, Enum):

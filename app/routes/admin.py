@@ -5,7 +5,7 @@ import time
 from app.services.icons import fetch_favicon
 from fastapi import APIRouter, Request, Depends, Form, HTTPException
 from fastapi.responses import HTMLResponse, RedirectResponse
-from sqlalchemy import select, func, or_
+from sqlalchemy import select, func, or_, and_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
@@ -16,6 +16,7 @@ from app.models import (
     Opportunity,
     Category,
     CommunityReport,
+    CommunityReportFlag,
     ReportModeration,
     ModerationAuditEvent,
     ModerationSubjectType,
@@ -40,7 +41,9 @@ from app.services.moderation_audit import (
     platform_correction_status_for_submission,
     record_community_report_status_change,
     record_platform_correction_request_status_change,
+    record_community_report_flag_review,
 )
+from app.services.report_flags import REPORT_FLAG_REASON_LABELS
 from app.services.reports import client_ip
 from app.templates_config import templates
 
@@ -257,7 +260,6 @@ async def reports_list(
     session: AsyncSession = Depends(get_session),
     status: str = "pending",
 ):
-    # Validate the status filter
     valid_statuses = {
         "pending": ReportModeration.PENDING,
         "approved": ReportModeration.APPROVED,
@@ -267,31 +269,44 @@ async def reports_list(
     }
     current_filter = status if status in valid_statuses else "pending"
 
-    # Base query — eager-load opportunity so we can show the name
-    query = (
-        select(CommunityReport)
-        .order_by(CommunityReport.created_at.desc())
-        .limit(200)
-    )
-    if current_filter != "all":
-        query = query.where(CommunityReport.moderation_state == valid_statuses[current_filter])
+    query = select(CommunityReport).order_by(CommunityReport.created_at.desc()).limit(200)
+    if current_filter == "flagged":
+        open_flag_report_ids = (
+            select(CommunityReportFlag.report_id)
+            .where(CommunityReportFlag.reviewed_at.is_(None))
+            .distinct()
+        )
+        # New flags are a review queue, not a moderation state: they leave the
+        # report approved and public. Include the legacy FLAGGED state for any
+        # older records that predate the separate flag workflow.
+        query = query.where(
+            or_(
+                CommunityReport.moderation_state == ReportModeration.FLAGGED,
+                CommunityReport.id.in_(open_flag_report_ids),
+            )
+        )
+    else:
+        query = query.where(
+            CommunityReport.moderation_state == valid_statuses[current_filter]
+        )
 
-    result = await session.execute(query)
-    reports = result.scalars().all()
+    reports = (await session.execute(query)).scalars().all()
 
-    # Fetch related opportunity names (simple lookup)
-    opp_ids = {r.opportunity_id for r in reports}
+    # Fetch related opportunity names.
+    opp_ids = {report.opportunity_id for report in reports}
     opportunities_map = {}
     if opp_ids:
         opp_result = await session.execute(
             select(Opportunity).where(Opportunity.id.in_(opp_ids))
         )
-        for opp in opp_result.scalars().all():
-            opportunities_map[opp.id] = opp
+        for opportunity in opp_result.scalars().all():
+            opportunities_map[opportunity.id] = opportunity
 
-    # Load the append-only decision history for each report currently in this view.
     report_ids = [report.id for report in reports if report.id is not None]
     audit_history: dict[int, list[ModerationAuditEvent]] = defaultdict(list)
+    flags_by_report: dict[int, list[CommunityReportFlag]] = defaultdict(list)
+    open_flag_counts: dict[int, int] = defaultdict(int)
+    flag_audit_history: dict[int, list[ModerationAuditEvent]] = defaultdict(list)
     if report_ids:
         history_result = await session.execute(
             select(ModerationAuditEvent)
@@ -299,22 +314,65 @@ async def reports_list(
                 ModerationAuditEvent.subject_type == ModerationSubjectType.COMMUNITY_REPORT.value,
                 ModerationAuditEvent.subject_id.in_(report_ids),
             )
-            .order_by(
-                ModerationAuditEvent.created_at.asc(),
-                ModerationAuditEvent.id.asc(),
-            )
+            .order_by(ModerationAuditEvent.created_at.asc(), ModerationAuditEvent.id.asc())
         )
         for event in history_result.scalars().all():
             audit_history[event.subject_id].append(event)
 
-    # Counts per state for tab badges
+        flag_result = await session.execute(
+            select(CommunityReportFlag)
+            .where(CommunityReportFlag.report_id.in_(report_ids))
+            .order_by(CommunityReportFlag.created_at.asc(), CommunityReportFlag.id.asc())
+        )
+        flags = flag_result.scalars().all()
+        flag_ids = [flag.id for flag in flags if flag.id is not None]
+        for flag in flags:
+            flags_by_report[flag.report_id].append(flag)
+            if flag.reviewed_at is None:
+                open_flag_counts[flag.report_id] += 1
+
+        if flag_ids:
+            flag_events = await session.execute(
+                select(ModerationAuditEvent)
+                .where(
+                    ModerationAuditEvent.subject_type
+                    == ModerationSubjectType.COMMUNITY_REPORT_FLAG.value,
+                    ModerationAuditEvent.subject_id.in_(flag_ids),
+                )
+                .order_by(ModerationAuditEvent.created_at.asc(), ModerationAuditEvent.id.asc())
+            )
+            for event in flag_events.scalars().all():
+                flag_audit_history[event.subject_id].append(event)
+
+    # Counts per tab. The flag count is distinct reports awaiting human review;
+    # a report with several account flags appears once in the queue.
     counts = {}
     for state in ["pending", "approved", "rejected", "flagged", "removed"]:
-        c = await session.execute(
-            select(CommunityReport)
-            .where(CommunityReport.moderation_state == valid_statuses[state])
-        )
-        counts[state] = len(c.scalars().all())
+        if state == "flagged":
+            count_result = await session.execute(
+                select(func.count(func.distinct(CommunityReport.id)))
+                .select_from(CommunityReport)
+                .outerjoin(
+                    CommunityReportFlag,
+                    and_(
+                        CommunityReportFlag.report_id == CommunityReport.id,
+                        CommunityReportFlag.reviewed_at.is_(None),
+                    ),
+                )
+                .where(
+                    or_(
+                        CommunityReport.moderation_state == ReportModeration.FLAGGED,
+                        CommunityReportFlag.id.is_not(None),
+                    )
+                )
+            )
+        else:
+            count_result = await session.execute(
+                select(func.count(CommunityReport.id)).where(
+                    CommunityReport.moderation_state == valid_statuses[state]
+                )
+            )
+        counts[state] = count_result.scalar_one()
 
     return templates.TemplateResponse(
         "admin/reports.html",
@@ -324,6 +382,10 @@ async def reports_list(
             "reports": reports,
             "opportunities_map": opportunities_map,
             "audit_history": audit_history,
+            "flags_by_report": flags_by_report,
+            "open_flag_counts": open_flag_counts,
+            "flag_audit_history": flag_audit_history,
+            "flag_reason_labels": REPORT_FLAG_REASON_LABELS,
             "current_filter": current_filter,
             "counts": counts,
         },
@@ -407,6 +469,54 @@ url=f"{settings.admin_url_prefix}/reports?status=rejected",
     )
 
 
+@router.post("/reports/{report_id}/flags/review")
+async def review_report_flags(
+    report_id: int,
+    admin: AdminUser = Depends(current_admin),
+    session: AsyncSession = Depends(get_session),
+    reason: str = Form(""),
+    _csrf: None = Depends(verify_csrf),
+):
+    report = await session.get(CommunityReport, report_id)
+    if not report:
+        raise HTTPException(status_code=404, detail="Report not found")
+
+    review_reason = (reason or "").strip()
+    if not review_reason:
+        raise HTTPException(status_code=422, detail="A reason is required to close report flags.")
+    if len(review_reason) > MAX_MODERATION_REASON_LENGTH:
+        raise HTTPException(status_code=422, detail="The review reason is too long.")
+
+    pending_flags = (
+        await session.execute(
+            select(CommunityReportFlag)
+            .where(CommunityReportFlag.report_id == report_id)
+            .where(CommunityReportFlag.reviewed_at.is_(None))
+            .order_by(CommunityReportFlag.created_at.asc(), CommunityReportFlag.id.asc())
+            .with_for_update()
+        )
+    ).scalars().all()
+    if not pending_flags:
+        raise HTTPException(status_code=409, detail="There are no open flags for this report.")
+
+    for flag in pending_flags:
+        try:
+            record_community_report_flag_review(
+                session,
+                flag,
+                actor=f"admin:{admin.username}",
+                reason=review_reason,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    await session.commit()
+    return RedirectResponse(
+        url=f"{settings.admin_url_prefix}/reports?status=flagged&reviewed=1",
+        status_code=303,
+    )
+
+
 @router.post("/reports/{report_id}/remove")
 async def remove_report(
     report_id: int,
@@ -428,6 +538,22 @@ async def remove_report(
     _record_admin_report_transition(
         session, report, ReportModeration.REMOVED, admin, reason
     )
+    # Removing a published report is a human decision. Close any outstanding
+    # flags with that same reason; flag submission itself never hides content.
+    removal_reason = (reason or "").strip()
+    pending_flags = (
+        await session.execute(
+            select(CommunityReportFlag)
+            .where(CommunityReportFlag.report_id == report_id)
+            .where(CommunityReportFlag.reviewed_at.is_(None))
+            .order_by(CommunityReportFlag.created_at.asc(), CommunityReportFlag.id.asc())
+            .with_for_update()
+        )
+    ).scalars().all()
+    for flag in pending_flags:
+        record_community_report_flag_review(
+            session, flag, actor=f"admin:{admin.username}", reason=removal_reason
+        )
     await session.commit()
 
     return RedirectResponse(

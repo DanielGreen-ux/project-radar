@@ -15,6 +15,7 @@
         <li>We do not sell, rent or trade personal information.</li>
         <li>The Radar application database does not store raw IP addresses. Where needed for abuse prevention, it stores a salted hash instead; the hosting provider may separately process connection metadata.</li>
         <li>An account is required for general feedback, community reports, and opportunity/tool suggestions. Correction and dispute requests can be sent anonymously. Community reports use your account’s optional display name, or appear as Anonymous.</li>
+        <li>When accounts are enabled, signed-in users can flag a public report for human review. A flag is not public and does not automatically hide the report.</li>
     </ul>
 </div>
 
@@ -48,6 +49,11 @@
                     <td class="py-2 pr-3">You post a community report</td>
                     <td class="py-2 pr-3">The report text, a link to your account, the display-name snapshot (if set), a salted hash of your IP, your browser's user-agent string, and the time.</td>
                     <td class="py-2">To review and publish the report, attribute it to your account, and detect spam, flooding and repeat abuse. A chosen display name may appear publicly; Radar does not display your account email unless you include it in the report text.</td>
+                </tr>
+                <tr class="border-b border-radar-border/60">
+                    <td class="py-2 pr-3">You flag a public report (when accounts are enabled)</td>
+                    <td class="py-2 pr-3">The report ID, your selected reason and optional context, a link to your account, a salted IP hash, your browser's user-agent string, and the time. A separate audit event records the flag and any later review reason, actor, and time.</td>
+                    <td class="py-2">To send an approved report for human review, limit repeat abuse, and preserve a record of the review. Flag details are not published; a flag does not automatically hide or remove a report.</td>
                 </tr>
                 <tr class="border-b border-radar-border/60">
                     <td class="py-2 pr-3">You suggest a tool</td>
@@ -149,7 +155,7 @@
         <li><span class="text-radar-text">Rate-limit counters:</span> minutes, in memory, discarded on restart.</li>
         <li><span class="text-radar-text">URL check records:</span> kept for now as an audit trail of how results were produced. There is no automatic expiry yet; when we add one, this page will state the period.</li>
         <li><span class="text-radar-text">Feedback, corrections and opportunity suggestions:</span> kept while useful as a review record. On an account-removal request, account links may be removed where practical; contribution text may be retained in de-identified form for review history, abuse prevention, or legal requirements.</li>
-        <li><span class="text-radar-text">Community reports and tool suggestions:</span> kept while the report or suggestion is part of the site. Removed reports may be retained in moderated form for abuse records.</li>
+        <li><span class="text-radar-text">Community reports, report flags, and tool suggestions:</span> kept while the report or suggestion is part of the site. Removed reports and their review/audit records may be retained in moderated form for abuse and decision-history records; account links may be unlinked where practical.</li>
         <li><span class="text-radar-text">Ordinary account records:</span> retained while the account is active. You can request removal by email; some contribution records may be retained separately for review history, abuse prevention, or legal requirements and unlinked from the account where practical.</li>
         <li><span class="text-radar-text">Account-action token records:</span> raw links are not stored; token hashes expire after 45 minutes and cannot be reused. A requested new email address is also stored with an email-change token. Expired or consumed token records, including that address, are not yet automatically purged.</li>
         <li><span class="text-radar-text">Admin sign-in records:</span> kept for the life of the account.</li>

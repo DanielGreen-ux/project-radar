@@ -378,7 +378,7 @@ first manual slice is shipped; automation is not a launch requirement.
 ---
 
 # Phase 4 — Community Reporting and Moderation Improvements
-**Status: Report intake, the shared audit trail, and anonymous operational correction intake are implemented and isolated-QA tested. Flagging and later moderation improvements remain.**
+**Status: Report intake, the shared audit trail, anonymous correction intake, and account-gated report flagging are implemented and isolated-QA tested. Pre-launch staging verification remains; category/filter improvements and later slices remain.**
 
 Build on reports attached to opportunities and the aggregated reports on the Community page.
 The operational correction path uses the existing `/feedback?kind=dispute` form and admin inbox.
@@ -401,9 +401,14 @@ every later status transition (`received`, `under review`, `corrected`, `decline
 transition requires a reason. Identity and claims are unverified. A request never automatically
 edits a listing or hides a report. Pre-feature requests are not backfilled with invented events;
 evidence uploads remain deferred to the final Phase 4 slice.
-3. **Public report flagging.** A flag sends an approved report for human review; flags alone must
-never hide or remove it. Keep public visibility separate from review/flag counts so a named
-platform cannot suppress accurate negative reports by accumulating flags.
+3. **Public report flagging — implemented behind the account-enabled gate; isolated QA passed.**
+Only signed-in accounts can flag an approved report. Each account may flag a given report once;
+flags are CSRF-protected, rate-limited, categorized, and recorded in the shared audit stream.
+Admins review and close flags with a required reason. A flag never changes report status or
+visibility; only a separate reasoned admin moderation action can do that. With
+`ACCOUNTS_ENABLED=false`, flag controls are hidden and the endpoint is blocked; anonymous
+correction requests remain the review-request path. Accounts are currently paused, so public
+flagging remains unavailable until accounts are re-enabled and staging is verified.
 4. **Report categories and filters.** Refine the existing categories and make public/admin
 filters clearer; keep community experiences distinguishable from independently verified facts.
 5. **Helpful votes and contributor tracking — after ordinary accounts are re-enabled.**

@@ -1,12 +1,14 @@
 """Shared append-only moderation audit helpers.
 
-All future moderation subjects should use this event stream. The caller changes
-its subject's status and adds the event in the same database transaction.
+Community reports, anonymous correction requests, and signed-in report flags
+share this event stream. The caller changes the subject's status and adds the
+event in the same database transaction.
 """
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import (
     CommunityReport,
+    CommunityReportFlag,
     ModerationAuditEvent,
     ModerationSubjectType,
     ReportModeration,
@@ -249,4 +251,63 @@ def record_platform_correction_request_status_change(
     submission.status = next_submission_status
     submission.updated_at = event.created_at
     session.add(submission)
+    return event
+
+
+def community_report_flag_snapshot(flag: CommunityReportFlag) -> str:
+    """Freeze the flagged report reference and the review reason supplied by the user."""
+    reason = (flag.reason or "").replace("_", " ").strip()
+    parts = [f"Community report ID: {flag.report_id}", f"Flag category: {reason}"]
+    if flag.details:
+        parts.append(f"Flag details:\n{flag.details}")
+    return "\n".join(parts)
+
+
+def record_initial_community_report_flag(
+    session: AsyncSession,
+    flag: CommunityReportFlag,
+    actor: str,
+) -> ModerationAuditEvent:
+    """Append the initial `none -> received` event after the flag is flushed."""
+    if flag.id is None:
+        raise ValueError("A flag must be persisted before it can be audited.")
+    return append_moderation_audit_event(
+        session,
+        subject_type=ModerationSubjectType.COMMUNITY_REPORT_FLAG,
+        subject_id=flag.id,
+        previous_status=None,
+        new_status="received",
+        actor=actor,
+        reason=None,
+        subject_text_snapshot=community_report_flag_snapshot(flag),
+        require_reason=False,
+    )
+
+
+def record_community_report_flag_review(
+    session: AsyncSession,
+    flag: CommunityReportFlag,
+    actor: str,
+    reason: str,
+) -> ModerationAuditEvent:
+    """Record a reasoned human review without changing the report's visibility."""
+    if flag.id is None:
+        raise ValueError("A flag must be persisted before its review can be audited.")
+    if flag.reviewed_at is not None:
+        raise ValueError("This flag has already been reviewed.")
+    event = append_moderation_audit_event(
+        session,
+        subject_type=ModerationSubjectType.COMMUNITY_REPORT_FLAG,
+        subject_id=flag.id,
+        previous_status="received",
+        new_status="reviewed",
+        actor=actor,
+        reason=reason,
+        subject_text_snapshot=community_report_flag_snapshot(flag),
+        require_reason=True,
+    )
+    flag.reviewed_at = event.created_at
+    flag.reviewed_by = actor.removeprefix("admin:")
+    flag.review_note = event.reason
+    session.add(flag)
     return event

@@ -16,6 +16,7 @@
         <li>The Radar application database does not store raw IP addresses. Where needed for abuse prevention, it stores a salted hash instead; the hosting provider may separately process connection metadata.</li>
         <li>An account is required for general feedback, community reports, and opportunity/tool suggestions. Correction and dispute requests can be sent anonymously. Community reports use your account’s optional display name, or appear as Anonymous.</li>
         <li>When accounts are enabled, signed-in users can flag a public report for human review. A flag is not public and does not automatically hide the report.</li>
+        <li>If the separate helpful-votes feature is enabled, verified accounts at least 24 hours old can mark another approved report useful. Public pages show only an aggregate count from at least three eligible accounts, never voter identities; votes do not verify a claim.</li>
     </ul>
 </div>
 
@@ -56,6 +57,11 @@
                     <td class="py-2">To send an approved report for human review, limit repeat abuse, and preserve a record of the review. Flag details are not published; a flag does not automatically hide or remove a report.</td>
                 </tr>
                 <tr class="border-b border-radar-border/60">
+                    <td class="py-2 pr-3">You mark an approved community report useful (only when helpful votes are enabled)</td>
+                    <td class="py-2 pr-3">The account ID, report ID, and time. No IP address or user-agent is stored with the vote. A separate admin suppression record and reasoned audit events may be kept if an account's votes are excluded.</td>
+                    <td class="py-2">To provide a limited usefulness signal. Voter identities are never public; counts are hidden until at least three currently eligible accounts have voted. Votes do not verify reports or affect moderation, opportunity ratings, or risk signals.</td>
+                </tr>
+                <tr class="border-b border-radar-border/60">
                     <td class="py-2 pr-3">You suggest a tool</td>
                     <td class="py-2 pr-3">The suggestion, a link to your account, any optional reply email you provide, a salted IP hash, user-agent, and the time.</td>
                     <td class="py-2">To review the suggestion, reply if you asked us to, link it to your account, and rate-limit the form.</td>
@@ -82,7 +88,7 @@
                 </tr>
                 <tr>
                     <td class="py-2 pr-3">Some sign-in, account, Checker, and admin requests</td>
-                    <td class="py-2 pr-3">Short-lived per-IP counters, plus submitted-email or account-ID counters for sign-in and account actions, are held in process memory. Contribution limits also use the account link and the salted IP hash already stored with each contribution.</td>
+                    <td class="py-2 pr-3">Short-lived per-IP counters, plus submitted-email or account-ID counters for sign-in and account actions, are held in process memory. Helpful-vote limits also use in-memory account and salted-IP-hash counters; no vote IP key is written to the database. Contribution limits also use the account link and the salted IP hash already stored with each contribution.</td>
                     <td class="py-2">To limit automated or excessive requests. In-memory counters disappear when the service restarts; contribution-linked data follows the retention periods below.</td>
                 </tr>
             </tbody>
@@ -156,6 +162,7 @@
         <li><span class="text-radar-text">URL check records:</span> kept for now as an audit trail of how results were produced. There is no automatic expiry yet; when we add one, this page will state the period.</li>
         <li><span class="text-radar-text">Feedback, corrections and opportunity suggestions:</span> kept while useful as a review record. On an account-removal request, account links may be removed where practical; contribution text may be retained in de-identified form for review history, abuse prevention, or legal requirements.</li>
         <li><span class="text-radar-text">Community reports, report flags, and tool suggestions:</span> kept while the report or suggestion is part of the site. Removed reports and their review/audit records may be retained in moderated form for abuse and decision-history records; account links may be unlinked where practical.</li>
+        <li><span class="text-radar-text">Helpful votes (only if enabled):</span> vote rows are deleted when the linked account is deleted. A separate account-level suppression record is removed with that account; its reasoned audit entries may remain as a decision-history record with the account ID, admin actor, reason, and time, but no email address or public voter identity.</li>
         <li><span class="text-radar-text">Ordinary account records:</span> retained while the account is active. You can request removal by email; some contribution records may be retained separately for review history, abuse prevention, or legal requirements and unlinked from the account where practical.</li>
         <li><span class="text-radar-text">Account-action token records:</span> raw links are not stored; token hashes expire after 45 minutes and cannot be reused. A requested new email address is also stored with an email-change token. Expired or consumed token records, including that address, are not yet automatically purged.</li>
         <li><span class="text-radar-text">Admin sign-in records:</span> kept for the life of the account.</li>

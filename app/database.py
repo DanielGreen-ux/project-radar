@@ -4,7 +4,7 @@ from pathlib import Path
 
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import text
+from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession
 from sqlalchemy.orm import sessionmaker
 
@@ -16,6 +16,17 @@ logger = logging.getLogger(__name__)
 import app.models  # noqa: F401
 
 engine = create_async_engine(settings.database_url, echo=False, future=True)
+
+if settings.database_url.startswith("sqlite"):
+    @event.listens_for(engine.sync_engine, "connect")
+    def _enable_sqlite_foreign_keys(dbapi_connection, _connection_record) -> None:
+        """Make declared ON DELETE rules work in local SQLite as in production DBs."""
+        cursor = dbapi_connection.cursor()
+        try:
+            cursor.execute("PRAGMA foreign_keys=ON")
+        finally:
+            cursor.close()
+
 
 async_session = sessionmaker(
     engine, class_=AsyncSession, expire_on_commit=False

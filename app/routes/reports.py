@@ -1,9 +1,10 @@
 from datetime import datetime, timedelta, timezone
+from urllib.parse import parse_qs, urlencode, urlsplit
 
 from fastapi import APIRouter, Request, Depends, HTTPException
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -12,11 +13,17 @@ from app.models import (
     Opportunity,
     CommunityReport,
     CommunityReportFlag,
+    CommunityReportVote,
+    CommunityReportVoteSuppression,
     ReportType,
     ReportModeration,
     User,
 )
-from app.services.account_dependencies import require_api_csrf, require_user
+from app.services.account_dependencies import (
+    require_api_csrf,
+    require_community_votes_enabled,
+    require_user,
+)
 from app.services.csrf import validate_csrf_token, CSRF_FORM_FIELD
 from app.services.reports import (
     hash_ip,
@@ -36,6 +43,9 @@ from app.services.report_flags import (
     REPORT_FLAG_MAX_PER_ACCOUNT_PER_WINDOW,
     REPORT_FLAG_MAX_PER_IP_PER_WINDOW,
 )
+from app.services.report_votes import allow_and_record_vote_add, user_can_vote
+from app.services.report_types import normalized_report_type
+from app.models.types import utcnow
 from app.templates_config import templates
 
 
@@ -281,3 +291,120 @@ async def submit_report_flag(
             "opportunity": opportunity,
         },
     )
+
+
+def _safe_vote_return_path(request: Request, raw_destination: str | None = None) -> str:
+    """Preserve only a safe community page and normalized filter/page values."""
+    raw_destination = raw_destination or request.headers.get("referer", "")
+    try:
+        parsed = urlsplit(raw_destination)
+    except ValueError:
+        return "/community"
+    if (
+        parsed.scheme
+        or parsed.netloc
+        or parsed.path not in {"/community", "/community/reports"}
+    ):
+        return "/community"
+
+    query = parse_qs(parsed.query, keep_blank_values=False)
+    report_type = normalized_report_type((query.get("type") or [None])[0])
+    params: dict[str, str] = {}
+    if report_type != "all":
+        params["type"] = report_type
+    if parsed.path == "/community/reports":
+        try:
+            page = int((query.get("page") or ["1"])[0])
+        except (TypeError, ValueError):
+            page = 1
+        params["page"] = str(max(1, min(page, 100_000)))
+    return parsed.path + ("?" + urlencode(params) if params else "")
+
+
+def _redirect_after_vote(request: Request, form) -> RedirectResponse:
+    return RedirectResponse(
+        _safe_vote_return_path(request, str(form.get("return_to") or "")),
+        status_code=303,
+    )
+
+
+@router.post("/{report_id}/vote")
+async def vote_on_community_report(
+    report_id: int,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+    user: User = Depends(require_user),
+    _feature: None = Depends(require_community_votes_enabled),
+):
+    """Add or remove the signed-in user's single positive usefulness vote."""
+    form = await request.form()
+    if not validate_csrf_token(
+        form.get(CSRF_FORM_FIELD), request.state.csrf_nonce
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="Your session expired. Reload the page and try again.",
+        )
+
+    action = str(form.get("action") or "").strip().lower()
+    if action not in {"add", "remove"}:
+        raise HTTPException(status_code=400, detail="Invalid vote action.")
+
+    if action == "remove":
+        # Removing a vote remains available even if the report is no longer
+        # published, and repeated removes are harmless.
+        await session.execute(
+            delete(CommunityReportVote)
+            .where(CommunityReportVote.user_id == user.id)
+            .where(CommunityReportVote.report_id == report_id)
+        )
+        await session.commit()
+        return _redirect_after_vote(request, form)
+
+    report = await session.get(CommunityReport, report_id)
+    if not report or report.moderation_state != ReportModeration.APPROVED:
+        raise HTTPException(status_code=404, detail="Published report not found.")
+    if report.user_id == user.id:
+        raise HTTPException(status_code=403, detail="You cannot vote on your own report.")
+    if not user_can_vote(user, now=utcnow()):
+        raise HTTPException(
+            status_code=403,
+            detail="Verify your email and wait until your account is at least 24 hours old before voting.",
+        )
+    if await session.get(CommunityReportVoteSuppression, user.id):
+        raise HTTPException(
+            status_code=403,
+            detail="This account is not currently eligible to add community votes.",
+        )
+
+    existing = await session.get(
+        CommunityReportVote,
+        {"user_id": user.id, "report_id": report_id},
+    )
+    if existing is not None:
+        # The composite primary key and this pre-check make retries and
+        # double-clicks idempotent without consuming rate-limit capacity.
+        return _redirect_after_vote(request, form)
+
+    ip_key = hash_ip(client_ip(request))
+    if not allow_and_record_vote_add(user.id, ip_key):
+        raise HTTPException(
+            status_code=429,
+            detail="Too many helpful votes. Please try again later.",
+        )
+
+    session.add(CommunityReportVote(user_id=user.id, report_id=report_id))
+    try:
+        await session.flush()
+        await session.commit()
+    except IntegrityError:
+        await session.rollback()
+        # If another concurrent request won the unique insert, report success;
+        # otherwise preserve the original database error for diagnosis.
+        raced_vote = await session.get(
+            CommunityReportVote,
+            {"user_id": user.id, "report_id": report_id},
+        )
+        if raced_vote is None:
+            raise
+    return _redirect_after_vote(request, form)

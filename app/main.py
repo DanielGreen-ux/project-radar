@@ -32,6 +32,7 @@ from app.routes import checker as checker_routes
 from app.routes import reports as reports_routes
 from app.routes import tools as tools_routes
 from app.routes import admin as admin_routes
+from app.routes import admin_vote_integrity as admin_vote_integrity_routes
 from app.templates_config import templates
 from app.routes import community as community_routes
 from app.routes import legal as legal_routes
@@ -168,6 +169,7 @@ app.include_router(checker_routes.router)
 app.include_router(reports_routes.router)
 app.include_router(tools_routes.router)
 app.include_router(admin_routes.router)
+app.include_router(admin_vote_integrity_routes.router)
 app.include_router(accounts_routes.router)
 app.include_router(community_routes.router)
 app.include_router(legal_routes.router)

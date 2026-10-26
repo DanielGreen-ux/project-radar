@@ -1,0 +1,99 @@
+{% extends "admin_base.html" %}
+
+{% block title %}Community vote integrity — Radar Console{% endblock %}
+
+{% block content %}
+<section class="space-y-6">
+    <header>
+        <p class="text-xs uppercase tracking-widest text-radar-accent mb-2">Account integrity</p>
+        <h1 class="text-2xl font-bold">Community vote integrity</h1>
+        <p class="text-sm text-radar-muted mt-2 max-w-3xl">
+            Suppression excludes an account's stored votes from public counts without deleting their history.
+            It does not change reports, moderation decisions, opportunity ratings, or risk signals.
+            Require a reason for every suppression or restoration.
+        </p>
+    </header>
+
+    <div class="border border-radar-border rounded-xl bg-radar-panel overflow-hidden">
+        <div class="p-5 border-b border-radar-border">
+            <h2 class="font-semibold">Accounts with stored votes</h2>
+            <p class="text-xs text-radar-muted mt-1">Voter identities are never shown on public pages. This page is admin-only.</p>
+        </div>
+        {% if accounts %}
+            <div class="overflow-x-auto">
+                <table class="w-full text-sm">
+                    <thead class="text-left text-xs text-radar-muted border-b border-radar-border">
+                        <tr>
+                            <th class="p-4 font-medium">Account</th>
+                            <th class="p-4 font-medium">Stored votes</th>
+                            <th class="p-4 font-medium">Status</th>
+                            <th class="p-4 font-medium">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for account in accounts %}
+                            <tr class="border-b border-radar-border/60 align-top">
+                                <td class="p-4">
+                                    <div class="font-medium text-radar-text">{{ account.display_name or "No display name" }}</div>
+                                    <div class="text-xs text-radar-muted">{{ account.email }} · account #{{ account.user_id }}</div>
+                                </td>
+                                <td class="p-4">{{ account.stored_vote_count }}</td>
+                                <td class="p-4">
+                                    {% if account.suppressed_at %}
+                                        <span class="text-amber-300">Suppressed</span>
+                                        <div class="text-xs text-radar-muted">{{ account.suppressed_at.strftime("%Y-%m-%d %H:%M UTC") }}</div>
+                                    {% else %}
+                                        <span class="text-green-300">Included</span>
+                                    {% endif %}
+                                </td>
+                                <td class="p-4 min-w-64">
+                                    {% if account.suppressed_at %}
+                                        <form method="post" action="{{ settings.admin_url_prefix }}/report-vote-integrity/users/{{ account.user_id }}/restore" class="space-y-2">
+                                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                                            <label class="sr-only" for="restore-reason-{{ account.user_id }}">Reason for restoring account {{ account.user_id }}</label>
+                                            <input id="restore-reason-{{ account.user_id }}" name="reason" required maxlength="2000" placeholder="Reason for restoration" class="w-full min-h-[40px] bg-radar-bg border border-radar-border rounded-md px-3 text-xs" />
+                                            <button type="submit" class="inline-flex min-h-[40px] items-center px-3 rounded-md border border-radar-accent/50 text-radar-accent hover:bg-radar-accent/10 text-xs">Restore votes</button>
+                                        </form>
+                                    {% else %}
+                                        <form method="post" action="{{ settings.admin_url_prefix }}/report-vote-integrity/users/{{ account.user_id }}/suppress" class="space-y-2">
+                                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                                            <label class="sr-only" for="suppress-reason-{{ account.user_id }}">Reason for suppressing account {{ account.user_id }}</label>
+                                            <input id="suppress-reason-{{ account.user_id }}" name="reason" required maxlength="2000" placeholder="Reason for suppression" class="w-full min-h-[40px] bg-radar-bg border border-radar-border rounded-md px-3 text-xs" />
+                                            <button type="submit" class="inline-flex min-h-[40px] items-center px-3 rounded-md border border-amber-400/40 text-amber-200 hover:bg-amber-400/10 text-xs">Suppress votes</button>
+                                        </form>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <p class="p-5 text-sm text-radar-muted">No accounts have stored helpful votes.</p>
+        {% endif %}
+    </div>
+
+    <div class="border border-radar-border rounded-xl bg-radar-panel overflow-hidden">
+        <div class="p-5 border-b border-radar-border">
+            <h2 class="font-semibold">Suppression audit trail</h2>
+            <p class="text-xs text-radar-muted mt-1">Append-only events; vote rows are retained while the account exists.</p>
+        </div>
+        {% if events %}
+            <ol class="divide-y divide-radar-border">
+                {% for event in events %}
+                    <li class="p-4 text-sm">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="font-medium text-radar-text">Account #{{ event.subject_id }} · {{ event.new_status|title }}</span>
+                            <span class="text-xs text-radar-muted">{{ event.created_at.strftime("%Y-%m-%d %H:%M UTC") }}</span>
+                            <span class="text-xs text-radar-muted">by {{ event.actor }}</span>
+                        </div>
+                        <p class="text-xs text-radar-muted mt-1">{{ event.reason }}</p>
+                    </li>
+                {% endfor %}
+            </ol>
+        {% else %}
+            <p class="p-5 text-sm text-radar-muted">No suppression or restoration events have been recorded.</p>
+        {% endif %}
+    </div>
+</section>
+{% endblock %}

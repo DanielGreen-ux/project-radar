@@ -1,0 +1,32 @@
+{% if votes_enabled %}
+    <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+        {% if current_user %}
+            {% if current_user.id == report.user_id and not report_has_voted %}
+                <span class="text-radar-muted">You cannot vote on your own report.</span>
+            {% elif report_has_voted or can_cast_votes %}
+                <form method="post" action="/api/reports/{{ report.id }}/vote" class="inline-flex">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                    <input type="hidden" name="return_to" value="{{ request.url.path }}{% if request.url.query %}?{{ request.url.query }}{% endif %}" />
+                    <button type="submit" name="action" value="{{ 'remove' if report_has_voted else 'add' }}"
+                            aria-pressed="{{ 'true' if report_has_voted else 'false' }}"
+                            class="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-3 font-medium transition
+                            {% if report_has_voted %}border-radar-accent/60 bg-radar-accent/10 text-radar-accent{% else %}border-radar-border text-radar-muted hover:border-radar-accent/60 hover:text-radar-accent{% endif %}">
+                        {% if report_has_voted %}<span aria-hidden="true">✓</span>{% endif %}Found this useful
+                    </button>
+                </form>
+            {% elif current_user.id == report.user_id %}
+                <span class="text-radar-muted">You cannot vote on your own report.</span>
+            {% else %}
+                <span class="text-radar-muted">Verify your email and wait 24 hours after creating your account to vote.</span>
+            {% endif %}
+        {% else %}
+            <a href="/account/login?next={{ request.url.path | urlencode }}" class="inline-flex min-h-[36px] items-center text-radar-muted hover:text-radar-accent hover:underline">
+                Sign in to mark this useful
+            </a>
+        {% endif %}
+        {% if report_vote_count %}
+            <span class="text-radar-muted">{{ report_vote_count }} found this useful</span>
+        {% endif %}
+        <span class="text-radar-muted">Votes show usefulness, not truth.</span>
+    </div>
+{% endif %}

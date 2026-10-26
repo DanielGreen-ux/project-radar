@@ -102,6 +102,9 @@
                                             {% set flag_report_id = report.id %}
                                             {% include "report_flag_control.html" %}
                                         </div>
+                                        {% set report_vote_count = report_vote_counts.get(report.id) %}
+                                        {% set report_has_voted = report.id in current_user_vote_ids %}
+                                        {% include "report_vote_control.html" %}
                                     </div>
                                 </div>
                             </article>

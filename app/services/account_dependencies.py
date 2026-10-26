@@ -18,6 +18,16 @@ def require_accounts_enabled() -> None:
         raise HTTPException(status_code=503, detail=ACCOUNTS_DISABLED_DETAIL)
 
 
+def require_community_votes_enabled() -> None:
+    """Keep votes independently disabled unless both explicit gates are open."""
+    if not settings.community_votes_enabled:
+        raise HTTPException(
+            status_code=503,
+            detail="Community helpful votes are not enabled.",
+        )
+    require_accounts_enabled()
+
+
 async def require_user(request: Request) -> User:
     require_accounts_enabled()
     user = get_request_user(request)

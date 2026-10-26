@@ -1,7 +1,7 @@
 # Project Radar — Product Roadmap
 **Discover. Check. Research. Decide.**
 
-Last updated: **25 October 2026** · updated after public-only launch-mode validation and Phase 4 sequencing decision
+Last updated: **26 October 2026** · updated after isolated QA implementation of the default-off Phase 4 helpful-vote feature
 
 ---
 
@@ -378,7 +378,7 @@ first manual slice is shipped; automation is not a launch requirement.
 ---
 
 # Phase 4 — Community Reporting and Moderation Improvements
-**Status: Report intake, the shared audit trail, anonymous correction intake, and account-gated report flagging are implemented and isolated-QA tested. Pre-launch staging verification remains; category/filter improvements and later slices remain.**
+**Status: Report intake, the shared audit trail, anonymous correction intake, account-gated flagging, category/filter improvements, and helpful votes are implemented and isolated-QA tested. Helpful votes remain default-off and unexposed; pre-launch staging verification remains, and evidence attachments are still deferred.**
 
 Build on reports attached to opportunities and the aggregated reports on the Community page.
 The operational correction path uses the existing `/feedback?kind=dispute` form and admin inbox.
@@ -414,7 +414,16 @@ cover report submission, the public community preview and paginated archive, opp
 report pages, and the admin queue. Public and admin filters expose all seven categories;
 stored `ReportType` values are unchanged. Community experiences are explicitly marked
 unverified and distinguished from independently verified Radar findings.
-5. **Helpful votes and contributor tracking — after ordinary accounts are re-enabled.**
+5. **Helpful votes — implemented behind `COMMUNITY_VOTES_ENABLED=false`; isolated QA only.**
+   The separate feature flag also requires `ACCOUNTS_ENABLED=true`, so accounts remain disabled
+   and votes remain hidden/not deployed. One positive vote per account/report is enforced by a
+   composite database key; adding/removing is idempotent. Only active, email-verified accounts
+   at least 24 hours old may add a vote to another currently approved report. Per-account
+   (30/hour) and per-IP (60/hour) add limits use in-memory counters; multi-worker launch requires
+   shared rate-limit storage. Public report cards show only the eligible aggregate at three votes
+   or more; no voter identities, vote sorting, Pulse/opportunity score, moderation effect, or risk
+   influence. Admin suppression excludes an account's votes without deleting their vote rows,
+   with a reasoned audit trail; account deletion cascades vote rows.
 6. **Evidence attachments — last.** Only after storage limits, file-type and malware checks,
 personal-information redaction, and retention rules are decided.
 

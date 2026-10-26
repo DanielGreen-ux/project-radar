@@ -6,6 +6,7 @@ from sqlalchemy import select, desc, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.config import settings
 from app.database import get_session
 from app.models import (
     CommunityReport,
@@ -19,6 +20,7 @@ from app.services.report_types import (
     REPORT_TYPE_LABELS,
     normalized_report_type,
 )
+from app.services.report_votes import public_vote_context, user_can_vote
 from app.templates_config import templates
 
 
@@ -140,7 +142,7 @@ async def community_page(
         select(CommunityReport)
         .options(selectinload(CommunityReport.opportunity))
         .where(CommunityReport.moderation_state == ReportModeration.APPROVED)
-        .order_by(desc(CommunityReport.created_at))
+        .order_by(desc(CommunityReport.created_at), desc(CommunityReport.id))
         .limit(5)  # Show a preview here; the complete archive is available below.
     )
     if current_type != "all":
@@ -150,12 +152,19 @@ async def community_page(
 
     reports_result = await session.execute(reports_query)
     reports_raw = reports_result.scalars().all()
+    current_user = getattr(request.state, "current_user", None)
+    vote_counts, current_user_vote_ids = await public_vote_context(
+        session,
+        [report.id for report in reports_raw],
+        current_user.id if current_user else None,
+    )
 
     # Build display list
     reports_display = []
     for r in reports_raw:
         reports_display.append({
             "id": r.id,
+            "user_id": r.user_id,
             "display_name": r.display_name,
             "report_type_value": r.report_type.value,
             "report_type_label": REPORT_TYPE_LABELS.get(r.report_type.value, r.report_type.value),
@@ -180,6 +189,10 @@ async def community_page(
             "more_active": more_active,
             "more_active_label": more_active_label,
             "current_type": current_type,
+            "report_vote_counts": vote_counts,
+            "current_user_vote_ids": current_user_vote_ids,
+            "votes_enabled": settings.accounts_enabled and settings.community_votes_enabled,
+            "can_cast_votes": user_can_vote(current_user) if current_user else False,
         },
     )
 
@@ -216,6 +229,12 @@ async def community_reports_archive(
         .limit(PUBLIC_REPORT_PAGE_SIZE)
     )
     reports = reports_result.scalars().all()
+    current_user = getattr(request.state, "current_user", None)
+    vote_counts, current_user_vote_ids = await public_vote_context(
+        session,
+        [report.id for report in reports],
+        current_user.id if current_user else None,
+    )
 
     return templates.TemplateResponse(
         "community/reports.html",
@@ -227,6 +246,10 @@ async def community_reports_archive(
             "more_active": more_active,
             "more_active_label": more_active_label,
             "current_type": current_type,
+            "report_vote_counts": vote_counts,
+            "current_user_vote_ids": current_user_vote_ids,
+            "votes_enabled": settings.accounts_enabled and settings.community_votes_enabled,
+            "can_cast_votes": user_can_vote(current_user) if current_user else False,
             "current_category_label": next(
                 label for key, label in REPORT_TYPE_FILTERS if key == current_type
             ),

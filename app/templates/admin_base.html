@@ -39,6 +39,9 @@
                             {% endif %}
                         </a>
                         <a href="{{ settings.admin_url_prefix }}/users" class="hover:text-radar-text flex items-center gap-1.5">Users</a>
+                        {% if settings.community_votes_enabled %}
+                            <a href="{{ settings.admin_url_prefix }}/report-vote-integrity" class="hover:text-radar-text flex items-center gap-1.5">Vote integrity</a>
+                        {% endif %}
                     </div>
                 {% endif %}
             </div>
@@ -63,6 +66,9 @@
                         {% endif %}
                     </a>
                     <a href="{{ settings.admin_url_prefix }}/users" class="inline-flex items-center min-h-[44px] px-3 rounded-md hover:bg-radar-bg hover:text-radar-text">Users</a>
+                    {% if settings.community_votes_enabled %}
+                        <a href="{{ settings.admin_url_prefix }}/report-vote-integrity" class="inline-flex items-center min-h-[44px] px-3 rounded-md hover:bg-radar-bg hover:text-radar-text">Vote integrity</a>
+                    {% endif %}
                 </div>
             </nav>
         {% endif %}

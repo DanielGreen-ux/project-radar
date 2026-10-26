@@ -18,6 +18,9 @@ class Settings(BaseSettings):
     # Explicit public-only launch mode: public pages and the Checker remain live,
     # while ordinary-user accounts and account-required contributions are paused.
     accounts_enabled: bool = True
+    # Separate, default-off gate for the positive-only community helpful-vote feature.
+    # Voting is unavailable unless ordinary accounts are also enabled.
+    community_votes_enabled: bool = False
 
     # SMTP is provider-neutral. Production account recovery requires a verified
     # sender and a stable public URL when ordinary-user accounts are enabled.
@@ -64,6 +67,12 @@ class Settings(BaseSettings):
         SECRET_KEY signs admin/user sessions and CSRF tokens and salts stored IP
         hashes. Falling back to a known default would let anyone forge sessions.
         """
+        if self.community_votes_enabled and not self.accounts_enabled:
+            raise RuntimeError(
+                "COMMUNITY_VOTES_ENABLED requires ACCOUNTS_ENABLED=true. "
+                "Keep the votes flag false while accounts are disabled."
+            )
+
         if self.is_production and (
             not self.secret_key
             or self.secret_key == DEV_SECRET_PLACEHOLDER

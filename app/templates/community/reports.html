@@ -20,36 +20,40 @@
         </p>
     </header>
 
-    <div class="border border-[#4a4226] bg-radar-panel rounded-xl px-5 py-4 mb-6 text-sm text-radar-muted leading-relaxed">
-        <p>
-            <strong class="text-radar-text">These are unverified user-submitted experiences, not independently verified Radar findings.</strong>
-            Category labels describe what a person says happened; they do not establish that the claim is true or prove legitimacy or wrongdoing.
-        </p>
-        <p class="mt-2">
-            To ask us to review a report or listing, use the review link on a card or
-            <a href="/feedback?kind=dispute" class="inline-flex min-h-[44px] items-center text-radar-accent hover:underline">send a listing-level correction request</a>.
-            Requests do not automatically edit listings or hide reports.
-        </p>
-        {% if settings.accounts_enabled %}
-            <p class="mt-1">Signed-in accounts may also flag a report for human review; a flag does not automatically hide it.</p>
-        {% else %}
-            <p class="mt-1">Account-only flagging is paused while accounts are disabled; use the anonymous correction request above to ask for review.</p>
-        {% endif %}
+    <div id="dispute-info" class="border border-[#4a4226] bg-radar-panel rounded-xl px-5 py-3 mb-6 text-sm text-radar-muted leading-relaxed">
+        <p><strong class="text-radar-text">Community reports are unverified personal experiences, not independently verified facts or proof of legitimacy or wrongdoing.</strong></p>
+        <p class="mt-1">To dispute a report, use the review link on its card; for a listing-wide correction, <a href="/feedback?kind=dispute" class="inline-flex min-h-[36px] items-center text-radar-accent hover:underline">send a correction request</a>.</p>
     </div>
 
-    <nav aria-label="Filter community reports by category" class="flex gap-2 overflow-x-auto md:flex-wrap mb-6 -mx-6 px-6 md:mx-0 md:px-0">
-        {% for key, label in filters %}
-            <a href="/community/reports{% if key != 'all' %}?type={{ key }}{% endif %}"
-               {% if current_type == key %}aria-current="true"{% endif %}
-               class="inline-flex min-h-[44px] items-center text-sm px-3.5 py-2 rounded-full border whitespace-nowrap shrink-0 transition
-               {% if current_type == key %}
-                   bg-green-600 border-green-600 text-black font-semibold
-               {% else %}
-                   border-radar-border text-radar-muted hover:text-radar-text hover:border-radar-accent/50
-               {% endif %}">
-                {{ label }}
-            </a>
-        {% endfor %}
+    <nav id="community-report-filters" aria-label="Filter reports by category" class="flex min-w-0 items-center gap-2 mb-6">
+        <div id="community-main-filters" class="flex min-w-0 flex-1 flex-nowrap gap-2 overflow-x-auto">
+            {% for f in filters %}
+                <a data-main-filter="{{ f.key }}" href="/community/reports{% if f.key != 'all' %}?type={{ f.key }}{% endif %}"
+                   {% if f.active %}aria-current="true"{% endif %}
+                   class="inline-flex min-h-[44px] items-center text-[13px] px-3 rounded-full border transition whitespace-nowrap shrink-0
+                   {% if f.active %}bg-green-600 border-green-600 text-black font-semibold{% else %}border-radar-border text-radar-muted hover:text-radar-text hover:border-radar-accent/50{% endif %}">
+                    {{ f.label }}
+                </a>
+            {% endfor %}
+        </div>
+        <details id="more-report-categories" class="relative shrink-0">
+            <summary aria-label="More report categories{% if more_active %}; {{ more_active_label }} selected{% endif %}"
+                     class="inline-flex list-none min-h-[44px] cursor-pointer items-center gap-1 rounded-full border px-3 text-[13px] whitespace-nowrap transition
+                     {% if more_active %}border-radar-accent text-radar-accent bg-radar-accent/10{% else %}border-radar-border text-radar-muted hover:text-radar-text hover:border-radar-accent/50{% endif %}">
+                More {% if more_active %}<span aria-hidden="true" class="w-1.5 h-1.5 rounded-full bg-radar-accent"></span>{% endif %}<span aria-hidden="true" class="text-[10px]">⌄</span>
+            </summary>
+            <div class="absolute right-0 top-full z-40 mt-2 max-h-64 w-56 overflow-y-auto rounded-lg border border-radar-border bg-radar-panel py-1 shadow-xl">
+                {% for f in more_filters %}
+                    <a data-more-filter="{{ f.key }}" href="/community/reports?type={{ f.key }}"
+                       {% if f.active %}aria-current="true"{% endif %}
+                       class="flex min-h-[44px] items-center justify-between gap-3 px-4 py-2 text-sm
+                       {% if f.active %}bg-radar-accent/10 text-radar-accent{% else %}text-radar-muted hover:bg-radar-bg hover:text-radar-text{% endif %}">
+                        <span>{{ f.label }}</span>
+                        {% if f.active %}<span class="text-[10px] uppercase tracking-wide">Selected</span>{% endif %}
+                    </a>
+                {% endfor %}
+            </div>
+        </details>
     </nav>
 
     {% if reports %}
@@ -61,7 +65,7 @@
                             {{ report_type_labels.get(report.report_type.value, report.report_type.value) }}
                         </span>
                         <span class="text-xs px-2.5 py-1 rounded-full border border-amber-400/30 text-amber-200">
-                            Unverified community experience
+                            Unverified
                         </span>
                         <span class="text-xs text-radar-muted">{{ report.created_at.strftime("%b %d, %Y") }}</span>
                     </div>

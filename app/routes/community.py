@@ -27,6 +27,14 @@ router = APIRouter(tags=["community"])
 
 REPORT_FILTERS = REPORT_TYPE_FILTERS
 PUBLIC_REPORT_PAGE_SIZE = 20
+# Keep All and four high-use categories visible in the compact filter row.
+COMMUNITY_PRIMARY_FILTER_KEYS = (
+    "all",
+    "withdrawal_issue",
+    "payment_received",
+    "suspicious_activity",
+    "account_problem",
+)
 
 
 def _relative_time(dt: datetime) -> str:
@@ -54,6 +62,29 @@ def _relative_time(dt: datetime) -> str:
     if months < 12:
         return f"{months}mo ago"
     return f"{days // 365}y ago"
+
+
+
+def _community_report_filter_groups(
+    current_type: str,
+) -> tuple[list[dict], list[dict], bool, str | None]:
+    labels = dict(REPORT_FILTERS)
+
+    def item(key: str) -> dict:
+        return {
+            "key": key,
+            "label": "All" if key == "all" else labels[key],
+            "active": current_type == key,
+        }
+
+    primary = [item(key) for key in COMMUNITY_PRIMARY_FILTER_KEYS]
+    more = [
+        item(key)
+        for key, _ in REPORT_FILTERS
+        if key not in COMMUNITY_PRIMARY_FILTER_KEYS
+    ]
+    active_label = next((entry["label"] for entry in more if entry["active"]), None)
+    return primary, more, active_label is not None, active_label
 
 
 @router.get("/community", response_class=HTMLResponse)
@@ -134,14 +165,9 @@ async def community_page(
             "opportunity_name": r.opportunity.name if r.opportunity else None,
         })
 
-    # Filter chips
-    filters_display = []
-    for key, label in REPORT_FILTERS:
-        filters_display.append({
-            "key": key,
-            "label": label,
-            "active": current_type == key,
-        })
+    filters_display, more_filters_display, more_active, more_active_label = (
+        _community_report_filter_groups(current_type)
+    )
 
     return templates.TemplateResponse(
         "community.html",
@@ -150,6 +176,9 @@ async def community_page(
             "pulse_activities": pulse_activities,
             "reports_list": reports_display,
             "filters": filters_display,
+            "more_filters": more_filters_display,
+            "more_active": more_active,
+            "more_active_label": more_active_label,
             "current_type": current_type,
         },
     )
@@ -163,6 +192,9 @@ async def community_reports_archive(
     page: int = Query(1, ge=1),
 ):
     current_type = normalized_report_type(report_type)
+    filters, more_filters, more_active, more_active_label = _community_report_filter_groups(
+        current_type
+    )
     conditions = [CommunityReport.moderation_state == ReportModeration.APPROVED]
     if current_type != "all":
         conditions.append(CommunityReport.report_type == ReportType(current_type))
@@ -190,7 +222,10 @@ async def community_reports_archive(
         {
             "request": request,
             "reports": reports,
-            "filters": REPORT_TYPE_FILTERS,
+            "filters": filters,
+            "more_filters": more_filters,
+            "more_active": more_active,
+            "more_active_label": more_active_label,
             "current_type": current_type,
             "current_category_label": next(
                 label for key, label in REPORT_TYPE_FILTERS if key == current_type

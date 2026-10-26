@@ -104,7 +104,8 @@ def main() -> None:
         # shell no longer advertises account actions.
         home = client.get("/")
         assert home.status_code == 200
-        assert "Accounts paused" in home.text
+        assert "Sign-ups opening soon" in home.text
+        assert "Accounts paused" not in home.text
         assert "/account/login" not in home.text
         assert "/account/register" not in home.text
         assert client.get("/checker").status_code == 200

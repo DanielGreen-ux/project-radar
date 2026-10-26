@@ -25,6 +25,7 @@ os.environ["SMTP_PASSWORD"] = ""
 os.environ["EMAIL_FROM"] = ""
 os.environ["PUBLIC_BASE_URL"] = ""
 
+from bs4 import BeautifulSoup
 from fastapi import Request
 from fastapi.testclient import TestClient
 
@@ -135,7 +136,7 @@ def main() -> None:
             assert records["suspicious"] in archive.text
             assert records["pending_withdrawal"] not in archive.text
             for label in (
-                "All categories",
+                "All",
                 "Payment received",
                 "Withdrawal issue",
                 "Account problem",
@@ -145,9 +146,55 @@ def main() -> None:
                 "Other",
             ):
                 assert label in archive.text, f"Missing public category label: {label}"
-            assert "not independently verified Radar findings" in archive.text
-            assert "Unverified community experience" in archive.text
+            assert "not independently verified facts" in archive.text
+            assert "Unverified" in archive.text
+            assert "Account-only flagging is paused" not in archive.text
             assert "Flag for human review" not in archive.text
+            archive_soup = BeautifulSoup(archive.text, "html.parser")
+            archive_notice = archive_soup.find(id="dispute-info")
+            assert archive_notice and len(archive_notice.find_all("p")) == 2
+            assert "above" not in archive_notice.get_text(" ").lower()
+            assert len(archive_soup.select("#community-main-filters [data-main-filter]")) == 5
+            assert len(archive_soup.select("#more-report-categories [data-more-filter]")) == 3
+
+            community_home = client.get("/community")
+            assert community_home.status_code == 200, community_home.text
+            assert "Sign-ups opening soon" in community_home.text
+            assert "Accounts paused" not in community_home.text
+            assert "Unverified" in community_home.text
+            assert "Unverified community experience" not in community_home.text
+            soup = BeautifulSoup(community_home.text, "html.parser")
+            notice = soup.find(id="dispute-info")
+            assert notice and len(notice.find_all("p")) == 2
+            assert "account-only flagging" not in notice.get_text(" ").lower()
+            assert "above" not in notice.get_text(" ").lower()
+            main_filters = soup.find(id="community-main-filters")
+            assert main_filters
+            assert [item.get("data-main-filter") for item in main_filters.select("[data-main-filter]")] == [
+                "all",
+                "withdrawal_issue",
+                "payment_received",
+                "suspicious_activity",
+                "account_problem",
+            ]
+            more_filters = soup.find(id="more-report-categories")
+            assert more_filters and "More" in more_filters.get_text(" ")
+            assert [item.get("data-more-filter") for item in more_filters.select("[data-more-filter]")] == [
+                "referral_reward",
+                "platform_closed",
+                "other",
+            ]
+            sidebar = soup.find("aside")
+            assert sidebar and "lg:sticky" in sidebar.get("class", [])
+            grid = next(
+                node for node in soup.find_all("div")
+                if "lg:items-start" in node.get("class", [])
+            )
+            assert "lg:items-stretch" not in grid.get("class", [])
+            report_card = soup.find("article")
+            assert report_card and "py-3" in report_card.get("class", [])
+            print("PASS — community page has a two-point notice, compact one-row filters, concise labels, and a sticky natural-height sidebar")
+
             invalid_filter = client.get("/community/reports?type=not-a-real-category")
             assert invalid_filter.status_code == 200, invalid_filter.text
             assert records["payment"] in invalid_filter.text
@@ -164,6 +211,16 @@ def main() -> None:
             assert filtered_community.status_code == 200, filtered_community.text
             assert records["account"] in filtered_community.text
             assert records["payment"] not in filtered_community.text
+            filtered_soup = BeautifulSoup(filtered_community.text, "html.parser")
+            assert filtered_soup.select_one('[data-main-filter="account_problem"][aria-current="true"]')
+
+            more_selection = client.get("/community?type=platform_closed")
+            assert more_selection.status_code == 200, more_selection.text
+            more_soup = BeautifulSoup(more_selection.text, "html.parser")
+            active_more = more_soup.find(id="more-report-categories")
+            assert active_more and not active_more.has_attr("open")
+            more_summary = active_more.find("summary")
+            assert more_summary and "Platform closed selected" in more_summary.get("aria-label", "")
 
             opportunity_reports = client.get(
                 f"/opportunities/{records['slug']}/reports?type=suspicious_activity"

@@ -30,7 +30,7 @@
         rel="stylesheet"
     />
 </head>
-<body class="bg-radar-bg text-radar-text font-sans min-h-screen flex flex-col overflow-x-hidden pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-0">
+<body class="bg-radar-bg text-radar-text font-sans min-h-screen flex flex-col overflow-x-clip pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-0">
     <header class="border-b border-radar-border">
             <nav class="max-w-7xl mx-auto flex items-center justify-between px-4 sm:px-6 py-4">
             <a href="/" class="inline-flex items-center gap-2 min-h-[44px] text-radar-accent">
@@ -58,13 +58,13 @@
                     <a href="/account/login" class="inline-flex items-center min-h-[44px] px-2 text-radar-muted hover:text-radar-text">Sign in</a>
                     <a href="/account/register" class="inline-flex items-center min-h-[44px] px-3 rounded-md bg-radar-accent text-black font-medium hover:bg-radar-accentSoft">Sign up</a>
                 {% else %}
-                    <span class="inline-flex items-center min-h-[44px] px-2 text-radar-muted" aria-label="Account features temporarily paused">Accounts paused</span>
+                    <span class="inline-flex items-center min-h-[44px] px-2 text-radar-muted" aria-label="Sign-ups opening soon">Sign-ups opening soon</span>
                 {% endif %}
             </div>
         </nav>
     </header>
 
-    <main class="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 py-6 overflow-x-hidden">
+    <main class="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 py-6 overflow-x-clip">
         {% block content %}{% endblock %}
     </main>
 

@@ -17,73 +17,80 @@
         </p>
     </div>
 
-    <!-- TRUST + DISPUTE NOTICE -->
-    <div id="dispute-info" class="border border-[#4a4226] bg-radar-panel rounded-xl px-5 py-4 mb-8 flex items-start gap-3.5 scroll-mt-20">
+    <!-- SHORT TRUST + DISPUTE NOTICE -->
+    <div id="dispute-info" class="border border-[#4a4226] bg-radar-panel rounded-xl px-5 py-3 mb-6 flex items-start gap-3.5 scroll-mt-20">
         <span class="text-[#e0b866] shrink-0 mt-0.5">{{ icon_alert(class="w-5 h-5") }}</span>
         <div class="text-sm text-radar-muted leading-relaxed">
-            <p>
-                <span class="text-radar-text font-semibold">Reports are unverified.</span>
-                They are personal experiences submitted by users and checked only for spam and abuse.
-                They are not proof of legitimacy or wrongdoing.
-            </p>
-            <p class="mt-1.5">
-                If a report is inaccurate or missing important context, use “Dispute this report” on its card to attach both the report and listing, or
-                <a href="/feedback?kind=dispute" class="relative inline-flex items-center min-h-[44px] text-radar-accent hover:underline">send a listing-level correction request</a>.
-                A request does not automatically hide a report; we review it and may amend or remove information where warranted.
-            </p>
-            {% if settings.accounts_enabled %}
-                <p class="mt-1.5">Signed-in accounts can also flag a published report for review. A flag does not automatically hide it.</p>
-            {% else %}
-                <p class="mt-1.5">Account-only flagging is paused while accounts are disabled; use the anonymous correction request above to ask for review.</p>
-            {% endif %}
+            <p><span class="text-radar-text font-semibold">Community reports are unverified personal experiences, not proof of legitimacy or wrongdoing.</span></p>
+            <p class="mt-1">To dispute a report, use the link on its card; for a listing-wide correction, <a href="/feedback?kind=dispute" class="inline-flex min-h-[36px] items-center text-radar-accent hover:underline">send a correction request</a>.</p>
         </div>
     </div>
 
-    <!-- TWO-COLUMN BODY (columns end level on large screens) -->
-    <div class="grid lg:grid-cols-3 gap-6 mb-10 lg:items-stretch">
+    <!-- Reports and naturally sized, sticky sidebar -->
+    <div class="grid lg:grid-cols-3 gap-6 mb-10 lg:items-start">
         <!-- LEFT: Reports -->
-        <section class="lg:col-span-2 min-w-0 flex">
-            <div class="border border-radar-border rounded-xl bg-radar-panel overflow-hidden flex flex-col w-full">
+        <section class="lg:col-span-2 min-w-0">
+            <div class="border border-radar-border rounded-xl bg-radar-panel flex flex-col w-full">
                 <div class="p-5 border-b border-radar-border">
                     <div class="flex flex-wrap items-center justify-between gap-2 mb-1">
                         <h2 class="text-xl font-semibold">Recent reports</h2>
                         <a href="/community/reports{% if current_type != 'all' %}?type={{ current_type }}{% endif %}" class="inline-flex min-h-[44px] items-center text-xs text-radar-accent hover:underline">Browse all reports</a>
                     </div>
-                    <p class="text-xs text-radar-muted mb-3.5">Newest first - community experiences are not independently verified facts.</p>
-                    <div class="flex gap-2 overflow-x-auto md:flex-wrap -mx-5 px-5 md:mx-0 md:px-0">
-                        {% for f in filters %}
-                            <a href="/community{% if f.key != 'all' %}?type={{ f.key }}{% endif %}"
-                               {% if f.active %}aria-current="true"{% endif %}
-                               class="inline-flex items-center min-h-[44px] md:min-h-0 text-[13px] px-3.5 py-2.5 md:py-1.5 rounded-full border transition whitespace-nowrap shrink-0
-                               {% if f.active %}
-                                   bg-green-600 border-green-600 text-black font-semibold
-                               {% else %}
-                                   border-radar-border text-radar-muted hover:text-radar-text hover:border-radar-accent/50
-                               {% endif %}">
-                                {{ f.label }}
-                            </a>
-                        {% endfor %}
-                    </div>
+                    <p class="text-xs text-radar-muted mb-3.5">Newest first</p>
+                    <nav id="community-report-filters" aria-label="Filter reports by category" class="flex min-w-0 items-center gap-2">
+                        <div id="community-main-filters" class="flex min-w-0 flex-1 flex-nowrap gap-2 overflow-x-auto">
+                            {% for f in filters %}
+                                <a data-main-filter="{{ f.key }}" href="/community{% if f.key != 'all' %}?type={{ f.key }}{% endif %}"
+                                   {% if f.active %}aria-current="true"{% endif %}
+                                   class="inline-flex min-h-[44px] items-center text-[13px] px-3 rounded-full border transition whitespace-nowrap shrink-0
+                                   {% if f.active %}
+                                       bg-green-600 border-green-600 text-black font-semibold
+                                   {% else %}
+                                       border-radar-border text-radar-muted hover:text-radar-text hover:border-radar-accent/50
+                                   {% endif %}">
+                                    {{ f.label }}
+                                </a>
+                            {% endfor %}
+                        </div>
+                        <details id="more-report-categories" class="relative shrink-0">
+                            <summary aria-label="More report categories{% if more_active %}; {{ more_active_label }} selected{% endif %}"
+                                     class="inline-flex list-none min-h-[44px] cursor-pointer items-center gap-1 rounded-full border px-3 text-[13px] whitespace-nowrap transition
+                                     {% if more_active %}border-radar-accent text-radar-accent bg-radar-accent/10{% else %}border-radar-border text-radar-muted hover:text-radar-text hover:border-radar-accent/50{% endif %}">
+                                More {% if more_active %}<span aria-hidden="true" class="w-1.5 h-1.5 rounded-full bg-radar-accent"></span>{% endif %}<span aria-hidden="true" class="text-[10px]">⌄</span>
+                            </summary>
+                            <div class="absolute right-0 top-full z-40 mt-2 max-h-64 w-56 overflow-y-auto rounded-lg border border-radar-border bg-radar-panel py-1 shadow-xl">
+                                {% for f in more_filters %}
+                                    <a data-more-filter="{{ f.key }}" href="/community?type={{ f.key }}"
+                                       {% if f.active %}aria-current="true"{% endif %}
+                                       class="flex min-h-[44px] items-center justify-between gap-3 px-4 py-2 text-sm
+                                       {% if f.active %}bg-radar-accent/10 text-radar-accent{% else %}text-radar-muted hover:bg-radar-bg hover:text-radar-text{% endif %}">
+                                        <span>{{ f.label }}</span>
+                                        {% if f.active %}<span class="text-[10px] uppercase tracking-wide">Selected</span>{% endif %}
+                                    </a>
+                                {% endfor %}
+                            </div>
+                        </details>
+                    </nav>
                 </div>
 
                 {% if reports_list %}
-                    <div class="divide-y divide-radar-border flex-1">
+                    <div class="divide-y divide-radar-border">
                         {% for report in reports_list %}
-                            <article class="px-5 py-[18px]">
+                            <article class="px-5 py-3">
                                 <div class="flex items-start gap-3.5">
                                     <div class="w-9 h-9 rounded-full bg-[#1c2b25] flex items-center justify-center text-sm font-bold text-[#c9d9d0] shrink-0" aria-hidden="true">
                                         {{ (report.display_name or "A")[0] | upper }}
                                     </div>
                                     <div class="flex-1 min-w-0">
-                                        <div class="flex flex-wrap items-center gap-2.5 mb-2">
+                                        <div class="flex flex-wrap items-center gap-2.5 mb-1.5">
                                             <span class="text-xs px-2.5 py-0.5 rounded-full border border-[#3a5045] text-[#c9d9d0]">
                                                 {{ report.report_type_label }}
                                             </span>
-                                            <span class="text-xs text-[#e0b866]">Unverified community experience</span>
+                                            <span class="text-xs text-[#e0b866]">Unverified</span>
                                             <span class="text-xs text-radar-muted">{{ report.time_ago }}</span>
                                         </div>
-                                        <p class="text-[15px] text-radar-text mb-2.5 leading-normal">{{ report.body }}</p>
-                                        <div class="flex flex-wrap items-center gap-2.5 text-xs">
+                                        <p class="text-[15px] text-radar-text mb-1 leading-normal">{{ report.body }}</p>
+                                        <div class="flex flex-wrap items-center gap-2 text-xs">
                                             {% if report.opportunity_slug %}
                                                 <a href="/opportunities/{{ report.opportunity_slug }}#reports" class="relative inline-flex items-center min-h-[44px] text-radar-accent hover:underline">
                                                     {{ report.opportunity_name }} →
@@ -101,15 +108,15 @@
                         {% endfor %}
                     </div>
                 {% else %}
-                    <div class="p-8 text-center text-radar-muted text-sm flex-1">
+                    <div class="p-8 text-center text-radar-muted text-sm">
                         No published reports for this filter yet.
                     </div>
                 {% endif %}
             </div>
         </section>
 
-        <!-- RIGHT: Sidebar (last card stretches so both columns end together) -->
-        <aside class="min-w-0 flex flex-col gap-6">
+        <!-- RIGHT: Natural-height sidebar -->
+        <aside class="min-w-0 flex flex-col gap-6 lg:sticky lg:top-24 lg:self-start">
             <!-- X card -->
             <div class="border border-radar-border rounded-xl bg-radar-panel p-5">
                 <div class="flex items-center gap-3 mb-3">
@@ -153,8 +160,8 @@
                 {% endif %}
             </div>
 
-            <!-- How reports work (stretches to end level with the reports list) -->
-            <div class="border border-radar-border rounded-xl bg-radar-panel p-5 lg:flex-1">
+            <!-- Natural height avoids a large blank panel as the report list changes. -->
+            <div class="border border-radar-border rounded-xl bg-radar-panel p-5">
                 <h3 class="text-[17px] font-bold mb-3">How reports work</h3>
                 <ol class="text-[13px] text-radar-muted leading-7 list-decimal list-inside">
                     <li>A user submits their experience.</li>

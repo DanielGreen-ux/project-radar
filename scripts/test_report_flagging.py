@@ -171,7 +171,9 @@ def main() -> None:
             assert "Sign in to flag for review" not in public_page.text
             paused_community = client.get("/community")
             assert paused_community.status_code == 200
-            assert "Account-only flagging is paused" in paused_community.text
+            assert "Account-only flagging is paused" not in paused_community.text
+            assert "Sign-ups opening soon" in paused_community.text
+            assert "send a correction request" in paused_community.text
             correction_form = client.get(f"/feedback?kind=dispute&report={report_id}")
             assert correction_form.status_code == 200, correction_form.text
             assert "Sign in to contribute" not in correction_form.text

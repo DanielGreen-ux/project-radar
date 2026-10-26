@@ -5,8 +5,14 @@ from sqlalchemy import select, func, or_, and_
 from sqlalchemy.orm import selectinload
 
 from app.database import get_session
-from app.models import Opportunity, Category, OpportunityStatus
+from app.models import Opportunity, Category, OpportunityStatus, ReportModeration, ReportType
 from app.templates_config import templates
+from app.services.report_types import (
+    REPORT_TYPE_FILTERS,
+    REPORT_TYPE_LABELS,
+    REPORT_TYPE_OPTIONS,
+    normalized_report_type,
+)
 from app.services.times import relative_time
 
 router = APIRouter(prefix="/opportunities", tags=["opportunities"])
@@ -231,6 +237,8 @@ async def opportunity_detail(
             "status_meta": STATUS_META,
             "approved_reports": approved_reports,
             "total_approved": total_approved,
+            "report_type_labels": REPORT_TYPE_LABELS,
+            "report_type_options": REPORT_TYPE_OPTIONS,
             "sorted_risks": sorted_risks,
             "latest_run": latest_run,
             "analysis_checked_at": analysis_checked_at,
@@ -244,6 +252,7 @@ async def opportunity_reports(
     slug: str,
     request: Request,
     session: AsyncSession = Depends(get_session),
+    report_type: str | None = Query(None, alias="type"),
 ):
     result = await session.execute(
         select(Opportunity)
@@ -255,11 +264,18 @@ async def opportunity_reports(
     if not opportunity:
         raise HTTPException(status_code=404, detail="Opportunity not found")
 
-    approved_reports = [
-        r for r in opportunity.reports
-        if r.moderation_state.value == "approved"
+    current_type = normalized_report_type(report_type)
+    all_approved_reports = [
+        report for report in opportunity.reports
+        if report.moderation_state == ReportModeration.APPROVED
     ]
-    approved_reports.sort(key=lambda r: r.created_at, reverse=True)
+    approved_reports = [
+        report for report in all_approved_reports
+        if current_type == "all" or report.report_type == ReportType(current_type)
+    ]
+    approved_reports.sort(
+        key=lambda report: (report.created_at, report.id or 0), reverse=True
+    )
 
     return templates.TemplateResponse(
         "opportunities/reports.html",
@@ -268,5 +284,8 @@ async def opportunity_reports(
             "opp": opportunity,
             "approved_reports": approved_reports,
             "total_approved": len(approved_reports),
+            "current_type": current_type,
+            "report_type_filters": REPORT_TYPE_FILTERS,
+            "report_type_labels": REPORT_TYPE_LABELS,
         },
     )

@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Request, Depends, Query
 from fastapi.responses import HTMLResponse
-from sqlalchemy import select, desc
+from sqlalchemy import select, desc, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -14,32 +14,19 @@ from app.models import (
     ReportModeration,
     ReportType,
 )
+from app.services.report_types import (
+    REPORT_TYPE_FILTERS,
+    REPORT_TYPE_LABELS,
+    normalized_report_type,
+)
 from app.templates_config import templates
 
 
 router = APIRouter(tags=["community"])
 
 
-REPORT_TYPE_LABELS = {
-    "payment_received": "Payment received",
-    "withdrawal_issue": "Withdrawal issue",
-    "account_problem": "Account problem",
-    "referral_reward": "Referral reward",
-    "suspicious_activity": "Suspicious activity",
-    "platform_closed": "Platform closed",
-    "other": "Other",
-}
-
-REPORT_FILTERS = [
-    ("all", "All"),
-    ("withdrawal_issue", "Withdrawal issue"),
-    ("payment_received", "Payment received"),
-    ("suspicious_activity", "Suspicious activity"),
-]
-
-# Only these types can be selected through ?type=. Other report types
-# still appear under "All".
-VALID_FILTER_KEYS = {key for key, _ in REPORT_FILTERS if key != "all"}
+REPORT_FILTERS = REPORT_TYPE_FILTERS
+PUBLIC_REPORT_PAGE_SIZE = 20
 
 
 def _relative_time(dt: datetime) -> str:
@@ -116,14 +103,14 @@ async def community_page(
         a["time_ago"] = _relative_time(a["created_at"])
 
     # ---------- Reports (main column) ----------
-    current_type = report_type if report_type in VALID_FILTER_KEYS else "all"
+    current_type = normalized_report_type(report_type)
 
     reports_query = (
         select(CommunityReport)
         .options(selectinload(CommunityReport.opportunity))
         .where(CommunityReport.moderation_state == ReportModeration.APPROVED)
         .order_by(desc(CommunityReport.created_at))
-        .limit(5)  # keep the list level with the sidebar until a full reports page exists
+        .limit(5)  # Show a preview here; the complete archive is available below.
     )
     if current_type != "all":
         reports_query = reports_query.where(
@@ -164,5 +151,57 @@ async def community_page(
             "reports_list": reports_display,
             "filters": filters_display,
             "current_type": current_type,
+        },
+    )
+
+
+@router.get("/community/reports", response_class=HTMLResponse)
+async def community_reports_archive(
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+    report_type: str | None = Query(None, alias="type"),
+    page: int = Query(1, ge=1),
+):
+    current_type = normalized_report_type(report_type)
+    conditions = [CommunityReport.moderation_state == ReportModeration.APPROVED]
+    if current_type != "all":
+        conditions.append(CommunityReport.report_type == ReportType(current_type))
+
+    total_reports = await session.scalar(
+        select(func.count(CommunityReport.id)).where(*conditions)
+    )
+    total_reports = total_reports or 0
+    page_count = max(
+        1, (total_reports + PUBLIC_REPORT_PAGE_SIZE - 1) // PUBLIC_REPORT_PAGE_SIZE
+    )
+    current_page = min(page, page_count)
+    reports_result = await session.execute(
+        select(CommunityReport)
+        .options(selectinload(CommunityReport.opportunity))
+        .where(*conditions)
+        .order_by(desc(CommunityReport.created_at), desc(CommunityReport.id))
+        .offset((current_page - 1) * PUBLIC_REPORT_PAGE_SIZE)
+        .limit(PUBLIC_REPORT_PAGE_SIZE)
+    )
+    reports = reports_result.scalars().all()
+
+    return templates.TemplateResponse(
+        "community/reports.html",
+        {
+            "request": request,
+            "reports": reports,
+            "filters": REPORT_TYPE_FILTERS,
+            "current_type": current_type,
+            "current_category_label": next(
+                label for key, label in REPORT_TYPE_FILTERS if key == current_type
+            ),
+            "report_type_labels": REPORT_TYPE_LABELS,
+            "total_reports": total_reports,
+            "current_page": current_page,
+            "page_count": page_count,
+            "start_index": (
+                (current_page - 1) * PUBLIC_REPORT_PAGE_SIZE + 1 if total_reports else 0
+            ),
+            "end_index": min(current_page * PUBLIC_REPORT_PAGE_SIZE, total_reports),
         },
     )

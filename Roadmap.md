@@ -409,8 +409,11 @@ visibility; only a separate reasoned admin moderation action can do that. With
 `ACCOUNTS_ENABLED=false`, flag controls are hidden and the endpoint is blocked; anonymous
 correction requests remain the review-request path. Accounts are currently paused, so public
 flagging remains unavailable until accounts are re-enabled and staging is verified.
-4. **Report categories and filters.** Refine the existing categories and make public/admin
-filters clearer; keep community experiences distinguishable from independently verified facts.
+4. **Report categories and filters - implemented; isolated QA passed.** Shared labels now
+cover report submission, the public community preview and paginated archive, opportunity
+report pages, and the admin queue. Public and admin filters expose all seven categories;
+stored `ReportType` values are unchanged. Community experiences are explicitly marked
+unverified and distinguished from independently verified Radar findings.
 5. **Helpful votes and contributor tracking — after ordinary accounts are re-enabled.**
 6. **Evidence attachments — last.** Only after storage limits, file-type and malware checks,
 personal-information redaction, and retention rules are decided.

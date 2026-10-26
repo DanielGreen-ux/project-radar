@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 import time
 
 from app.services.icons import fetch_favicon
-from fastapi import APIRouter, Request, Depends, Form, HTTPException
+from fastapi import APIRouter, Request, Depends, Form, Query, HTTPException
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import select, func, or_, and_
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -18,6 +18,7 @@ from app.models import (
     CommunityReport,
     CommunityReportFlag,
     ReportModeration,
+    ReportType,
     ModerationAuditEvent,
     ModerationSubjectType,
     OpportunityStatus,
@@ -44,6 +45,11 @@ from app.services.moderation_audit import (
     record_community_report_flag_review,
 )
 from app.services.report_flags import REPORT_FLAG_REASON_LABELS
+from app.services.report_types import (
+    REPORT_TYPE_FILTERS,
+    REPORT_TYPE_LABELS,
+    normalized_report_type,
+)
 from app.services.reports import client_ip
 from app.templates_config import templates
 
@@ -259,6 +265,7 @@ async def reports_list(
     admin: AdminUser = Depends(current_admin),
     session: AsyncSession = Depends(get_session),
     status: str = "pending",
+    report_type: str | None = Query(None, alias="type"),
 ):
     valid_statuses = {
         "pending": ReportModeration.PENDING,
@@ -268,8 +275,12 @@ async def reports_list(
         "removed": ReportModeration.REMOVED,
     }
     current_filter = status if status in valid_statuses else "pending"
+    current_type = normalized_report_type(report_type)
+    selected_report_type = ReportType(current_type) if current_type != "all" else None
 
     query = select(CommunityReport).order_by(CommunityReport.created_at.desc()).limit(200)
+    if selected_report_type is not None:
+        query = query.where(CommunityReport.report_type == selected_report_type)
     if current_filter == "flagged":
         open_flag_report_ids = (
             select(CommunityReportFlag.report_id)
@@ -349,7 +360,7 @@ async def reports_list(
     counts = {}
     for state in ["pending", "approved", "rejected", "flagged", "removed"]:
         if state == "flagged":
-            count_result = await session.execute(
+            count_query = (
                 select(func.count(func.distinct(CommunityReport.id)))
                 .select_from(CommunityReport)
                 .outerjoin(
@@ -367,11 +378,14 @@ async def reports_list(
                 )
             )
         else:
-            count_result = await session.execute(
-                select(func.count(CommunityReport.id)).where(
-                    CommunityReport.moderation_state == valid_statuses[state]
-                )
+            count_query = select(func.count(CommunityReport.id)).where(
+                CommunityReport.moderation_state == valid_statuses[state]
             )
+        if selected_report_type is not None:
+            count_query = count_query.where(
+                CommunityReport.report_type == selected_report_type
+            )
+        count_result = await session.execute(count_query)
         counts[state] = count_result.scalar_one()
 
     return templates.TemplateResponse(
@@ -387,6 +401,9 @@ async def reports_list(
             "flag_audit_history": flag_audit_history,
             "flag_reason_labels": REPORT_FLAG_REASON_LABELS,
             "current_filter": current_filter,
+            "current_type": current_type,
+            "report_type_filters": REPORT_TYPE_FILTERS,
+            "report_type_labels": REPORT_TYPE_LABELS,
             "counts": counts,
         },
     )

@@ -247,6 +247,7 @@
                 <div class="flex justify-between items-center mb-3">
                     <div>
                         <h2 class="text-lg font-semibold">Community Reports ({{ total_approved }})</h2>
+                        <p class="text-xs text-radar-muted mt-1">User-submitted, unverified experiences; they are not Radar-verified facts.</p>
                         <a href="/feedback?kind=dispute&amp;opportunity_id={{ opp.id }}" class="inline-flex min-h-[44px] items-center text-xs text-radar-accent hover:underline">
                             Request a listing correction
                         </a>
@@ -281,6 +282,7 @@
                                         <div class="flex flex-wrap items-center gap-2">
                                             <span class="text-xs text-radar-text font-medium">{{ report.display_name or "Anonymous" }}</span>
                                             <span class="text-xs text-radar-muted">· {{ report.created_at.strftime("%b %d, %Y") }}</span>
+                                            <span class="text-xs px-2 py-0.5 rounded-full border border-[#3a5045] text-[#c9d9d0]">{{ report_type_labels.get(report.report_type.value, report.report_type.value) }}</span>
                                             <span class="text-[10px] text-radar-muted/70 uppercase tracking-wider">Unverified community experience</span>
                                         </div>
                                         <p class="text-sm text-radar-text mt-1.5">{{ report.body }}</p>
@@ -491,15 +493,12 @@
                 <label for="report_type" class="block text-xs text-radar-muted mb-1">Your report type</label>
                 <select id="report_type" name="report_type" required class="w-full bg-radar-bg border border-radar-border rounded-md px-3 py-2 text-sm focus:border-radar-accent outline-none">
                     <option value="">Select...</option>
-                    <option value="payment_received">Payment received</option>
-                    <option value="withdrawal_issue">Withdrawal issue</option>
-                    <option value="account_problem">Account problem</option>
-                    <option value="referral_reward">Referral reward received</option>
-                    <option value="suspicious_activity">Suspicious activity</option>
-                    <option value="platform_closed">Platform closed</option>
-                    <option value="other">Other</option>
+                    {% for key, label in report_type_options %}
+                        <option value="{{ key }}">{{ label }}</option>
+                    {% endfor %}
                 </select>
             </div>
+            <p class="text-xs text-radar-muted">Category labels organize the experience being shared; submitted reports are not independently verified and are clearly marked unverified if published.</p>
             <p class="text-xs text-radar-muted">Your profile display name{% if current_user.display_name %} ({{ current_user.display_name }}){% else %} (Anonymous){% endif %} will appear with this report.</p>
             <div>
                 <label class="block text-xs text-radar-muted mb-1">What happened?</label>

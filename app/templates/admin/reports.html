@@ -12,7 +12,7 @@
 <div class="flex flex-wrap gap-2 mb-6 border-b border-radar-border pb-3">
     {% set tabs = [("pending", "Pending"), ("approved", "Approved"), ("rejected", "Rejected"), ("flagged", "Flagged for review"), ("removed", "Removed")] %}
     {% for key, label in tabs %}
-        <a href="{{ settings.admin_url_prefix }}/reports?status={{ key }}"
+        <a href="{{ settings.admin_url_prefix }}/reports?status={{ key }}{% if current_type != 'all' %}&amp;type={{ current_type }}{% endif %}"
            class="inline-flex items-center min-h-[44px] text-xs px-3 py-1.5 rounded-md border transition
            {% if current_filter == key %}
                border-radar-accent text-radar-accent bg-radar-accent/10
@@ -25,9 +25,25 @@
     {% endfor %}
 </div>
 
+<form method="get" action="{{ settings.admin_url_prefix }}/reports" class="flex flex-col sm:flex-row sm:items-end gap-3 mb-6">
+    <input type="hidden" name="status" value="{{ current_filter }}" />
+    <div class="flex flex-col gap-1">
+        <label for="report-category-filter" class="text-xs text-radar-muted">Filter by report category</label>
+        <select id="report-category-filter" name="type" class="min-h-[44px] min-w-56 bg-radar-bg border border-radar-border rounded-md px-3 text-sm">
+            {% for key, label in report_type_filters %}
+                <option value="{{ key }}" {% if current_type == key %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="flex items-center gap-3">
+        <button type="submit" class="inline-flex min-h-[44px] items-center justify-center px-4 border border-radar-accent/40 text-radar-accent rounded-md text-sm hover:bg-radar-accent/10">Apply category</button>
+        {% if current_type != "all" %}<a href="{{ settings.admin_url_prefix }}/reports?status={{ current_filter }}" class="inline-flex min-h-[44px] items-center text-xs text-radar-muted hover:text-radar-text">Clear category</a>{% endif %}
+    </div>
+</form>
+
 {% if not reports %}
     <div class="border border-radar-border rounded-lg p-8 text-center bg-radar-panel">
-        <p class="text-sm text-radar-muted">No reports in this queue.</p>
+        <p class="text-sm text-radar-muted">{% if current_type == "all" %}No reports in this queue.{% else %}No reports in this queue for the selected category.{% endif %}</p>
     </div>
 {% else %}
     <div class="space-y-3">
@@ -47,8 +63,9 @@
                                 {% else %}
                                     border-radar-border text-radar-muted
                                 {% endif %}">
-                                {{ report.report_type.value.replace("_", " ") }}
+                                {{ report_type_labels.get(report.report_type.value, report.report_type.value) }}
                             </span>
+                            <span class="text-[10px] px-2 py-0.5 rounded border border-amber-400/30 text-amber-200">Unverified community experience</span>
                             {% if opp %}
                                 <a href="/opportunities/{{ opp.slug }}" target="_blank"
                                    class="text-xs text-radar-accent hover:underline">

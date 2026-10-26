@@ -45,10 +45,11 @@
         <section class="lg:col-span-2 min-w-0 flex">
             <div class="border border-radar-border rounded-xl bg-radar-panel overflow-hidden flex flex-col w-full">
                 <div class="p-5 border-b border-radar-border">
-                    <div class="flex items-baseline justify-between mb-3.5">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-1">
                         <h2 class="text-xl font-semibold">Recent reports</h2>
-                        <span class="text-xs text-radar-muted">Newest first</span>
+                        <a href="/community/reports{% if current_type != 'all' %}?type={{ current_type }}{% endif %}" class="inline-flex min-h-[44px] items-center text-xs text-radar-accent hover:underline">Browse all reports</a>
                     </div>
+                    <p class="text-xs text-radar-muted mb-3.5">Newest first - community experiences are not independently verified facts.</p>
                     <div class="flex gap-2 overflow-x-auto md:flex-wrap -mx-5 px-5 md:mx-0 md:px-0">
                         {% for f in filters %}
                             <a href="/community{% if f.key != 'all' %}?type={{ f.key }}{% endif %}"
@@ -78,7 +79,7 @@
                                             <span class="text-xs px-2.5 py-0.5 rounded-full border border-[#3a5045] text-[#c9d9d0]">
                                                 {{ report.report_type_label }}
                                             </span>
-                                            <span class="text-xs text-[#e0b866]">Unverified</span>
+                                            <span class="text-xs text-[#e0b866]">Unverified community experience</span>
                                             <span class="text-xs text-radar-muted">{{ report.time_ago }}</span>
                                         </div>
                                         <p class="text-[15px] text-radar-text mb-2.5 leading-normal">{{ report.body }}</p>

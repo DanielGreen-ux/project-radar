@@ -13,35 +13,50 @@
     <header class="mb-8">
         <h1 class="text-2xl font-bold mb-1">Community Reports</h1>
         <p class="text-radar-muted text-sm">
-            All {{ total_approved }} approved report{{ "" if total_approved == 1 else "s" }} for
-            <span class="text-radar-text">{{ opp.name }}</span>
+            {{ total_approved }} approved community experience{{ "" if total_approved == 1 else "s" }} for
+            <span class="text-radar-text">{{ opp.name }}</span>{% if current_type != "all" %} in {{ report_type_labels.get(current_type, current_type) }}{% endif %}.
         </p>
+        <p class="text-xs text-amber-200 mt-2 max-w-3xl">These are unverified user-submitted experiences, not independently verified Radar findings. Category labels describe the report type, not a verified conclusion.</p>
         <a href="/feedback?kind=dispute&amp;opportunity_id={{ opp.id }}" class="inline-flex min-h-[44px] items-center mt-2 text-xs text-radar-accent hover:underline">
             Request a listing correction
         </a>
     </header>
 
+    <nav aria-label="Filter community reports by category" class="flex gap-2 overflow-x-auto md:flex-wrap mb-6 -mx-6 px-6 md:mx-0 md:px-0">
+        {% for key, label in report_type_filters %}
+            <a href="/opportunities/{{ opp.slug }}/reports{% if key != 'all' %}?type={{ key }}{% endif %}"
+               {% if current_type == key %}aria-current="true"{% endif %}
+               class="inline-flex min-h-[44px] items-center text-xs px-3 py-2 rounded-full border whitespace-nowrap shrink-0 transition
+               {% if current_type == key %}border-radar-accent text-radar-accent bg-radar-accent/10{% else %}border-radar-border text-radar-muted hover:text-radar-text hover:border-radar-accent/50{% endif %}">
+                {{ label }}
+            </a>
+        {% endfor %}
+    </nav>
+
     {% if approved_reports %}
         <div class="space-y-3">
             {% for report in approved_reports %}
                 <article class="border border-radar-border rounded-lg p-5 bg-radar-panel">
-                    <div class="flex justify-between items-start mb-3">
+                    <div class="flex flex-wrap justify-between items-start gap-2 mb-3">
                         <div class="text-xs text-radar-muted">
                             {{ report.display_name or "Anonymous" }}
                             · {{ report.created_at.strftime("%b %d, %Y") }}
                         </div>
-                        <span class="text-xs px-2 py-0.5 rounded border
-                            {% if report.report_type.value == 'payment_received' %}
-                                border-green-400/30 text-green-400
-                            {% elif report.report_type.value == 'withdrawal_issue' or report.report_type.value == 'suspicious_activity' %}
-                                border-red-400/30 text-red-400
-                            {% elif report.report_type.value == 'referral_reward' %}
-                                border-blue-400/30 text-blue-400
-                            {% else %}
-                                border-radar-border text-radar-muted
-                            {% endif %}">
-                            {{ report.report_type.value.replace("_", " ") }}
-                        </span>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="text-xs px-2 py-0.5 rounded border
+                                {% if report.report_type.value == 'payment_received' %}
+                                    border-green-400/30 text-green-400
+                                {% elif report.report_type.value == 'withdrawal_issue' or report.report_type.value == 'suspicious_activity' %}
+                                    border-red-400/30 text-red-400
+                                {% elif report.report_type.value == 'referral_reward' %}
+                                    border-blue-400/30 text-blue-400
+                                {% else %}
+                                    border-radar-border text-radar-muted
+                                {% endif %}">
+                                {{ report_type_labels.get(report.report_type.value, report.report_type.value) }}
+                            </span>
+                            <span class="text-xs text-amber-200">Unverified community experience</span>
+                        </div>
                     </div>
                     <p class="text-sm text-radar-text whitespace-pre-line">{{ report.body }}</p>
                     <a href="/feedback?kind=dispute&amp;report={{ report.id }}" class="inline-flex min-h-[44px] items-center mt-1 text-xs text-radar-muted hover:text-radar-accent hover:underline">

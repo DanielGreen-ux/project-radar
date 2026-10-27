@@ -248,6 +248,13 @@ async def run_browser_checks(base_url: str) -> int:
             if visible_after_reset != len(tool_links):
                 raise AssertionError(f"Clear filters showed {visible_after_reset} tools, expected {len(tool_links)}")
             await page.locator('[data-tool-category="all"]').click()
+            await page.locator("#tool-search").fill("privacy")
+            privacy_results = await page.locator("[data-tool-card]:not([hidden])").evaluate_all(
+                "cards => cards.map(card => card.href.split('/').pop())"
+            )
+            if privacy_results != ["sensitive-info-scanner"]:
+                raise AssertionError(f"Privacy search did not find the Sensitive Info Scanner: {privacy_results}")
+            await page.locator("#tool-search-clear").click()
             if page.url != original_url:
                 raise AssertionError(f"Search/filter changed the page URL: {page.url}")
             await page.wait_for_timeout(150)
@@ -376,6 +383,71 @@ async def run_browser_checks(base_url: str) -> int:
                     error_visible = await page.locator("#link-inspector-error").is_visible()
                     if cleared_value or error_visible:
                         raise AssertionError("Link Inspector Clear did not reset the input and messages")
+
+                elif slug == "sensitive-info-scanner":
+                    page_width = await page.evaluate(
+                        "() => ({page: document.documentElement.scrollWidth, viewport: window.innerWidth})"
+                    )
+                    if page_width["page"] > page_width["viewport"]:
+                        raise AssertionError(f"Sensitive Info Scanner overflows at phone width: {page_width}")
+                    sample = "\n".join([
+                        "Email: qa.person@example.test",
+                        "Phone: +234 803 123 4567",
+                        "Card: 4111 1111 1111 1111",
+                        "password=FakeSecretValue987",
+                        "DB_PASSWORD=FakeDatabaseSecret456",
+                        "AWS access key: AKIA1234567890ABCDEF",
+                        "BVN: 12345678901",
+                        "IP: 192.168.1.25",
+                        "-----BEGIN RSA PRIVATE KEY-----",
+                        "FAKE_TEST_MATERIAL_NOT_A_REAL_KEY",
+                        "-----END RSA PRIVATE KEY-----",
+                    ])
+                    await controls.nth(0).fill(sample)
+                    await buttons.first.click()
+                    result = page.locator("#sensitive-info-result")
+                    if not await result.is_visible():
+                        raise AssertionError("Sensitive Info Scanner did not render results")
+                    details = await result.inner_text()
+                    expected_categories = (
+                        "Email address",
+                        "Phone-like number",
+                        "Payment card number",
+                        "Password or secret in a labeled field",
+                        "Recognized service key or access token",
+                        "Private-key block",
+                        "ID number after a label",
+                        "IPv4 address",
+                    )
+                    for category in expected_categories:
+                        if category not in details:
+                            raise AssertionError(f"Sensitive Info Scanner missed {category!r}: {details}")
+                    if "Line 1" not in details or "Matched text is hidden" not in details:
+                        raise AssertionError("Sensitive Info Scanner omitted safe result metadata")
+                    if "Password or secret in a labeled field — 2 possible matches" not in details:
+                        raise AssertionError("Sensitive Info Scanner missed an environment-style secret label")
+                    for secret in (
+                        "qa.person@example.test",
+                        "+234 803 123 4567",
+                        "4111 1111 1111 1111",
+                        "FakeSecretValue987",
+                        "FakeDatabaseSecret456",
+                        "AKIA1234567890ABCDEF",
+                        "12345678901",
+                        "192.168.1.25",
+                        "FAKE_TEST_MATERIAL_NOT_A_REAL_KEY",
+                    ):
+                        if secret in details:
+                            raise AssertionError("Sensitive Info Scanner exposed a matched value")
+
+                    await controls.nth(0).fill("A regular note with no contact details.")
+                    await buttons.first.click()
+                    if "No matches found" not in await result.inner_text():
+                        raise AssertionError("Sensitive Info Scanner did not replace stale findings")
+                    await buttons.nth(1).click()
+                    cleared_value = await controls.nth(0).input_value()
+                    if cleared_value or await result.is_visible():
+                        raise AssertionError("Sensitive Info Scanner Clear did not reset its input and results")
 
                 attempts = await page.evaluate(
                     "() => window.__toolNetworkAttempts || []"

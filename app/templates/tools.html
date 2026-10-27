@@ -3,7 +3,7 @@
 {% block title %}Utility Toolbox — Radar{% endblock %}
 
 {% block content %}
-{% from "_icons.html" import icon_password, icon_base64, icon_url, icon_hash, icon_uuid, icon_timestamp, icon_regex, icon_external, icon_toolbox_grid %}
+{% from "_icons.html" import icon_password, icon_base64, icon_url, icon_hash, icon_uuid, icon_timestamp, icon_regex, icon_external, icon_shield, icon_toolbox_grid %}
 
 <section>
     <!-- Two-column hero -->
@@ -26,7 +26,7 @@
                         type="search"
                         autocomplete="off"
                         spellcheck="false"
-                        placeholder="Try “link”, “password”, “hash”, or “Unix”"
+                        placeholder="Try “privacy”, “link”, “password”, or “hash”"
                         class="flex-1 min-h-[44px] bg-radar-panel border border-radar-border rounded-md px-4 py-2.5 text-sm focus:border-radar-accent outline-none"
                     />
                     <button
@@ -80,6 +80,7 @@
                     <div class="w-10 h-10 rounded-md bg-radar-accentSoft flex items-center justify-center text-black shrink-0">
                         {% if tool.slug == 'password' %}{{ icon_password(class="w-5 h-5") }}
                         {% elif tool.slug == 'link-inspector' %}{{ icon_external(class="w-5 h-5") }}
+                        {% elif tool.slug == 'sensitive-info-scanner' %}{{ icon_shield(class="w-5 h-5") }}
                         {% elif tool.slug == 'base64' %}{{ icon_base64(class="w-5 h-5") }}
                         {% elif tool.slug == 'url' %}{{ icon_url(class="w-5 h-5") }}
                         {% elif tool.slug == 'hash' %}{{ icon_hash(class="w-5 h-5") }}

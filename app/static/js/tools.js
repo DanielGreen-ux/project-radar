@@ -877,6 +877,227 @@
         });
     }
 
+    // ---------- Tool: Sensitive Info Scanner ----------
+    function renderSensitiveInfoScanner() {
+        root.innerHTML = `
+            <div class="space-y-4">
+                <div>
+                    <label for="sensitive-info-input" class="block text-xs text-radar-muted mb-1">Paste text to check</label>
+                    <textarea id="sensitive-info-input" rows="9" maxlength="100000" class="${TEXTAREA}" placeholder="Paste an email, message, or text excerpt here..." aria-describedby="sensitive-info-help" spellcheck="false"></textarea>
+                    <p id="sensitive-info-help" class="text-xs text-radar-muted mt-1">Up to 100,000 characters. Matched text will not be shown in the results.</p>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <button id="sensitive-info-scan" type="button" class="${BTN_PRIMARY}">Scan text</button>
+                    <button id="sensitive-info-clear" type="button" class="${BTN_GHOST}">Clear</button>
+                </div>
+                <p class="text-xs text-radar-muted">The scan runs in this browser. Radar does not receive or save the text. It checks common formats only, so it can miss sensitive details or flag ordinary text.</p>
+                <div id="sensitive-info-error" class="hidden text-xs text-red-400" role="alert"></div>
+                <div id="sensitive-info-result" class="hidden space-y-3" aria-live="polite">
+                    <div id="sensitive-info-summary" class="rounded-md border border-radar-border bg-radar-bg p-3 text-sm"></div>
+                    <div id="sensitive-info-findings" class="space-y-2"></div>
+                    <p class="text-xs text-radar-muted">Review the original text before sharing it. A clean result is not a guarantee that the text contains no sensitive information.</p>
+                </div>
+            </div>
+        `;
+
+        const MAX_TEXT_LENGTH = 100000;
+        const input = document.getElementById("sensitive-info-input");
+        const error = document.getElementById("sensitive-info-error");
+        const result = document.getElementById("sensitive-info-result");
+        const summary = document.getElementById("sensitive-info-summary");
+        const findingsOutput = document.getElementById("sensitive-info-findings");
+
+        const CATEGORIES = [
+            { key: "emails", label: "Email address" },
+            { key: "phones", label: "Phone-like number" },
+            { key: "cards", label: "Payment card number" },
+            { key: "secretFields", label: "Password or secret in a labeled field" },
+            { key: "serviceTokens", label: "Recognized service key or access token" },
+            { key: "privateKeys", label: "Private-key block" },
+            { key: "labeledIds", label: "ID number after a label" },
+            { key: "ipAddresses", label: "IPv4 address" },
+        ];
+
+        const PRIVATE_KEY_RE = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]{0,20000}?-----END [A-Z0-9 ]*PRIVATE KEY-----/g;
+        const EMAIL_RE = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi;
+        const CARD_RE = /(^|[^\d])(\d(?:[ -]?\d){12,18})(?!\d)/g;
+        const ID_RE = /\b(?:NIN|BVN|TIN|SSN|social[\s-]+security(?:[\s-]+number)?|national[\s-]+ID(?:[\s-]+number)?|tax[\s-]+ID|passport(?:[\s-]+(?:no|number))?|identity[\s-]+number|ID[\s-]+number)\b\s*[:#=-]?\s*([A-Z0-9][A-Z0-9-]{5,19})\b/gi;
+        const IPV4_RE = /\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b/g;
+        const SECRET_FIELD_RE = /\b(?:[A-Z0-9]+[_-])*(?:password|passwd|pwd|passphrase|secret|private[ _-]?key|api[ _-]?key|access[ _-]?token|auth[ _-]?token|client[ _-]?secret|token)(?:[_-][A-Z0-9]+)*\b\s*[:=]\s*(?:"[^"\r\n]{4,512}"|'[^'\r\n]{4,512}'|[^\s,;]{4,512})/gi;
+        const SERVICE_TOKEN_RES = [
+            /\bAKIA[A-Z0-9]{16}\b/g,
+            /\b(?:gh[pousr]_[A-Za-z0-9]{20,255}|github_pat_[A-Za-z0-9_]{20,255})\b/g,
+            /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/g,
+            /\bAIza[0-9A-Za-z_-]{30,}\b/g,
+            /\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{12,}\b/g,
+            /\beyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\b/g,
+            /\bBearer\s+[A-Za-z0-9._~+/-]{16,}={0,2}/gi,
+        ];
+        const PHONE_RE = /(^|[^\w])(\+?\d[\d \t().-]{5,}\d)(?!\w)/g;
+
+        function hasLuhnChecksum(value) {
+            const digits = value.replace(/\D/g, "");
+            if (digits.length < 13 || digits.length > 19) return false;
+            let sum = 0;
+            let doubleDigit = false;
+            for (let i = digits.length - 1; i >= 0; i -= 1) {
+                let digit = Number(digits[i]);
+                if (doubleDigit) {
+                    digit *= 2;
+                    if (digit > 9) digit -= 9;
+                }
+                sum += digit;
+                doubleDigit = !doubleDigit;
+            }
+            return sum % 10 === 0;
+        }
+
+        function isDateLikeNumber(value) {
+            const plain = value.trim();
+            return /^(?:\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4})$/.test(plain);
+        }
+
+        function lineStartsFor(text) {
+            const starts = [0];
+            for (let i = 0; i < text.length; i += 1) {
+                if (text.charCodeAt(i) === 10) starts.push(i + 1);
+            }
+            return starts;
+        }
+
+        function lineNumberAt(index, lineStarts) {
+            let low = 0;
+            let high = lineStarts.length;
+            while (low < high) {
+                const middle = (low + high) >> 1;
+                if (lineStarts[middle] <= index) low = middle + 1;
+                else high = middle;
+            }
+            return low;
+        }
+
+        function scanText(text) {
+            const findings = {
+                emails: [], phones: [], cards: [], secretFields: [],
+                serviceTokens: [], privateKeys: [], labeledIds: [], ipAddresses: [],
+            };
+            const lineStarts = lineStartsFor(text);
+            const phoneExcludedRanges = [];
+
+            function collect(category, regex, options) {
+                const settings = options || {};
+                const captureIndex = settings.captureIndex || 0;
+                regex.lastIndex = 0;
+                let match;
+                while ((match = regex.exec(text)) !== null) {
+                    const value = captureIndex ? match[captureIndex] : match[0];
+                    if (!value) {
+                        if (match[0].length === 0) regex.lastIndex += 1;
+                        continue;
+                    }
+                    const start = match.index + (captureIndex ? match[0].lastIndexOf(value) : 0);
+                    const end = start + value.length;
+                    if (settings.validate && !settings.validate(value, match)) continue;
+                    if (settings.excludePhoneOverlap && phoneExcludedRanges.some(
+                        (range) => start < range.end && end > range.start
+                    )) continue;
+
+                    const list = findings[category];
+                    if (!list.some((item) => start < item.end && end > item.start)) {
+                        list.push({ start, end, line: lineNumberAt(start, lineStarts) });
+                        if (settings.excludeFromPhone) phoneExcludedRanges.push({ start, end });
+                    }
+                    if (match[0].length === 0) regex.lastIndex += 1;
+                }
+            }
+
+            collect("privateKeys", PRIVATE_KEY_RE);
+            collect("emails", EMAIL_RE);
+            collect("cards", CARD_RE, { captureIndex: 2, validate: hasLuhnChecksum, excludeFromPhone: true });
+            collect("labeledIds", ID_RE, { captureIndex: 1, excludeFromPhone: true });
+            collect("ipAddresses", IPV4_RE, { excludeFromPhone: true });
+            collect("secretFields", SECRET_FIELD_RE);
+            SERVICE_TOKEN_RES.forEach((pattern) => collect("serviceTokens", pattern));
+            collect("phones", PHONE_RE, {
+                captureIndex: 2,
+                validate: (value) => {
+                    const digits = value.replace(/\D/g, "");
+                    return digits.length >= 7 && digits.length <= 15 && !isDateLikeNumber(value);
+                },
+                excludePhoneOverlap: true,
+            });
+
+            return findings;
+        }
+
+        function displayFindings(findings) {
+            const active = CATEGORIES
+                .map((category) => ({ ...category, matches: findings[category.key] }))
+                .filter((category) => category.matches.length > 0);
+            const total = active.reduce((sum, category) => sum + category.matches.length, 0);
+            findingsOutput.replaceChildren();
+
+            if (!total) {
+                summary.textContent = "No matches found by these limited checks. That does not guarantee the text contains no sensitive information.";
+                summary.className = "rounded-md border border-radar-border bg-radar-bg p-3 text-sm text-radar-muted";
+                result.classList.remove("hidden");
+                return;
+            }
+
+            summary.textContent = total + " possible match" + (total === 1 ? "" : "es") +
+                " across " + active.length + " type" + (active.length === 1 ? "" : "s") +
+                ". Matched text is hidden.";
+            summary.className = "rounded-md border border-radar-border bg-radar-bg p-3 text-sm font-medium text-radar-text";
+
+            active.forEach((category) => {
+                const card = document.createElement("div");
+                card.className = "rounded-md border border-radar-border bg-radar-bg p-3";
+                const title = document.createElement("p");
+                title.className = "text-sm font-semibold text-radar-text";
+                title.textContent = category.label + " — " + category.matches.length +
+                    " possible match" + (category.matches.length === 1 ? "" : "es");
+                const lines = Array.from(new Set(category.matches.map((item) => item.line))).sort((a, b) => a - b);
+                const shownLines = lines.slice(0, 8).join(", ");
+                const extraLines = lines.length > 8 ? ", and " + (lines.length - 8) + " more" : "";
+                const detail = document.createElement("p");
+                detail.className = "text-xs text-radar-muted mt-1";
+                detail.textContent = "Line" + (lines.length === 1 ? " " : "s ") + shownLines + extraLines;
+                card.append(title, detail);
+                findingsOutput.appendChild(card);
+            });
+            result.classList.remove("hidden");
+        }
+
+        function hideMessages() {
+            error.textContent = "";
+            error.classList.add("hidden");
+            result.classList.add("hidden");
+        }
+
+        document.getElementById("sensitive-info-scan").addEventListener("click", () => {
+            hideMessages();
+            const text = input.value;
+            if (!text.trim()) {
+                error.textContent = "Paste or type some text to scan.";
+                error.classList.remove("hidden");
+                return;
+            }
+            if (text.length > MAX_TEXT_LENGTH) {
+                error.textContent = "This tool scans up to 100,000 characters. Split longer text into smaller sections.";
+                error.classList.remove("hidden");
+                return;
+            }
+            displayFindings(scanText(text));
+        });
+
+        input.addEventListener("input", hideMessages);
+        document.getElementById("sensitive-info-clear").addEventListener("click", () => {
+            input.value = "";
+            hideMessages();
+            input.focus();
+        });
+    }
+
     // ---------- Dispatch ----------
     const RENDERERS = {
         base64: renderBase64,
@@ -887,6 +1108,7 @@
         timestamp: renderTimestamp,
         regex: renderRegex,
         "link-inspector": renderLinkInspector,
+        "sensitive-info-scanner": renderSensitiveInfoScanner,
     };
 
     const fn = RENDERERS[toolId];

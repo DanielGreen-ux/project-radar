@@ -49,6 +49,21 @@ TOOLS = {
             "phishing", "scam", "suspicious", "check a link",
         ],
     },
+    "sensitive-info-scanner": {
+        "name": "Sensitive Info Scanner",
+        "icon": "🛡️",
+        "category": "security",
+        "description": (
+            "Check text for common personal details and secret-like values before "
+            "sharing. Results show types and line numbers, never the matched text."
+        ),
+        "keywords": [
+            "privacy", "personal information", "personal data", "email", "phone",
+            "credit card", "payment card", "password", "API key", "token",
+            "private key", "secret", "NIN", "BVN", "SSN", "redact",
+            "before sharing", "scan text", "data leak",
+        ],
+    },
     "base64": {
         "name": "Base64 Encoder / Decoder",
         "icon": "📄",

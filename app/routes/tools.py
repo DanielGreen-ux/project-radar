@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from collections import defaultdict
 import time
 
-from fastapi import APIRouter, Request, HTTPException, Query, Depends
+from fastapi import APIRouter, Request, HTTPException, Depends
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -32,82 +32,81 @@ TOOLS = {
         "icon": "🔐",
         "category": "security",
         "description": "Generate strong, cryptographically random passwords.",
+        "keywords": ["random", "secure", "credential", "passphrase"],
     },
     "base64": {
         "name": "Base64 Encoder / Decoder",
         "icon": "📄",
         "category": "conversions",
         "description": "Encode text to Base64, or decode Base64 back to plain text.",
+        "keywords": ["encode", "decode", "text", "string", "binary"],
     },
     "url": {
         "name": "URL Encoder / Decoder",
         "icon": "🔗",
         "category": "conversions",
         "description": "Percent-encode or decode URL components.",
+        "keywords": ["percent encoding", "query string", "link", "encode", "decode"],
     },
     "timestamp": {
         "name": "Timestamp Converter",
         "icon": "🕐",
         "category": "conversions",
         "description": "Convert between Unix timestamps and human-readable dates.",
+        "keywords": ["unix", "epoch", "date", "time", "seconds", "milliseconds"],
     },
     "hash": {
         "name": "Hash Generator",
         "icon": "🔒",
         "category": "developer",
         "description": "Generate SHA-1, SHA-256, or SHA-512 hashes.",
+        "keywords": ["digest", "checksum", "sha-1", "sha-256", "sha-512"],
     },
     "uuid": {
         "name": "UUID Generator",
         "icon": "🆔",
         "category": "developer",
         "description": "Generate RFC 4122 version 4 UUIDs in bulk.",
+        "keywords": ["guid", "identifier", "random", "unique id"],
     },
     "regex": {
         "name": "Regex Tester",
         "icon": "🔍",
         "category": "developer",
         "description": "Test JavaScript regular expressions with match highlighting.",
+        "keywords": ["regular expression", "pattern", "match", "developer"],
     },
 }
 
 
 CATEGORIES = [
     ("all", "All Tools"),
-    ("security", "Security"),
-    ("conversions", "Conversions"),
-    ("developer", "Developer"),
+    ("security", "Security & Safety"),
+    ("conversions", "Converters"),
+    ("developer", "Developer Utilities"),
 ]
+CATEGORY_LABELS = {slug: label for slug, label in CATEGORIES}
 
 
 @router.get("/tools", response_class=HTMLResponse)
-async def tools_page(
-    request: Request,
-    q: str | None = Query(None),
-    category: str | None = Query(None),
-):
-    # Filter by category
-    current_category = category if category in {c[0] for c in CATEGORIES} else "all"
-
-    filtered = []
-    search = (q or "").strip().lower()
-
+async def tools_page(request: Request):
+    # Search and category filtering are deliberately performed in the browser.
+    # User-entered search terms therefore do not become URL/query parameters.
+    tools = []
     for slug, meta in TOOLS.items():
-        if current_category != "all" and meta["category"] != current_category:
-            continue
-        if search and search not in meta["name"].lower() and search not in meta["description"].lower():
-            continue
-        filtered.append({"slug": slug, **meta})
+        search_text = " ".join(
+            [slug, meta["name"], meta["description"], CATEGORY_LABELS[meta["category"]]]
+            + meta["keywords"]
+        )
+        tools.append({"slug": slug, **meta, "search_text": search_text})
 
     return templates.TemplateResponse(
         "tools.html",
         {
             "request": request,
-            "tools": filtered,
+            "tools": tools,
             "categories": CATEGORIES,
-            "current_category": current_category,
-            "search_query": q or "",
-            "total": len(filtered),
+            "total": len(tools),
         },
     )
 

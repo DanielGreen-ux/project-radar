@@ -1,0 +1,3 @@
+# Optional local browser-test dependency; production requirements remain unchanged.
+-r requirements.txt
+playwright==1.64.1

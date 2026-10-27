@@ -1,0 +1,404 @@
+"""Browser QA for local-only toolbox inputs.
+
+Install the optional browser-test dependency and Chromium once:
+    python -m pip install -r requirements-dev.txt
+    python -m playwright install chromium
+
+Then run:
+    python scripts/test_tool_input_privacy.py
+
+The script starts Radar against a dedicated, retained SQLite QA database. It
+checks every tool card, watches browser connection APIs, and verifies that
+search/filter interactions do not submit a query or navigate. It never deletes
+the QA database or writes tool inputs to Radar.
+"""
+from __future__ import annotations
+
+import asyncio
+import os
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+from urllib.error import URLError
+from urllib.request import urlopen
+from urllib.parse import quote
+
+from playwright.async_api import async_playwright
+
+
+ROOT = Path(__file__).resolve().parents[1]
+QA_DB = ROOT / "qa_tools_privacy_phase5.db"
+WAIT_SECONDS = 45
+API_RESOURCE_TYPES = {"fetch", "xhr", "websocket", "eventsource"}
+
+
+NETWORK_GUARD = r"""
+(() => {
+    const attempts = [];
+    Object.defineProperty(window, "__toolNetworkAttempts", { value: attempts });
+    const record = (kind, target) => {
+        attempts.push({ kind, target: String(target ?? "") });
+    };
+
+    window.fetch = (input) => {
+        record("fetch", input && input.url ? input.url : input);
+        return Promise.reject(new Error("Blocked by local-input privacy QA"));
+    };
+
+    const NativeXHR = window.XMLHttpRequest;
+    window.XMLHttpRequest = function () {
+        const xhr = new NativeXHR();
+        xhr.open = (method, url) => {
+            record("XMLHttpRequest", `${method} ${url}`);
+            throw new Error("Blocked by local-input privacy QA");
+        };
+        return xhr;
+    };
+    window.XMLHttpRequest.prototype = NativeXHR.prototype;
+
+    if (navigator.sendBeacon) {
+        Object.defineProperty(navigator, "sendBeacon", {
+            configurable: true,
+            value: (url) => {
+                record("sendBeacon", url);
+                return false;
+            },
+        });
+    }
+
+    if (window.WebSocket) {
+        window.WebSocket = function (url) {
+            record("WebSocket", url);
+            throw new Error("Blocked by local-input privacy QA");
+        };
+    }
+
+    if (window.EventSource) {
+        window.EventSource = function (url) {
+            record("EventSource", url);
+            throw new Error("Blocked by local-input privacy QA");
+        };
+    }
+})();
+"""
+
+
+def free_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        return int(sock.getsockname()[1])
+
+
+def sqlite_url(path: Path) -> str:
+    # SQLAlchemy accepts the absolute POSIX-style path on both Windows and POSIX.
+    return "sqlite+aiosqlite:///" + path.resolve().as_posix()
+
+
+def start_server(port: int, log_file):
+    env = os.environ.copy()
+    env.update(
+        {
+            "APP_ENV": "development",
+            "DATABASE_URL": sqlite_url(QA_DB),
+            "SECRET_KEY": "qa-only-local-tool-input-privacy-key",
+            "ACCOUNTS_ENABLED": "false",
+            "COMMUNITY_VOTES_ENABLED": "false",
+        }
+    )
+    return subprocess.Popen(
+        [
+            sys.executable,
+            "-m",
+            "uvicorn",
+            "app.main:app",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            str(port),
+            "--log-level",
+            "warning",
+        ],
+        cwd=ROOT,
+        env=env,
+        stdout=log_file,
+        stderr=subprocess.STDOUT,
+    )
+
+
+def wait_for_server(process: subprocess.Popen, base_url: str, log_file) -> None:
+    deadline = time.monotonic() + WAIT_SECONDS
+    last_error = "server did not respond"
+    while time.monotonic() < deadline:
+        if process.poll() is not None:
+            log_file.seek(0)
+            output = log_file.read().decode("utf-8", errors="replace")
+            raise RuntimeError(f"QA server exited early.\n{output}")
+        try:
+            with urlopen(base_url + "/health", timeout=1) as response:
+                if response.status == 200:
+                    return
+        except (OSError, URLError) as exc:
+            last_error = str(exc)
+        time.sleep(0.2)
+    raise RuntimeError(f"QA server did not become ready: {last_error}")
+
+
+def request_summary(requests):
+    return [
+        f"{item['type']} {item['method']} {item['url']}"
+        for item in requests
+    ]
+
+
+async def run_browser_checks(base_url: str) -> int:
+    request_log = []
+
+    async with async_playwright() as playwright:
+        browser = await playwright.chromium.launch(headless=True)
+        context = await browser.new_context()
+        await context.add_init_script(NETWORK_GUARD)
+
+        async def block_external_fonts(route):
+            await route.abort()
+
+        await context.route("https://fonts.googleapis.com/**", block_external_fonts)
+        await context.route("https://fonts.gstatic.com/**", block_external_fonts)
+
+        page = await context.new_page()
+        page.on(
+            "request",
+            lambda request: request_log.append(
+                {
+                    "url": request.url,
+                    "type": request.resource_type,
+                    "method": request.method,
+                    "post_data": request.post_data or "",
+                }
+            ),
+        )
+
+        def require_tool_csp(response, route_name: str) -> None:
+            if response is None:
+                raise AssertionError(f"No HTTP response for {route_name}")
+            csp = response.headers.get("content-security-policy", "")
+            if "connect-src 'self'" not in csp:
+                raise AssertionError(f"Missing connect-src 'self' on {route_name}: {csp!r}")
+            if "worker-src 'self'" not in csp:
+                raise AssertionError(f"Missing worker-src 'self' on {route_name}: {csp!r}")
+            if "form-action 'self'" not in csp:
+                raise AssertionError(f"Missing form-action 'self' on {route_name}: {csp!r}")
+
+        async def require_no_connection_api_calls(label: str) -> None:
+            attempts = await page.evaluate(
+                "() => window.__toolNetworkAttempts || []"
+            )
+            if attempts:
+                raise AssertionError(f"{label} attempted a connection API: {attempts}")
+            api_requests = [
+                item for item in request_log
+                if item["type"] in API_RESOURCE_TYPES
+            ]
+            if api_requests:
+                raise AssertionError(
+                    f"{label} made connection requests: {request_summary(api_requests)}"
+                )
+
+        tool_count = 0
+        try:
+            response = await page.goto(base_url + "/tools", wait_until="domcontentloaded")
+            require_tool_csp(response, "/tools")
+            await page.locator("[data-tool-card]").first.wait_for()
+            await page.wait_for_timeout(150)
+            await require_no_connection_api_calls("/tools page load")
+
+            tool_links = await page.locator("[data-tool-card]").evaluate_all(
+                "cards => cards.map(card => ({href: card.href, slug: card.href.split('/').pop(), category: card.dataset.category}))"
+            )
+            if not tool_links:
+                raise AssertionError("No tool cards were rendered for the browser QA")
+
+            # A distinctive query must filter locally, never become a URL or request.
+            requests_before_filters = len(request_log)
+            original_url = page.url
+            await page.locator("#tool-search").fill("sha-256")
+            visible = await page.locator("[data-tool-card]:not([hidden])").evaluate_all(
+                "cards => cards.map(card => card.href.split('/').pop())"
+            )
+            if visible != ["hash"]:
+                raise AssertionError(f"Local keyword search returned {visible}, expected ['hash']")
+            await page.locator("#tool-search").fill("hash")
+            await page.locator("#tool-search-clear").click()
+            await page.locator('[data-tool-category="security"]').click()
+            await page.locator("#tool-search").fill("passphrase")
+            security_cards = await page.locator("[data-tool-card]:not([hidden])").evaluate_all(
+                "cards => cards.map(card => ({slug: card.href.split('/').pop(), category: card.dataset.category}))"
+            )
+            if security_cards != [{"slug": "password", "category": "security"}]:
+                raise AssertionError(f"Combined search/category filter returned {security_cards}")
+            await page.locator('[data-tool-category="developer"]').click()
+            if await page.locator("[data-tool-card]:not([hidden])").count() != 0:
+                raise AssertionError("Expected an empty state for an unmatched search/category combination")
+            if "hidden" in (await page.locator("#tool-empty").get_attribute("class") or "").split():
+                raise AssertionError("The no-results empty state was not shown")
+            await page.locator("#tool-empty-clear").click()
+            visible_after_reset = await page.locator("[data-tool-card]:not([hidden])").count()
+            if visible_after_reset != len(tool_links):
+                raise AssertionError(f"Clear filters showed {visible_after_reset} tools, expected {len(tool_links)}")
+            await page.locator('[data-tool-category="all"]').click()
+            if page.url != original_url:
+                raise AssertionError(f"Search/filter changed the page URL: {page.url}")
+            await page.wait_for_timeout(150)
+            if len(request_log) != requests_before_filters:
+                new_requests = request_log[requests_before_filters:]
+                raise AssertionError(
+                    "Search/category interactions made a network request: "
+                    + repr(request_summary(new_requests))
+                )
+            await require_no_connection_api_calls("search/category interactions")
+
+            # Emulate a common narrow phone width: the category picker stays on
+            # one horizontally scrollable row without widening the whole page.
+            await page.set_viewport_size({"width": 390, "height": 844})
+            response = await page.goto(base_url + "/tools", wait_until="domcontentloaded")
+            require_tool_csp(response, "/tools at mobile width")
+            await page.locator("[data-tool-card]").first.wait_for()
+            await page.wait_for_timeout(100)
+            mobile_layout = await page.evaluate("""() => {
+                const filter = document.querySelector('[aria-label="Filter tools by category"]');
+                const buttons = Array.from(filter.querySelectorAll('button'));
+                return {
+                    tops: buttons.map(button => Math.round(button.getBoundingClientRect().top)),
+                    heights: buttons.map(button => Math.round(button.getBoundingClientRect().height)),
+                    filterWidth: filter.clientWidth,
+                    filterScrollWidth: filter.scrollWidth,
+                    viewportWidth: window.innerWidth,
+                    pageWidth: document.documentElement.scrollWidth,
+                };
+            }""")
+            if len(set(mobile_layout["tops"])) > 1:
+                raise AssertionError(f"Mobile category chips wrapped onto multiple rows: {mobile_layout}")
+            if any(height < 44 for height in mobile_layout["heights"]):
+                raise AssertionError(f"Mobile category tap targets are under 44px: {mobile_layout}")
+            if mobile_layout["pageWidth"] > mobile_layout["viewportWidth"]:
+                raise AssertionError(f"Toolbox causes page-level horizontal overflow: {mobile_layout}")
+            await require_no_connection_api_calls("mobile /tools page")
+
+            for item in tool_links:
+                slug = item["slug"]
+                response = await page.goto(item["href"], wait_until="domcontentloaded")
+                require_tool_csp(response, f"/tools/{slug}")
+                await page.locator("#tool-root").wait_for()
+                await page.wait_for_timeout(100)
+                await require_no_connection_api_calls(f"/tools/{slug} page load")
+
+                sentinel = f"RADAR_LOCAL_INPUT_SENTINEL_{slug.upper()}"
+                before_action = len(request_log)
+                controls = page.locator(
+                    "#tool-root input:not([type='checkbox']):not([type='radio']):not([type='range']):not([readonly]), "
+                    "#tool-root textarea:not([readonly])"
+                )
+                control_count = await controls.count()
+                for index in range(control_count):
+                    control = controls.nth(index)
+                    input_type = (await control.get_attribute("type") or "text").lower()
+                    if input_type == "number":
+                        await control.fill("2")
+                    elif input_type == "date":
+                        await control.fill("2026-10-27")
+                    elif input_type == "datetime-local":
+                        await control.fill("2026-10-27T12:00")
+                    elif input_type in {"time", "month", "week"}:
+                        continue
+                    else:
+                        await control.fill(sentinel)
+
+                buttons = page.locator("#tool-root button")
+                if await buttons.count():
+                    await buttons.first.click()
+                await page.wait_for_timeout(300)
+
+                attempts = await page.evaluate(
+                    "() => window.__toolNetworkAttempts || []"
+                )
+                if attempts:
+                    raise AssertionError(
+                        f"/tools/{slug} attempted a connection API after input: {attempts}"
+                    )
+
+                action_requests = request_log[before_action:]
+                api_requests = [
+                    request for request in action_requests
+                    if request["type"] in API_RESOURCE_TYPES
+                ]
+                if api_requests:
+                    raise AssertionError(
+                        f"/tools/{slug} made connection requests after input: "
+                        f"{request_summary(api_requests)}"
+                    )
+
+                encoded_sentinel = quote(sentinel, safe="")
+                leaked_requests = [
+                    request for request in action_requests
+                    if sentinel in request["url"]
+                    or encoded_sentinel in request["url"]
+                    or sentinel in request["post_data"]
+                    or encoded_sentinel in request["post_data"]
+                ]
+                if leaked_requests:
+                    raise AssertionError(
+                        f"/tools/{slug} sent the test input in a request: "
+                        f"{request_summary(leaked_requests)}"
+                    )
+
+                # The regex tool lazily loads its same-origin worker on first use.
+                # It contains code only; the input is passed to it in browser memory.
+                unexpected = [
+                    request for request in action_requests
+                    if not (
+                        request["method"] == "GET"
+                        and request["url"].split("?", 1)[0]
+                        == base_url + "/static/js/regex-worker.js"
+                    )
+                ]
+                if unexpected:
+                    raise AssertionError(
+                        f"/tools/{slug} made an unexpected request after input: "
+                        f"{request_summary(unexpected)}"
+                    )
+
+                tool_count += 1
+                print(f"PASS — /tools/{slug}: tool interactions stayed local")
+
+        finally:
+            await context.close()
+            await browser.close()
+
+        print(f"PASS — local search/category filters made no requests; checked {tool_count} tools")
+        return tool_count
+
+
+def main() -> None:
+    port = free_port()
+    base_url = f"http://127.0.0.1:{port}"
+    with tempfile.TemporaryFile() as server_log:
+        process = start_server(port, server_log)
+        try:
+            wait_for_server(process, base_url, server_log)
+            checked = asyncio.run(run_browser_checks(base_url))
+        finally:
+            if process.poll() is None:
+                process.terminate()
+                try:
+                    process.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait(timeout=10)
+        print(f"QA database retained at: {QA_DB}")
+        print(f"PASS — browser privacy checks covered {checked} tool pages")
+
+
+if __name__ == "__main__":
+    main()

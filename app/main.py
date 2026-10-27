@@ -114,6 +114,13 @@ async def attach_current_user(request: Request, call_next):
         response.headers["Cache-Control"] = "private, no-store"
     elif request.url.path == "/account" or request.url.path.startswith("/account/"):
         response.headers["Cache-Control"] = "no-store"
+    if request.url.path == "/tools" or request.url.path.startswith("/tools/"):
+        # Toolbox interactions are local-only. Allow same-origin connections for
+        # the explicit suggestion form, keep workers same-origin, and prevent a
+        # tool from opening an off-site form endpoint.
+        response.headers["Content-Security-Policy"] = (
+            "connect-src 'self'; form-action 'self'; worker-src 'self'"
+        )
     return response
 
 

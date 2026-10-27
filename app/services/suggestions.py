@@ -12,7 +12,15 @@ from app.config import settings
 from app.models import ToolSuggestion
 
 
-VALID_CATEGORIES = {"security", "conversions", "developer", "other"}
+VALID_CATEGORIES = {
+    "security",
+    "conversions",
+    "developer",
+    "opportunity_research",
+    "tracking_time",
+    "everyday",
+    "other",
+}
 
 RATE_LIMIT_WINDOW = timedelta(minutes=10)
 RATE_LIMIT_MAX = 3  # 3 suggestions per 10 minutes per IP

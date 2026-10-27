@@ -3,8 +3,7 @@
 {% block title %}Utility Toolbox — Radar{% endblock %}
 
 {% block content %}
-{% from "_icons.html" import icon_search, icon_arrow_right, icon_chevron, icon_password, icon_base64, icon_url, icon_hash, icon_uuid, icon_timestamp, icon_regex, icon_toolbox_grid %}
-{% from "_macros.html" import category_icon %}
+{% from "_icons.html" import icon_password, icon_base64, icon_url, icon_hash, icon_uuid, icon_timestamp, icon_regex, icon_toolbox_grid %}
 
 <section>
     <!-- Two-column hero -->
@@ -12,34 +11,34 @@
         <!-- Left: headline, description, search -->
         <div>
             <h1 class="text-3xl md:text-4xl font-bold mb-3">
-                What tool can Radar help you with today?
+                Find a tool for the task at hand
             </h1>
             <p class="text-radar-muted text-sm mb-6 max-w-lg">
-                A collection of useful tools for developers, security, and everyday tasks.
-                Everything runs in your browser — nothing is sent to our servers.
+                Search by name, task, or keyword. Tool values and filters stay in this browser; Radar does not receive them.
+                The separate “Suggest a Tool” form sends its details only if you submit it.
             </p>
 
-            <form method="get" action="/tools" class="max-w-lg">
-                {% if current_category and current_category != 'all' %}
-                    <input type="hidden" name="category" value="{{ current_category }}" />
-                {% endif %}
+            <div role="search" class="max-w-lg">
+                <label for="tool-search" class="sr-only">Search tools by name, task, or keyword</label>
                 <div class="flex gap-2">
                     <input
-                        type="text"
-                        name="q"
-                        value="{{ search_query }}"
-                        placeholder="Search tools..."
+                        id="tool-search"
+                        type="search"
+                        autocomplete="off"
+                        spellcheck="false"
+                        placeholder="Try “URL”, “hash”, “UUID”, or “Unix”"
                         class="flex-1 min-h-[44px] bg-radar-panel border border-radar-border rounded-md px-4 py-2.5 text-sm focus:border-radar-accent outline-none"
                     />
                     <button
-                        type="submit"
-                        aria-label="Search tools"
-                        class="min-h-[44px] min-w-[44px] bg-radar-accent text-black px-4 rounded-md hover:bg-radar-accentSoft transition flex items-center justify-center"
+                        type="button"
+                        id="tool-search-clear"
+                        class="hidden min-h-[44px] px-4 border border-radar-border text-radar-muted rounded-md hover:text-radar-text transition"
+                        aria-label="Clear tool search"
                     >
-                        {{ icon_search(class="w-4 h-4") }}
+                        Clear
                     </button>
                 </div>
-            </form>
+            </div>
         </div>
 
         <!-- Right: illustration -->
@@ -50,35 +49,33 @@
         </div>
     </header>
 
-    <!-- Category filter -->
-    <div class="flex flex-wrap items-center gap-2 mb-4">
-        {% for slug, label in categories %}
-            <a href="/tools{% if slug != 'all' %}?category={{ slug }}{% endif %}{% if search_query %}{% if slug != 'all' %}&{% else %}?{% endif %}q={{ search_query }}{% endif %}"
-               class="inline-flex items-center min-h-[44px] md:min-h-[30px] text-xs px-3 py-1.5 rounded-full border transition
-               {% if current_category == slug %}
-                   border-radar-accent text-radar-accent bg-radar-accent/10
-               {% else %}
-                   border-radar-border text-radar-muted hover:text-radar-text hover:border-radar-accent/50
-               {% endif %}">
-                {{ label }}
-            </a>
-        {% endfor %}
+    <!-- Category filter: one horizontally scrollable row on small screens -->
+    <div class="-mx-1 mb-4 overflow-x-auto" role="group" aria-label="Filter tools by category">
+        <div class="flex w-max min-w-full items-center gap-2 px-1">
+            {% for slug, label in categories %}
+                <button type="button" data-tool-category="{{ slug }}" aria-pressed="{{ 'true' if slug == 'all' else 'false' }}"
+                        class="inline-flex shrink-0 items-center justify-center min-h-[44px] md:min-h-[36px] text-xs px-4 py-2 rounded-full border transition
+                        {% if slug == 'all' %}
+                            border-radar-accent text-radar-accent bg-radar-accent/10
+                        {% else %}
+                            border-radar-border text-radar-muted hover:text-radar-text hover:border-radar-accent/50
+                        {% endif %}">
+                    {{ label }}
+                </button>
+            {% endfor %}
+        </div>
     </div>
 
     <!-- Result count -->
-    <div class="text-radar-muted text-sm mb-4">
-        {% if search_query or current_category != 'all' %}
-            {{ total }} tool{{ "" if total == 1 else "s" }} found
-        {% else %}
-            All Tools ({{ total }})
-        {% endif %}
+    <div id="tool-result-count" class="text-radar-muted text-sm mb-4" aria-live="polite">
+        All Tools ({{ total }})
     </div>
 
     <!-- Tool grid -->
-    {% if tools %}
-        <div class="grid grid-cols-2 md:grid-cols-3 gap-3 md:gap-4">
-            {% for tool in tools %}
-                <a href="/tools/{{ tool.slug }}"
+    <div id="tool-grid" class="grid grid-cols-2 md:grid-cols-3 gap-3 md:gap-4">
+        {% for tool in tools %}
+                <a href="/tools/{{ tool.slug }}" data-tool-card data-category="{{ tool.category }}"
+                   data-search="{{ tool.search_text }}"
                    class="group border border-radar-accent/20 bg-radar-accent/5 rounded-lg p-5 hover:border-radar-accent/60 hover:bg-radar-accent/10 transition flex flex-col gap-3 min-h-[120px]">
                     <div class="w-10 h-10 rounded-md bg-radar-accentSoft flex items-center justify-center text-black shrink-0">
                         {% if tool.slug == 'password' %}{{ icon_password(class="w-5 h-5") }}
@@ -115,16 +112,18 @@
                     <div><div class="text-sm font-semibold text-radar-muted">Tool suggestions paused</div><div class="text-xs text-radar-muted mt-1">Suggestions will reopen when account email is ready.</div></div>
                 </div>
             {% endif %}
-        </div>
-    {% else %}
-        <div class="border border-radar-border rounded-lg p-8 text-center text-radar-muted">
-            <p class="mb-2">No tools match your search.</p>
-            <p class="text-xs">
-                <a href="/tools" class="text-radar-accent hover:underline">Clear search</a>
-                to see everything.
-            </p>
-        </div>
-    {% endif %}
+    </div>
+
+    <div id="tool-empty" class="hidden border border-radar-border rounded-lg p-8 text-center text-radar-muted">
+        <p class="mb-3">No tools match those filters.</p>
+        <button type="button" id="tool-empty-clear" class="min-h-[44px] px-4 border border-radar-border rounded-md text-sm text-radar-accent hover:border-radar-accent transition">
+            Clear search and filters
+        </button>
+    </div>
+
+    <noscript>
+        <p class="mt-4 text-xs text-radar-muted">Enable JavaScript to use the local search and category filters. The tool cards are still listed above.</p>
+    </noscript>
 </section>
 
 {% if current_user %}
@@ -156,9 +155,12 @@
                 <label for="category" class="block text-xs text-radar-muted mb-1">Category</label>
                 <select id="category" name="category" required class="w-full bg-radar-bg border border-radar-border rounded-md px-3 py-2 text-sm focus:border-radar-accent outline-none">
                     <option value="other">Other</option>
-                    <option value="security">Security</option>
-                    <option value="conversions">Conversions</option>
-                    <option value="developer">Developer</option>
+                    <option value="security">Security &amp; Safety</option>
+                    <option value="conversions">Converters</option>
+                    <option value="developer">Developer Utilities</option>
+                    <option value="opportunity_research">Opportunity Research</option>
+                    <option value="tracking_time">Tracking &amp; Time</option>
+                    <option value="everyday">Everyday Tools</option>
                 </select>
             </div>
 
@@ -207,5 +209,6 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/js/tool-suggestions.js"></script>
+<script src="/static/js/tools-search.js" defer></script>
+<script src="/static/js/tool-suggestions.js" defer></script>
 {% endblock %}

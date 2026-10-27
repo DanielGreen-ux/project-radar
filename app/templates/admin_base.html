@@ -38,6 +38,12 @@
                                 <span class="ml-0.5 inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1 rounded-full bg-yellow-400 text-black text-[10px] font-semibold" aria-label="{{ request.state.new_submissions_count }} new submissions">{{ request.state.new_submissions_count }}</span>
                             {% endif %}
                         </a>
+                        <a href="{{ settings.admin_url_prefix }}/tool-suggestions" class="hover:text-radar-text flex items-center gap-1.5">
+                            Tool suggestions
+                            {% if request.state.pending_tool_suggestions_count %}
+                                <span class="ml-0.5 inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1 rounded-full bg-yellow-400 text-black text-[10px] font-semibold" aria-label="{{ request.state.pending_tool_suggestions_count }} pending tool suggestions">{{ request.state.pending_tool_suggestions_count }}</span>
+                            {% endif %}
+                        </a>
                         <a href="{{ settings.admin_url_prefix }}/users" class="hover:text-radar-text flex items-center gap-1.5">Users</a>
                         {% if settings.community_votes_enabled %}
                             <a href="{{ settings.admin_url_prefix }}/report-vote-integrity" class="hover:text-radar-text flex items-center gap-1.5">Vote integrity</a>
@@ -63,6 +69,12 @@
                         Submissions
                         {% if request.state.new_submissions_count %}
                             <span class="ml-1 inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1 rounded-full bg-yellow-400 text-black text-[10px] font-semibold" aria-label="{{ request.state.new_submissions_count }} new submissions">{{ request.state.new_submissions_count }}</span>
+                        {% endif %}
+                    </a>
+                    <a href="{{ settings.admin_url_prefix }}/tool-suggestions" class="inline-flex items-center min-h-[44px] px-3 rounded-md hover:bg-radar-bg hover:text-radar-text">
+                        Tool suggestions
+                        {% if request.state.pending_tool_suggestions_count %}
+                            <span class="ml-1 inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1 rounded-full bg-yellow-400 text-black text-[10px] font-semibold" aria-label="{{ request.state.pending_tool_suggestions_count }} pending tool suggestions">{{ request.state.pending_tool_suggestions_count }}</span>
                         {% endif %}
                     </a>
                     <a href="{{ settings.admin_url_prefix }}/users" class="inline-flex items-center min-h-[44px] px-3 rounded-md hover:bg-radar-bg hover:text-radar-text">Users</a>

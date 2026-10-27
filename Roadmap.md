@@ -1,7 +1,7 @@
 # Project Radar — Product Roadmap
 **Discover. Check. Research. Decide.**
 
-Last updated: **26 October 2026** · updated after isolated QA implementation of the default-off Phase 4 helpful-vote feature
+Last updated: **27 October 2026** · updated after isolated QA implementation of the Phase 5 tool-suggestion review queue
 
 ---
 
@@ -456,11 +456,16 @@ unverified claims to determine platform risk automatically.**
 ---
 
 # Phase 5 — Toolbox Expansion
-**Status: Existing tools built; upgrades deferred.**
+**Status: The first tool-suggestion review slice is implemented in the Phase 5 patch and isolated-QA tested; Windows application and validation are pending. Additional toolbox tools remain demand-driven.**
 
-**Suggested Tool feature:** the modal, validation, submission, and rate limiting are built.
-Remaining: storage of suggestions for administrative review, plus review statuses and admin
-notes when the review interface arrives.
+**Suggested Tool review MVP:** the public modal, validation, account gate, submission rate limits,
+and persistent `tool_suggestions` rows were already in place. The admin review queue is now
+implemented with filters for `pending`, `under_review`, `planned`, `in_dev`, `added`, and
+`declined`; a latest editable internal note (up to 2,000 characters); and the latest reviewer and
+update time. The queue is private to administrators, the note is never exposed to contributors,
+and status changes do not send email or build/publish a tool automatically. The note is not an
+append-only history; the Phase 4 shared audit log remains focused on its defined report, flag,
+correction, and vote-suppression subjects.
 
 **Future toolbox improvements:** add tools based on demand; JSON formatter/validator, QR-code
 generator, file-size and data-storage converter; a currency converter defaulting to naira and

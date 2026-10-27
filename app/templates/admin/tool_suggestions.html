@@ -1,0 +1,124 @@
+{% extends "admin_base.html" %}
+{% block title %}Tool suggestions — Radar Console{% endblock %}
+
+{% block content %}
+<section>
+    <header class="flex flex-wrap items-end justify-between gap-3 mb-6">
+        <div>
+            <h1 class="text-2xl font-bold text-radar-text">Tool suggestions</h1>
+            <p class="text-sm text-radar-muted mt-1">Review ideas from contributors. A status does not build or publish a tool automatically.</p>
+        </div>
+        <p class="text-xs text-radar-muted">Internal notes are visible only to administrators and are not sent to the submitter.</p>
+    </header>
+
+    <nav aria-label="Filter tool suggestions" class="flex flex-wrap gap-2 text-xs mb-5">
+        {% for value, label in [('pending', 'Pending'), ('under_review', 'Under review'), ('planned', 'Planned'), ('in_dev', 'In development'), ('added', 'Added'), ('declined', 'Declined'), ('all', 'All')] %}
+            <a href="{{ settings.admin_url_prefix }}/tool-suggestions?status={{ value }}"
+               class="inline-flex items-center min-h-[44px] px-3 rounded-full border {{ 'border-radar-accent text-radar-accent' if current_status == value else 'border-radar-border text-radar-muted hover:text-radar-text' }}">
+                {{ label }} ({{ counts.get(value, 0) }})
+            </a>
+        {% endfor %}
+    </nav>
+
+    {% if form_error %}
+        {% set error_messages = {
+            'note_too_long': 'Internal notes must be 2,000 characters or fewer.'
+        } %}
+        <div class="border border-red-400/40 bg-red-400/5 rounded-lg p-4 mb-5" role="alert">
+            <p class="text-sm text-red-400">{{ error_messages.get(form_error, 'The suggestion was not changed.') }}{% if suggestion_id %} Suggestion #{{ suggestion_id }} remains unchanged.{% endif %}</p>
+        </div>
+    {% endif %}
+    {% if updated_id %}
+        <div class="border border-green-400/30 bg-green-400/5 rounded-lg p-3 mb-5" role="status">
+            <p class="text-sm text-green-300">Suggestion #{{ updated_id }} was updated.</p>
+        </div>
+    {% endif %}
+
+    {% if suggestions %}
+        <div class="space-y-3">
+            {% for suggestion in suggestions %}
+                {% set status_label = status_labels.get(suggestion.status, suggestion.status.replace('_', ' ').title()) %}
+                <article class="border border-radar-border rounded-lg p-4 bg-radar-panel">
+                    <div class="flex flex-wrap items-center gap-2 mb-3 text-xs">
+                        <span class="px-2 py-0.5 rounded border border-radar-border text-radar-muted">#{{ suggestion.id }}</span>
+                        <span class="text-radar-muted">{{ suggestion.created_at.strftime('%d %b %Y, %H:%M') }} UTC</span>
+                        {% if suggestion.user_id %}
+                            <span class="text-radar-muted">Account #{{ suggestion.user_id }}</span>
+                        {% endif %}
+                        <span class="px-2 py-0.5 rounded border {{ 'border-yellow-400/40 text-yellow-300' if suggestion.status == 'pending' else ('border-green-400/30 text-green-300' if suggestion.status == 'added' else ('border-red-400/30 text-red-300' if suggestion.status == 'declined' else 'border-radar-border text-radar-muted')) }}">
+                            {{ status_label }}
+                        </span>
+                    </div>
+
+                    <div class="flex flex-wrap items-start justify-between gap-3">
+                        <div class="min-w-0 flex-1">
+                            <h2 class="text-base font-semibold text-radar-text break-words">{{ suggestion.tool_name or 'Tool idea (name not supplied)' }}</h2>
+                            <p class="text-xs text-radar-muted mt-1">{{ suggestion.category.replace('_', ' ').title() }}</p>
+                        </div>
+                        {% if suggestion.reference_url %}
+                            <a href="{{ suggestion.reference_url }}" target="_blank" rel="noopener noreferrer nofollow"
+                               class="inline-flex items-center min-h-[44px] text-xs text-radar-accent hover:underline break-all">
+                                Unverified reference ↗
+                            </a>
+                        {% endif %}
+                    </div>
+
+                    <div class="mt-3 space-y-3">
+                        <div>
+                            <h3 class="text-[10px] uppercase tracking-wider text-radar-muted mb-1">What the tool should do</h3>
+                            <p class="text-sm text-radar-text whitespace-pre-wrap break-words">{{ suggestion.description }}</p>
+                        </div>
+                        {% if suggestion.reason %}
+                            <div>
+                                <h3 class="text-[10px] uppercase tracking-wider text-radar-muted mb-1">Why it would help</h3>
+                                <p class="text-sm text-radar-text whitespace-pre-wrap break-words">{{ suggestion.reason }}</p>
+                            </div>
+                        {% endif %}
+                        {% if suggestion.email %}
+                            <p class="text-xs text-radar-muted">Optional reply address (unverified):
+                                <a href="mailto:{{ suggestion.email }}" class="text-radar-accent hover:underline">{{ suggestion.email }}</a>
+                            </p>
+                        {% endif %}
+                    </div>
+
+                    {% if suggestion.admin_note %}
+                        <div class="mt-4 border-l-2 border-radar-border pl-3">
+                            <h3 class="text-[10px] uppercase tracking-wider text-radar-muted">Latest internal note{% if suggestion.handled_by %} · {{ suggestion.handled_by }}{% endif %}{% if suggestion.updated_at %} · {{ suggestion.updated_at.strftime('%d %b %Y, %H:%M') }} UTC{% endif %}</h3>
+                            <p class="text-xs text-radar-text whitespace-pre-wrap break-words mt-1">{{ suggestion.admin_note }}</p>
+                        </div>
+                    {% elif suggestion.handled_by and suggestion.updated_at %}
+                        <p class="text-[10px] text-radar-muted mt-3">Last updated by {{ suggestion.handled_by }} · {{ suggestion.updated_at.strftime('%d %b %Y, %H:%M') }} UTC</p>
+                    {% endif %}
+
+                    <form method="post" action="{{ settings.admin_url_prefix }}/tool-suggestions/{{ suggestion.id }}/update"
+                          class="mt-4 border-t border-radar-border pt-3 grid gap-3 md:grid-cols-[minmax(0,1fr)_220px_auto] md:items-end">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                        <input type="hidden" name="return_status" value="{{ current_status }}" />
+                        <div class="min-w-0">
+                            <label for="note-{{ suggestion.id }}" class="block text-[10px] uppercase tracking-wider text-radar-muted mb-1">Internal note · latest note replaces the previous one</label>
+                            <textarea id="note-{{ suggestion.id }}" name="admin_note" maxlength="2000" rows="2"
+                                      placeholder="Optional decision context for the Radar team"
+                                      class="w-full bg-radar-bg border border-radar-border rounded-md px-3 py-2 text-sm focus:border-radar-accent outline-none resize-y">{{ suggestion.admin_note or '' }}</textarea>
+                        </div>
+                        <div>
+                            <label for="status-{{ suggestion.id }}" class="block text-[10px] uppercase tracking-wider text-radar-muted mb-1">Review status</label>
+                            <select id="status-{{ suggestion.id }}" name="status"
+                                    class="w-full bg-radar-bg border border-radar-border rounded-md px-3 text-sm min-h-[44px]">
+                                {% for value, label in status_labels.items() %}
+                                    <option value="{{ value }}" {{ 'selected' if suggestion.status == value else '' }}>{{ label }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <button type="submit" class="inline-flex items-center justify-center min-h-[44px] px-4 rounded-md bg-radar-accent text-black text-sm font-medium hover:bg-radar-accentSoft">Save review</button>
+                    </form>
+                </article>
+            {% endfor %}
+        </div>
+    {% else %}
+        <div class="border border-radar-border rounded-lg p-8 text-center bg-radar-panel">
+            <p class="text-sm text-radar-muted">No tool suggestions match this filter.</p>
+            <p class="text-xs text-radar-muted mt-1">New suggestions are stored for review; nothing is built automatically.</p>
+        </div>
+    {% endif %}
+</section>
+{% endblock %}

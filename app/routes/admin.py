@@ -26,6 +26,7 @@ from app.models import (
     Submission,
     SubmissionKind,
     SubmissionStatus,
+    ToolSuggestion,
 )
 from app.services.csrf import validate_csrf_token, CSRF_FORM_FIELD
 from app.services.auth import (
@@ -45,6 +46,10 @@ from app.services.moderation_audit import (
     record_community_report_flag_review,
 )
 from app.services.report_flags import REPORT_FLAG_REASON_LABELS
+from app.services.tool_suggestion_review import (
+    MAX_TOOL_SUGGESTION_NOTE_LENGTH,
+    TOOL_SUGGESTION_STATUS_LABELS,
+)
 from app.services.report_types import (
     REPORT_TYPE_FILTERS,
     REPORT_TYPE_LABELS,
@@ -210,6 +215,10 @@ async def dashboard(
     active_opportunities = await count(Opportunity, Opportunity.status == OpportunityStatus.ACTIVE)
     under_review = await count(Opportunity, Opportunity.status == OpportunityStatus.NEEDS_VERIFICATION)
     pending_reports = await count(CommunityReport, CommunityReport.moderation_state == ReportModeration.PENDING)
+    pending_tool_suggestions_result = await session.execute(
+        select(func.count(ToolSuggestion.id)).where(ToolSuggestion.status == "pending")
+    )
+    pending_tool_suggestions = pending_tool_suggestions_result.scalar_one()
     total_reports = await count(CommunityReport)
     total_analyses = await count(AnalysisRun)
 
@@ -248,6 +257,7 @@ async def dashboard(
                 "active_opportunities": active_opportunities,
                 "under_review": under_review,
                 "pending_reports": pending_reports,
+                "pending_tool_suggestions": pending_tool_suggestions,
                 "total_reports": total_reports,
                 "total_analyses": total_analyses,
             },
@@ -1284,6 +1294,104 @@ async def submission_update(
 
 
 # ---------------------------------------------------------------------------
+# Toolbox suggestions review
+# ---------------------------------------------------------------------------
+
+@router.get("/tool-suggestions", response_class=HTMLResponse)
+async def tool_suggestions_list(
+    request: Request,
+    admin: AdminUser = Depends(current_admin),
+    session: AsyncSession = Depends(get_session),
+    status: str = Query("pending"),
+    error: str = "",
+    updated_id: int | None = None,
+    suggestion_id: int | None = None,
+):
+    valid_filters = {"all", *TOOL_SUGGESTION_STATUS_LABELS.keys()}
+    current_status = status if status in valid_filters else "pending"
+    form_error = error if error == "note_too_long" else ""
+
+    query = select(ToolSuggestion).order_by(
+        ToolSuggestion.created_at.desc(), ToolSuggestion.id.desc()
+    ).limit(200)
+    if current_status != "all":
+        query = query.where(ToolSuggestion.status == current_status)
+    suggestions = (await session.execute(query)).scalars().all()
+
+    counts = {
+        "all": (await session.execute(
+            select(func.count(ToolSuggestion.id))
+        )).scalar_one()
+    }
+    for value in TOOL_SUGGESTION_STATUS_LABELS:
+        counts[value] = (await session.execute(
+            select(func.count(ToolSuggestion.id)).where(ToolSuggestion.status == value)
+        )).scalar_one()
+
+    return templates.TemplateResponse(
+        "admin/tool_suggestions.html",
+        {
+            "request": request,
+            "admin": admin,
+            "suggestions": suggestions,
+            "counts": counts,
+            "current_status": current_status,
+            "status_labels": TOOL_SUGGESTION_STATUS_LABELS,
+            "form_error": form_error,
+            "suggestion_id": suggestion_id,
+            "updated_id": updated_id,
+        },
+    )
+
+
+@router.post("/tool-suggestions/{suggestion_id}/update")
+async def tool_suggestion_update(
+    suggestion_id: int,
+    admin: AdminUser = Depends(current_admin),
+    session: AsyncSession = Depends(get_session),
+    status: str = Form(...),
+    admin_note: str = Form(""),
+    return_status: str = Form("pending"),
+    _csrf: None = Depends(verify_csrf),
+):
+    suggestion = await session.get(ToolSuggestion, suggestion_id)
+    if not suggestion:
+        raise HTTPException(status_code=404, detail="Tool suggestion not found")
+    if status not in TOOL_SUGGESTION_STATUS_LABELS:
+        raise HTTPException(status_code=400, detail="Invalid tool suggestion status")
+
+    note = (admin_note or "").strip()
+    safe_return_status = (
+        return_status if return_status in {"all", *TOOL_SUGGESTION_STATUS_LABELS.keys()}
+        else "all"
+    )
+    if len(note) > MAX_TOOL_SUGGESTION_NOTE_LENGTH:
+        return RedirectResponse(
+            url=(
+                f"{settings.admin_url_prefix}/tool-suggestions?status={safe_return_status}"
+                f"&suggestion_id={suggestion_id}&error=note_too_long"
+            ),
+            status_code=303,
+        )
+
+    suggestion.status = status
+    suggestion.admin_note = note or None
+    suggestion.handled_by = admin.username
+    suggestion.updated_at = datetime.now(timezone.utc)
+    session.add(suggestion)
+    await session.commit()
+
+    if safe_return_status != "all" and safe_return_status != status:
+        safe_return_status = "all"
+    return RedirectResponse(
+        url=(
+            f"{settings.admin_url_prefix}/tool-suggestions?status={safe_return_status}"
+            f"&updated_id={suggestion_id}"
+        ),
+        status_code=303,
+    )
+
+
 # Ordinary-user management. Admin credentials and sessions remain separate.
 # ---------------------------------------------------------------------------
 @router.get("/users", response_class=HTMLResponse)

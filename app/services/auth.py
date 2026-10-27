@@ -10,7 +10,7 @@ from sqlmodel import select
 
 from app.config import settings
 from app.database import get_session
-from app.models import AdminUser, Submission, SubmissionStatus
+from app.models import AdminUser, Submission, SubmissionStatus, ToolSuggestion
 
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
@@ -89,4 +89,8 @@ async def current_admin(
         select(func.count(Submission.id)).where(Submission.status == SubmissionStatus.NEW)
     )
     request.state.new_submissions_count = unread.scalar_one()
+    pending_tool_suggestions = await session.execute(
+        select(func.count(ToolSuggestion.id)).where(ToolSuggestion.status == "pending")
+    )
+    request.state.pending_tool_suggestions_count = pending_tool_suggestions.scalar_one()
     return admin

@@ -47,6 +47,16 @@
     </div>
 
     <div class="border border-radar-border rounded-lg p-5 bg-radar-panel">
+        <div class="text-xs text-radar-muted mb-2">Pending tool suggestions</div>
+        <div class="text-2xl font-semibold {% if stats.pending_tool_suggestions > 0 %}text-yellow-400{% else %}text-radar-text{% endif %} mb-1">
+            {{ stats.pending_tool_suggestions }}
+        </div>
+        <a href="{{ settings.admin_url_prefix }}/tool-suggestions?status=pending" class="inline-flex items-center min-h-[44px] text-xs text-radar-accent hover:underline">
+            Review →
+        </a>
+    </div>
+
+    <div class="border border-radar-border rounded-lg p-5 bg-radar-panel">
         <div class="text-xs text-radar-muted mb-2">Total reports</div>
         <div class="text-2xl font-semibold text-radar-text mb-1">{{ stats.total_reports }}</div>
         <a href="{{ settings.admin_url_prefix }}/reports?status=approved" class="inline-flex items-center min-h-[44px] text-xs text-radar-accent hover:underline">

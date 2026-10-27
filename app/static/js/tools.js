@@ -684,6 +684,199 @@
         });
     }
 
+    // ---------- Tool: Link Inspector ----------
+    function renderLinkInspector() {
+        root.innerHTML = `
+            <div class="space-y-4">
+                <div>
+                    <label for="link-inspector-input" class="block text-xs text-radar-muted mb-1">Paste a link or domain</label>
+                    <textarea id="link-inspector-input" rows="3" class="${TEXTAREA}" placeholder="https://example.com/path?utm_source=..." autocomplete="off" spellcheck="false"></textarea>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <button id="link-inspector-go" type="button" class="${BTN_PRIMARY}">Inspect locally</button>
+                    <button id="link-inspector-clear" type="button" class="${BTN_GHOST}">Clear</button>
+                </div>
+                <p class="text-xs text-radar-muted">This parses the link only. Radar does not open it, follow redirects, expand short links, or check a reputation database.</p>
+                <div id="link-inspector-error" class="hidden text-xs text-red-400" role="alert"></div>
+                <div id="link-inspector-result" class="hidden space-y-4" aria-live="polite">
+                    <section class="rounded-md border border-radar-border bg-radar-bg p-4">
+                        <h2 class="text-sm font-semibold text-radar-text mb-3">Parsed details</h2>
+                        <dl class="grid gap-3 sm:grid-cols-2 text-sm">
+                            <div><dt class="text-xs text-radar-muted">Website domain</dt><dd id="link-inspector-host" class="mt-1 font-mono break-all"></dd></div>
+                            <div><dt class="text-xs text-radar-muted">Link type</dt><dd id="link-inspector-scheme" class="mt-1 font-mono"></dd></div>
+                            <div><dt class="text-xs text-radar-muted">Extra items in link</dt><dd id="link-inspector-query-count" class="mt-1"></dd></div>
+                        </dl>
+                    </section>
+                    <section>
+                        <h2 class="text-sm font-semibold text-radar-text mb-2">Indicators to review</h2>
+                        <div id="link-inspector-indicators" class="space-y-2"></div>
+                    </section>
+                    <p class="text-xs text-radar-muted">These limited checks are clues, not a safety verdict. A link with no listed indicators can still be harmful.</p>
+                </div>
+            </div>
+        `;
+
+        const input = document.getElementById("link-inspector-input");
+        const error = document.getElementById("link-inspector-error");
+        const result = document.getElementById("link-inspector-result");
+        const hostOutput = document.getElementById("link-inspector-host");
+        const schemeOutput = document.getElementById("link-inspector-scheme");
+        const queryCountOutput = document.getElementById("link-inspector-query-count");
+        const indicatorsOutput = document.getElementById("link-inspector-indicators");
+
+        const SHORTENER_DOMAINS = new Set([
+            "bit.ly", "t.co", "tinyurl.com", "goo.gl", "ow.ly", "buff.ly",
+            "is.gd", "v.gd", "cutt.ly", "rebrand.ly", "lnkd.in", "rb.gy",
+            "tiny.cc", "shorturl.at", "s.id", "clck.ru",
+        ]);
+        const TRACKING_KEYS = new Set([
+            "gclid", "dclid", "fbclid", "msclkid", "mc_cid", "mc_eid",
+            "igshid", "yclid", "twclid", "ttclid", "li_fat_id",
+        ]);
+        const CONFUSABLE_HOST_CHARS = /[\u0430\u0435\u043e\u0440\u0441\u0443\u0445\u0456\u0458\u03b1\u03bf\u03c1\u03c5\u03c7]/i;
+
+        function rawHostFrom(candidate) {
+            const match = candidate.match(/^https?:\/\/([^/?#]*)/i);
+            if (!match) return "";
+            let authority = match[1];
+            const at = authority.lastIndexOf("@");
+            if (at >= 0) authority = authority.slice(at + 1);
+            if (authority.startsWith("[")) {
+                const closeBracket = authority.indexOf("]");
+                return closeBracket >= 0 ? authority.slice(0, closeBracket + 1) : authority;
+            }
+            const colon = authority.lastIndexOf(":");
+            if (colon >= 0 && /^\d+$/.test(authority.slice(colon + 1))) {
+                authority = authority.slice(0, colon);
+            }
+            return authority.replace(/\.$/, "");
+        }
+
+        function parseLink(raw) {
+            const text = String(raw || "").trim();
+            if (!text) throw new Error("Paste a link or domain to inspect.");
+            if (text.length > 4096) throw new Error("That link is too long to inspect here.");
+            if (/[\u0000-\u001f\u007f]/.test(text)) throw new Error("Remove control characters and try again.");
+
+            let candidate = text;
+            const explicitScheme = text.match(/^([a-z][a-z0-9+.-]*):/i);
+            const hostWithPort = /^[a-z0-9.-]+:\d+(?:[/?#]|$)/i.test(text)
+                && (text.slice(0, text.indexOf(":")).includes(".") || /^localhost:/i.test(text));
+            if (explicitScheme && !/^https?:\/\//i.test(text) && !text.startsWith("//") && !hostWithPort) {
+                throw new Error("Use an http:// or https:// link, or enter a domain without a scheme.");
+            }
+            if (text.startsWith("//")) candidate = "https:" + text;
+            else if (!/^https?:\/\//i.test(text)) candidate = "https://" + text;
+
+            let url;
+            try {
+                url = new URL(candidate);
+            } catch (_) {
+                throw new Error("That does not look like a valid web link or domain.");
+            }
+            if (url.protocol !== "http:" && url.protocol !== "https:") {
+                throw new Error("Only http and https links can be inspected.");
+            }
+            if (!url.hostname) throw new Error("A hostname is required.");
+            return { url, originalHost: rawHostFrom(candidate), assumedScheme: !/^https?:\/\//i.test(text) };
+        }
+
+        function isShortener(host) {
+            return Array.from(SHORTENER_DOMAINS).some(
+                (domain) => host === domain || host.endsWith("." + domain)
+            );
+        }
+
+        function addIndicator(items, title, detail, kind) {
+            items.push({ title, detail, kind: kind || "caution" });
+        }
+
+        function showIndicators(parsed) {
+            const { url, originalHost, assumedScheme } = parsed;
+            const host = url.hostname.toLowerCase().replace(/\.$/, "");
+            const labels = host.split(".");
+            const punycodeLabels = labels.filter((label) => label.startsWith("xn--"));
+            const tracking = Array.from(url.searchParams.keys()).filter((key) => {
+                const lower = key.toLowerCase();
+                return lower.startsWith("utm_") || TRACKING_KEYS.has(lower);
+            });
+            const items = [];
+
+            if (assumedScheme) {
+                addIndicator(items, "Added https:// for parsing", "The link had no scheme, so https:// was added to parse the domain. The link was not opened.", "info");
+            }
+            if (url.protocol === "http:") {
+                addIndicator(items, "HTTP link", "HTTP does not encrypt the connection between a browser and the destination.");
+            }
+            if (isShortener(host)) {
+                addIndicator(items, "Shortened link", "This uses a link-shortening service. The destination is not expanded or checked.");
+            }
+            if (tracking.length) {
+                addIndicator(items, "Possible tracking tags", "Found: " + tracking.join(", ") + ". Values are not displayed.", "info");
+            }
+            if (punycodeLabels.length || /[^\x00-\x7f]/.test(originalHost)) {
+                addIndicator(items, "Unusual or encoded characters in the domain", "Some non-English or encoded characters appear in the website domain. This can be legitimate; compare the spelling carefully.");
+            }
+            if (CONFUSABLE_HOST_CHARS.test(originalHost)) {
+                addIndicator(items, "Possible lookalike spelling", "A character in the entered domain can resemble a different letter. Automatic checks are limited.");
+            }
+            if (url.username || url.password) {
+                addIndicator(items, "Extra text before the domain", "Text before @ can disguise the actual website address. Check the domain shown above.");
+            }
+            if (url.port) {
+                addIndicator(items, "Non-default port number", "This link uses port " + url.port + ". The number alone does not show whether a destination is legitimate.", "info");
+            }
+
+            hostOutput.textContent = url.hostname;
+            schemeOutput.textContent = url.protocol.replace(":", "").toUpperCase();
+            queryCountOutput.textContent = String(Array.from(url.searchParams.keys()).length);
+            indicatorsOutput.replaceChildren();
+
+            if (!items.length) {
+                const note = document.createElement("p");
+                note.className = "rounded-md border border-radar-border bg-radar-bg p-3 text-sm text-radar-muted";
+                note.textContent = "These limited checks did not find the listed patterns. That does not mean the link is safe.";
+                indicatorsOutput.appendChild(note);
+            } else {
+                items.forEach((item) => {
+                    const card = document.createElement("div");
+                    card.className = "rounded-md border border-radar-border bg-radar-bg p-3";
+                    const title = document.createElement("p");
+                    title.className = item.kind === "info" ? "text-sm font-semibold text-radar-text" : "text-sm font-semibold text-amber-300";
+                    title.textContent = item.title;
+                    const detail = document.createElement("p");
+                    detail.className = "text-xs text-radar-muted mt-1";
+                    detail.textContent = item.detail;
+                    card.append(title, detail);
+                    indicatorsOutput.appendChild(card);
+                });
+            }
+            error.classList.add("hidden");
+            error.textContent = "";
+            result.classList.remove("hidden");
+        }
+
+        document.getElementById("link-inspector-go").addEventListener("click", () => {
+            result.classList.add("hidden");
+            error.classList.add("hidden");
+            error.textContent = "";
+            try {
+                showIndicators(parseLink(input.value));
+            } catch (e) {
+                error.textContent = e.message;
+                error.classList.remove("hidden");
+            }
+        });
+
+        document.getElementById("link-inspector-clear").addEventListener("click", () => {
+            input.value = "";
+            result.classList.add("hidden");
+            error.classList.add("hidden");
+            error.textContent = "";
+            input.focus();
+        });
+    }
+
     // ---------- Dispatch ----------
     const RENDERERS = {
         base64: renderBase64,
@@ -693,6 +886,7 @@
         password: renderPassword,
         timestamp: renderTimestamp,
         regex: renderRegex,
+        "link-inspector": renderLinkInspector,
     };
 
     const fn = RENDERERS[toolId];

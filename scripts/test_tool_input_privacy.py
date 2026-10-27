@@ -313,12 +313,69 @@ async def run_browser_checks(base_url: str) -> int:
                     elif input_type in {"time", "month", "week"}:
                         continue
                     else:
-                        await control.fill(sentinel)
+                        if slug == "link-inspector" and index == 0:
+                            await control.fill(
+                                f"https://bit.ly/claim?utm_source={sentinel}&gclid=qa"
+                            )
+                        else:
+                            await control.fill(sentinel)
 
                 buttons = page.locator("#tool-root button")
                 if await buttons.count():
                     await buttons.first.click()
                 await page.wait_for_timeout(300)
+
+                if slug == "link-inspector":
+                    result = page.locator("#link-inspector-result")
+                    if not await result.is_visible():
+                        raise AssertionError("Link Inspector did not render a valid-link result")
+                    details = await result.inner_text()
+                    if (
+                        "bit.ly" not in details
+                        or "Shortened link" not in details
+                        or "Possible tracking tags" not in details
+                        or "utm_source" not in details
+                        or "gclid" not in details
+                    ):
+                        raise AssertionError(f"Link Inspector missed expected local indicators: {details}")
+                    if sentinel in details:
+                        raise AssertionError("Link Inspector exposed a query-parameter value in its results")
+
+                    await controls.nth(0).fill("example.com:8080/path")
+                    await buttons.first.click()
+                    if await page.locator("#link-inspector-host").inner_text() != "example.com":
+                        raise AssertionError("Link Inspector did not accept a domain with an explicit port")
+                    if "Non-default port number" not in await result.inner_text():
+                        raise AssertionError("Link Inspector did not flag the explicit port")
+
+                    await controls.nth(0).fill("https://user@ex\u0430mple.com")
+                    await buttons.first.click()
+                    idn_details = await result.inner_text()
+                    for indicator in (
+                        "Extra text before the domain",
+                        "Unusual or encoded characters in the domain",
+                        "Possible lookalike spelling",
+                    ):
+                        if indicator not in idn_details:
+                            raise AssertionError(f"Link Inspector missed {indicator!r}: {idn_details}")
+
+                    await controls.nth(0).fill("http://example.com")
+                    await buttons.first.click()
+                    if "HTTP link" not in await result.inner_text():
+                        raise AssertionError("Link Inspector did not flag an unencrypted HTTP link")
+
+                    # This resembles a hostname plus port but is an unsupported URI scheme.
+                    await controls.nth(0).fill("javascript:123")
+                    await buttons.first.click()
+                    if not await page.locator("#link-inspector-error").is_visible():
+                        raise AssertionError("Link Inspector should reject non-web schemes")
+                    if await result.is_visible():
+                        raise AssertionError("Link Inspector left a stale result after invalid input")
+                    await buttons.nth(1).click()
+                    cleared_value = await controls.nth(0).input_value()
+                    error_visible = await page.locator("#link-inspector-error").is_visible()
+                    if cleared_value or error_visible:
+                        raise AssertionError("Link Inspector Clear did not reset the input and messages")
 
                 attempts = await page.evaluate(
                     "() => window.__toolNetworkAttempts || []"

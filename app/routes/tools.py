@@ -34,6 +34,21 @@ TOOLS = {
         "description": "Generate strong, cryptographically random passwords.",
         "keywords": ["random", "secure", "credential", "passphrase"],
     },
+    "link-inspector": {
+        "name": "Link Inspector",
+        "icon": "🔗",
+        "category": "security",
+        "description": (
+            "Check the parts of a web link without opening it. It can point out "
+            "shortened links, tracking tags, and unusual characters—but it cannot "
+            "tell whether a site is safe."
+        ),
+        "keywords": [
+            "url", "link", "domain", "shortener", "short link", "tracking",
+            "utm", "punycode", "lookalike", "redirect", "web address",
+            "phishing", "scam", "suspicious", "check a link",
+        ],
+    },
     "base64": {
         "name": "Base64 Encoder / Decoder",
         "icon": "📄",

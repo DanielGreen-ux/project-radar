@@ -3,7 +3,7 @@
 {% block title %}{{ tool.name }} — Radar Toolbox{% endblock %}
 
 {% block content %}
-{% from "_icons.html" import icon_password, icon_base64, icon_url, icon_hash, icon_uuid, icon_timestamp, icon_regex, icon_arrow_left %}
+{% from "_icons.html" import icon_password, icon_base64, icon_url, icon_hash, icon_uuid, icon_timestamp, icon_regex, icon_external %}
 <section class="max-w-4xl mx-auto">
     <!-- Back link -->
     <div class="mb-6">
@@ -17,6 +17,7 @@
         <div class="flex items-center gap-3 mb-3">
             <div class="w-12 h-12 rounded-lg bg-radar-accentSoft flex items-center justify-center text-black shrink-0">
                 {% if slug == 'password' %}{{ icon_password(class="w-6 h-6") }}
+                {% elif slug == 'link-inspector' %}{{ icon_external(class="w-6 h-6") }}
                 {% elif slug == 'base64' %}{{ icon_base64(class="w-6 h-6") }}
                 {% elif slug == 'url' %}{{ icon_url(class="w-6 h-6") }}
                 {% elif slug == 'hash' %}{{ icon_hash(class="w-6 h-6") }}

@@ -320,12 +320,18 @@ async def run_browser_checks(base_url: str) -> int:
             )
             if earnings_results != ["earnings-net-return-calculator"]:
                 raise AssertionError(f"Earnings search did not find the net return calculator: {earnings_results}")
+            await page.locator("#tool-search").fill("naira")
+            naira_results = await page.locator("[data-tool-card]:not([hidden])").evaluate_all(
+                "cards => cards.map(card => card.href.split('/').pop())"
+            )
+            if naira_results != ["naira-reward-converter"]:
+                raise AssertionError(f"Naira search did not find the reward converter: {naira_results}")
             await page.locator("#tool-search-clear").click()
             await page.locator('[data-tool-category="opportunity_research"]').click()
             opportunity_tools = await page.locator("[data-tool-card]:not([hidden])").evaluate_all(
                 "cards => cards.map(card => card.href.split('/').pop())"
             )
-            if opportunity_tools != ["earnings-net-return-calculator"]:
+            if opportunity_tools != ["earnings-net-return-calculator", "naira-reward-converter"]:
                 raise AssertionError(f"Opportunity Research category returned {opportunity_tools}")
             await page.locator('[data-tool-category="all"]').click()
             if page.url != original_url:
@@ -408,7 +414,45 @@ async def run_browser_checks(base_url: str) -> int:
                     await action_buttons.first.click()
                 await page.wait_for_timeout(300)
 
-                if slug == "link-inspector":
+                if slug == "password":
+                    page_width = await page.evaluate(
+                        "() => ({page: document.documentElement.scrollWidth, viewport: window.innerWidth})"
+                    )
+                    if page_width["page"] > page_width["viewport"]:
+                        raise AssertionError(f"Password checker overflows at phone width: {page_width}")
+                    check_input = page.locator("#pw-check-input")
+                    await check_input.fill("Passphrase2024!")
+                    await page.locator("#pw-check-go").click()
+                    check_result = page.locator("#pw-check-result")
+                    if not await check_result.is_visible():
+                        raise AssertionError("Password strength check did not render local indicators")
+                    details = await check_result.inner_text()
+                    for expected in (
+                        "Length: 15 characters",
+                        "Character groups present: 4 of 4",
+                        "No checked keyboard or numeric/alphabetic sequence was found.",
+                    ):
+                        if expected not in details:
+                            raise AssertionError(f"Password check missed {expected!r}: {details}")
+                    if "Passphrase2024!" in details:
+                        raise AssertionError("Password check echoed the password in its findings")
+
+                    await check_input.fill("qwerty123")
+                    await page.locator("#pw-check-go").click()
+                    weak_details = await check_result.inner_text()
+                    for indicator in ("Below 12 characters", "A simple keyboard", "Matched a pattern"):
+                        if indicator not in weak_details:
+                            raise AssertionError(f"Password check missed weak-pattern indicator {indicator!r}: {weak_details}")
+                    if "qwerty123" in weak_details:
+                        raise AssertionError("Password check echoed the entered password")
+                    await page.locator("#pw-check-clear").click()
+                    if await check_input.input_value() or await check_result.is_visible():
+                        raise AssertionError("Password check Clear did not reset the sensitive input and findings")
+                    await page.locator("#pw-check-go").click()
+                    if not await page.locator("#pw-check-error").is_visible():
+                        raise AssertionError("Password check should request input when submitted empty")
+
+                elif slug == "link-inspector":
                     result = page.locator("#link-inspector-result")
                     if not await result.is_visible():
                         raise AssertionError("Link Inspector did not render a valid-link result")
@@ -760,6 +804,52 @@ async def run_browser_checks(base_url: str) -> int:
                     await page.locator("#earnings-calculate").click()
                     if not await page.locator("#earnings-error").is_visible():
                         raise AssertionError("Earnings calculator should require a gross payout")
+
+                elif slug == "naira-reward-converter":
+                    page_width = await page.evaluate(
+                        "() => ({page: document.documentElement.scrollWidth, viewport: window.innerWidth})"
+                    )
+                    if page_width["page"] > page_width["viewport"]:
+                        raise AssertionError(f"Naira converter overflows at phone width: {page_width}")
+
+                    await page.locator("#naira-reward-amount").fill("100")
+                    await page.locator("#naira-reward-unit").fill("USD")
+                    await page.locator("#naira-reward-rate").fill("1500")
+                    await page.locator("#naira-reward-fees").fill("2500")
+                    await page.locator("#naira-reward-calculate").click()
+                    result = page.locator("#naira-reward-result")
+                    if not await result.is_visible():
+                        raise AssertionError("Naira converter did not render an estimate")
+                    details = await result.inner_text()
+                    for expected in (
+                        "100 USD",
+                        "NGN 1,500 per USD",
+                        "NGN 150,000.00",
+                        "NGN 147,500.00",
+                        "before fees = reward amount × your NGN-per-unit rate",
+                    ):
+                        if expected.lower() not in details.lower():
+                            raise AssertionError(f"Naira converter missed {expected!r}: {details}")
+                    page_copy = await page.locator("#tool-root").inner_text()
+                    if "No exchange-rate service is contacted" not in page_copy:
+                        raise AssertionError("Naira converter did not disclose its manual-rate privacy model")
+
+                    await page.locator("#naira-reward-amount").fill("1")
+                    await page.locator("#naira-reward-rate").fill("1500")
+                    await page.locator("#naira-reward-fees").fill("2000")
+                    await page.locator("#naira-reward-calculate").click()
+                    if "NGN -500.00" not in await result.inner_text():
+                        raise AssertionError("Naira converter did not report fees above the gross estimate")
+                    await page.locator("#naira-reward-rate").fill("0")
+                    await page.locator("#naira-reward-calculate").click()
+                    if not await page.locator("#naira-reward-error").is_visible() or await result.is_visible():
+                        raise AssertionError("Naira converter should reject a zero conversion rate")
+                    await page.locator("#naira-reward-clear").click()
+                    if await page.locator("#naira-reward-amount").input_value() or await result.is_visible():
+                        raise AssertionError("Naira converter Clear did not reset inputs and results")
+                    await page.locator("#naira-reward-calculate").click()
+                    if not await page.locator("#naira-reward-error").is_visible():
+                        raise AssertionError("Naira converter should require a reward amount")
 
                 elif slug == "deadline-time-zone":
                     page_width = await page.evaluate(

@@ -107,6 +107,19 @@ TOOLS = {
             "reward costs", "commission", "application fee", "withdrawal fee",
         ],
     },
+    "naira-reward-converter": {
+        "name": "Naira Reward Converter",
+        "icon": "💱",
+        "category": "opportunity_research",
+        "description": (
+            "Estimate a reward's Naira value using a rate you enter. No live exchange rates are fetched; "
+            "results are estimates, not promised payouts."
+        ),
+        "keywords": [
+            "naira", "NGN", "USD to NGN", "USDT to naira", "reward conversion", "crypto payout",
+            "manual exchange rate", "dollar reward", "convert reward to naira", "Nigerian currency",
+        ],
+    },
     "base64": {
         "name": "Base64 Encoder / Decoder",
         "icon": "📄",

@@ -392,6 +392,26 @@
                 </div>
                 <div id="pw-err" class="hidden text-xs text-red-400"></div>
                 <p class="text-xs text-radar-muted">Every character set you tick is guaranteed to appear at least once.</p>
+                <section class="border-t border-radar-border pt-4 space-y-3" aria-labelledby="pw-check-heading">
+                    <div>
+                        <h2 id="pw-check-heading" class="text-sm font-semibold text-radar-text">Check an existing password</h2>
+                        <p class="text-xs text-radar-muted mt-1">The check runs in this browser; the password is not sent or saved. It gives basic indicators, not a score or crack-time estimate.</p>
+                    </div>
+                    <div>
+                        <label for="pw-check-input" class="block text-xs text-radar-muted mb-1">Password to check</label>
+                        <input id="pw-check-input" type="password" maxlength="256" autocomplete="off" autocapitalize="none" spellcheck="false" class="${FIELD} font-mono min-h-[44px]" />
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                        <button id="pw-check-go" type="button" class="${BTN_PRIMARY}">Check locally</button>
+                        <button id="pw-check-clear" type="button" class="${BTN_GHOST}">Clear password</button>
+                    </div>
+                    <div id="pw-check-error" class="hidden text-xs text-red-400" role="alert"></div>
+                    <div id="pw-check-result" class="hidden rounded-md border border-radar-border bg-radar-bg p-3" aria-live="polite">
+                        <h3 class="text-xs font-semibold text-radar-text mb-2">Local indicators</h3>
+                        <ul id="pw-check-findings" class="space-y-1 text-xs text-radar-muted"></ul>
+                    </div>
+                    <p class="text-xs text-radar-muted">These checks are limited and cannot tell whether a password is reused or has appeared in a breach. Use a unique password; no local check guarantees account security.</p>
+                </section>
             </div>
         `;
 
@@ -399,6 +419,95 @@
         const lenVal = document.getElementById("pw-len-val");
         const out = document.getElementById("pw-out");
         const err = document.getElementById("pw-err");
+        const checkInput = document.getElementById("pw-check-input");
+        const checkError = document.getElementById("pw-check-error");
+        const checkResult = document.getElementById("pw-check-result");
+        const checkFindings = document.getElementById("pw-check-findings");
+
+        function clearCheckMessages() {
+            checkError.textContent = "";
+            checkError.classList.add("hidden");
+            checkResult.classList.add("hidden");
+            checkFindings.replaceChildren();
+        }
+
+        function includesSimpleSequence(value) {
+            const sequences = [
+                "0123456789", "9876543210",
+                "abcdefghijklmnopqrstuvwxyz", "zyxwvutsrqponmlkjihgfedcba",
+                "qwertyuiop", "poiuytrewq", "asdfghjkl", "lkjhgfdsa", "zxcvbnm", "mnbvcxz",
+            ];
+            return sequences.some((sequence) => {
+                for (let index = 0; index <= sequence.length - 3; index += 1) {
+                    if (value.includes(sequence.slice(index, index + 3))) return true;
+                }
+                return false;
+            });
+        }
+
+        function checkExistingPassword() {
+            clearCheckMessages();
+            const password = checkInput.value;
+            if (!password) {
+                checkError.textContent = "Enter a password to check locally.";
+                checkError.classList.remove("hidden");
+                return;
+            }
+
+            const characters = Array.from(password);
+            const normalized = password.toLowerCase();
+            const groups = [
+                ["lower case", /[a-z]/.test(password)],
+                ["uppercase", /[A-Z]/.test(password)],
+                ["digits", /[0-9]/.test(password)],
+                ["other characters or spaces", /[^A-Za-z0-9]/.test(password)],
+            ].filter((group) => group[1]).map((group) => group[0]);
+            const repeatedRun = /(.)\1{2,}/.test(password);
+            const sequenceFound = includesSimpleSequence(normalized);
+            const commonPatterns = [
+                "password", "passw0rd", "qwerty", "letmein", "welcome", "admin",
+                "123456", "abc123", "iloveyou", "monkey", "dragon",
+            ];
+            const matchedPattern = commonPatterns.find((pattern) => normalized.includes(pattern));
+            let lengthNote;
+            if (characters.length < 12) {
+                lengthNote = "Below 12 characters; a longer, unique passphrase may be harder to guess.";
+            } else if (characters.length < 16) {
+                lengthNote = "12–15 characters; consider a longer, unique password for more margin.";
+            } else {
+                lengthNote = "16 or more characters; length is one useful indicator, not a guarantee.";
+            }
+            const findings = [
+                "Length: " + characters.length + " characters. " + lengthNote,
+                "Character groups present: " + groups.length + " of 4" + (groups.length ? " (" + groups.join(", ") + ")" : " (none detected)"),
+                repeatedRun
+                    ? "A run of three or more identical characters was found."
+                    : "No run of three or more identical characters was found.",
+                sequenceFound
+                    ? "A simple keyboard or ascending/descending sequence was found."
+                    : "No checked keyboard or numeric/alphabetic sequence was found.",
+                matchedPattern
+                    ? "Matched a pattern in a short built-in common-password list; this list is not exhaustive."
+                    : "No match in a short built-in common-password list; that does not prove the password is unique.",
+            ];
+            findings.forEach((finding) => {
+                const item = document.createElement("li");
+                item.textContent = finding;
+                checkFindings.appendChild(item);
+            });
+            checkResult.classList.remove("hidden");
+        }
+
+        document.getElementById("pw-check-go").addEventListener("click", checkExistingPassword);
+        document.getElementById("pw-check-clear").addEventListener("click", () => {
+            checkInput.value = "";
+            clearCheckMessages();
+            checkInput.focus();
+        });
+        checkInput.addEventListener("input", clearCheckMessages);
+        checkInput.addEventListener("keydown", (event) => {
+            if (event.key === "Enter") checkExistingPassword();
+        });
 
         const SETS = {
             upper: "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
@@ -2141,6 +2250,143 @@
         });
     }
 
+    // ---------- Tool: Naira Reward Converter ----------
+    function renderNairaRewardConverter() {
+        root.innerHTML = `
+            <div class="space-y-4">
+                <p class="text-xs text-radar-muted">Enter a reward amount and the NGN-per-unit rate you choose. No exchange-rate service is contacted; the estimate uses only your rate.</p>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label for="naira-reward-amount" class="block text-xs text-radar-muted mb-1">Reward amount</label>
+                        <input id="naira-reward-amount" type="number" min="0" max="1000000000" step="any" inputmode="decimal" class="${FIELD}" placeholder="e.g., 100" />
+                    </div>
+                    <div>
+                        <label for="naira-reward-unit" class="block text-xs text-radar-muted mb-1">Reward currency or unit</label>
+                        <input id="naira-reward-unit" type="text" maxlength="8" class="${FIELD}" value="USD" aria-describedby="naira-reward-unit-help" />
+                        <p id="naira-reward-unit-help" class="text-xs text-radar-muted mt-1">For example, USD or USDT. This is a label, not a price lookup.</p>
+                    </div>
+                    <div>
+                        <label for="naira-reward-rate" class="block text-xs text-radar-muted mb-1">Rate: NGN per 1 unit</label>
+                        <input id="naira-reward-rate" type="number" min="0" max="1000000" step="any" inputmode="decimal" class="${FIELD}" placeholder="Enter a rate from your chosen source" />
+                    </div>
+                    <div>
+                        <label for="naira-reward-fees" class="block text-xs text-radar-muted mb-1">Additional fees in NGN <span class="text-radar-muted">(optional)</span></label>
+                        <input id="naira-reward-fees" type="number" min="0" max="1000000000000000" step="0.01" inputmode="decimal" class="${FIELD}" value="0" />
+                    </div>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <button id="naira-reward-calculate" type="button" class="${BTN_PRIMARY}">Estimate in Naira</button>
+                    <button id="naira-reward-clear" type="button" class="${BTN_GHOST}">Clear</button>
+                </div>
+                <div id="naira-reward-error" class="hidden text-xs text-red-400" role="alert"></div>
+                <section id="naira-reward-result" class="hidden space-y-3" aria-live="polite">
+                    <h2 class="text-sm font-semibold text-radar-text">Estimate using your entered rate</h2>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div class="rounded-md border border-radar-border bg-radar-bg p-3">
+                            <p class="text-xs text-radar-muted">Reward entered</p>
+                            <p id="naira-reward-source-output" class="text-sm font-semibold text-radar-text mt-1"></p>
+                        </div>
+                        <div class="rounded-md border border-radar-border bg-radar-bg p-3">
+                            <p class="text-xs text-radar-muted">Rate used</p>
+                            <p id="naira-reward-rate-output" class="text-sm font-semibold text-radar-text mt-1"></p>
+                        </div>
+                        <div class="rounded-md border border-radar-border bg-radar-bg p-3">
+                            <p class="text-xs text-radar-muted">Estimated NGN before fees</p>
+                            <p id="naira-reward-gross-output" class="text-sm font-semibold text-radar-text mt-1"></p>
+                        </div>
+                        <div class="rounded-md border border-radar-border bg-radar-bg p-3">
+                            <p class="text-xs text-radar-muted">Estimated NGN after fees</p>
+                            <p id="naira-reward-net-output" class="text-sm font-semibold text-radar-text mt-1"></p>
+                            <p id="naira-reward-net-note" class="text-xs text-radar-muted mt-1"></p>
+                        </div>
+                    </div>
+                    <div class="rounded-md border border-radar-border bg-radar-bg p-3 text-xs text-radar-muted">
+                        <p class="font-semibold text-radar-text mb-1">Formula</p>
+                        <p>Before fees = reward amount × your NGN-per-unit rate.</p>
+                        <p>After fees = before-fee estimate − additional fees entered in NGN.</p>
+                    </div>
+                </section>
+                <p class="text-xs text-radar-muted">Rates can change and providers may use different rates or fees. This estimate is not a promised payout and does not verify a reward or offer. No live market rate is shown.</p>
+            </div>
+        `;
+
+        const amountLimit = 1_000_000_000;
+        const rateLimit = 1_000_000;
+        const feeLimit = 1_000_000_000_000_000;
+        const amountInput = document.getElementById("naira-reward-amount");
+        const unitInput = document.getElementById("naira-reward-unit");
+        const rateInput = document.getElementById("naira-reward-rate");
+        const feesInput = document.getElementById("naira-reward-fees");
+        const error = document.getElementById("naira-reward-error");
+        const result = document.getElementById("naira-reward-result");
+        const moneyFormat = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        const sourceFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 8 });
+        const rateFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 4 });
+
+        function parseValue(input, label, required, maximum) {
+            const raw = input.value.trim();
+            if (!raw) {
+                if (required) throw new Error("Enter the " + label + ".");
+                return 0;
+            }
+            const value = Number(raw);
+            if (!Number.isFinite(value) || value < 0 || value > maximum) {
+                throw new Error(label + " must be between 0 and " + maximum.toLocaleString("en-US") + ".");
+            }
+            return value;
+        }
+
+        function hideMessages() {
+            error.textContent = "";
+            error.classList.add("hidden");
+            result.classList.add("hidden");
+        }
+
+        function calculate() {
+            hideMessages();
+            try {
+                const amount = parseValue(amountInput, "reward amount", true, amountLimit);
+                const rate = parseValue(rateInput, "NGN-per-unit rate", true, rateLimit);
+                const fees = parseValue(feesInput, "additional NGN fees", false, feeLimit);
+                const unit = unitInput.value.trim().toUpperCase();
+                if (!/^[A-Z0-9]{1,8}$/.test(unit)) {
+                    throw new Error("Enter a short unit label such as USD, USDT, or USDC.");
+                }
+                if (rate <= 0) {
+                    throw new Error("The NGN-per-unit rate must be greater than zero.");
+                }
+                const grossNaira = amount * rate;
+                if (!Number.isFinite(grossNaira)) {
+                    throw new Error("That amount and rate are too large to calculate.");
+                }
+                const netNaira = grossNaira - fees;
+                unitInput.value = unit;
+                document.getElementById("naira-reward-source-output").textContent = sourceFormat.format(amount) + " " + unit;
+                document.getElementById("naira-reward-rate-output").textContent = "NGN " + rateFormat.format(rate) + " per " + unit;
+                document.getElementById("naira-reward-gross-output").textContent = "NGN " + moneyFormat.format(grossNaira);
+                document.getElementById("naira-reward-net-output").textContent = "NGN " + moneyFormat.format(netNaira);
+                document.getElementById("naira-reward-net-note").textContent = netNaira < 0
+                    ? "Entered fees exceed the converted estimate by NGN " + moneyFormat.format(Math.abs(netNaira)) + "."
+                    : "Based only on the rate and fees you entered.";
+                result.classList.remove("hidden");
+            } catch (exception) {
+                error.textContent = exception.message;
+                error.classList.remove("hidden");
+            }
+        }
+
+        document.getElementById("naira-reward-calculate").addEventListener("click", calculate);
+        [amountInput, unitInput, rateInput, feesInput].forEach((input) => input.addEventListener("input", hideMessages));
+        document.getElementById("naira-reward-clear").addEventListener("click", () => {
+            amountInput.value = "";
+            unitInput.value = "USD";
+            rateInput.value = "";
+            feesInput.value = "0";
+            hideMessages();
+            amountInput.focus();
+        });
+    }
+
     // ---------- Dispatch ----------
     const RENDERERS = {
         base64: renderBase64,
@@ -2156,6 +2402,7 @@
         "message-offer-analyzer": renderMessageOfferAnalyzer,
         "screenshot-redactor": renderScreenshotRedactor,
         "earnings-net-return-calculator": renderEarningsNetReturnCalculator,
+        "naira-reward-converter": renderNairaRewardConverter,
     };
 
     const fn = RENDERERS[toolId];

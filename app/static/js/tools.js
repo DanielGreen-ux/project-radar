@@ -1676,6 +1676,276 @@
         });
     }
 
+    // ---------- Tool: Screenshot Redactor ----------
+    function renderScreenshotRedactor() {
+        root.innerHTML = `
+            <div class="space-y-4">
+                <div>
+                    <label for="screenshot-redactor-file" class="block text-xs text-radar-muted mb-1">Choose a screenshot or image</label>
+                    <input id="screenshot-redactor-file" type="file" accept="image/png,image/jpeg,image/webp" class="${FIELD}" aria-describedby="screenshot-redactor-help" />
+                    <p id="screenshot-redactor-help" class="text-xs text-radar-muted mt-1">PNG, JPEG, or WebP; up to 20 MB and 15 megapixels. Processing stays in this browser. The original file is not changed or uploaded.</p>
+                </div>
+                <div id="screenshot-redactor-error" class="hidden text-xs text-red-400" role="alert"></div>
+                <section id="screenshot-redactor-editor" class="hidden space-y-3">
+                    <p class="text-xs text-radar-muted">Drag or touch across each private detail to cover it with a solid black mask. Masks are applied to the image used for export; Undo and Clear only affect this in-browser working copy.</p>
+                    <div class="max-h-[90vh] rounded-md border border-radar-border bg-radar-bg p-3" style="overflow:auto">
+                        <canvas id="screenshot-redactor-canvas" class="block h-auto" style="max-width:100%;touch-action:none;cursor:crosshair" tabindex="0" role="img" aria-label="Image preview. Drag across private details to cover them with solid black masks."></canvas>
+                    </div>
+                    <p id="screenshot-redactor-status" class="text-xs text-radar-muted" aria-live="polite"></p>
+                    <div class="flex flex-wrap gap-2">
+                        <button id="screenshot-redactor-undo" type="button" class="${BTN_GHOST}" disabled>Undo last redaction</button>
+                        <button id="screenshot-redactor-clear-masks" type="button" class="${BTN_GHOST}" disabled>Clear redactions</button>
+                        <button id="screenshot-redactor-download" type="button" class="${BTN_PRIMARY}" disabled>Download redacted PNG</button>
+                        <button id="screenshot-redactor-reset" type="button" class="${BTN_GHOST}">Choose another image</button>
+                    </div>
+                    <p class="text-xs text-radar-muted">Export re-encodes the pixels as a new PNG, without copying the source image's metadata. Redactions are manual: use solid masks, cover every occurrence, and inspect the downloaded image before sharing. Blurring can leave text readable, so it is not used here.</p>
+                </section>
+            </div>
+        `;
+
+        const MAX_FILE_BYTES = 20 * 1024 * 1024;
+        const MAX_PIXEL_COUNT = 15_000_000;
+        const MAX_DIMENSION = 12_000;
+        const canvas = document.getElementById("screenshot-redactor-canvas");
+        const context = canvas.getContext("2d");
+        const fileInput = document.getElementById("screenshot-redactor-file");
+        const editor = document.getElementById("screenshot-redactor-editor");
+        const error = document.getElementById("screenshot-redactor-error");
+        const status = document.getElementById("screenshot-redactor-status");
+        const undoButton = document.getElementById("screenshot-redactor-undo");
+        const clearButton = document.getElementById("screenshot-redactor-clear-masks");
+        const downloadButton = document.getElementById("screenshot-redactor-download");
+        let sourceImage = null;
+        let masks = [];
+        let dragging = false;
+        let dragStart = null;
+        let dragCurrent = null;
+        let loadVersion = 0;
+        let currentObjectUrl = null;
+
+        function showError(message) {
+            error.textContent = message;
+            error.classList.remove("hidden");
+        }
+
+        function hideError() {
+            error.textContent = "";
+            error.classList.add("hidden");
+        }
+
+        function maskRectangle(first, second) {
+            return {
+                x: Math.min(first.x, second.x),
+                y: Math.min(first.y, second.y),
+                width: Math.abs(second.x - first.x),
+                height: Math.abs(second.y - first.y),
+            };
+        }
+
+        function updateControls(message) {
+            const count = masks.length;
+            undoButton.disabled = count === 0;
+            clearButton.disabled = count === 0;
+            downloadButton.disabled = count === 0 || !sourceImage;
+            if (message) {
+                status.textContent = message;
+            } else if (!count) {
+                status.textContent = "No redactions yet. Drag across each detail you want covered; export is enabled after you add a mask.";
+            } else {
+                status.textContent = count + " solid black redaction" + (count === 1 ? "" : "s") + " applied to the working image.";
+            }
+        }
+
+        function redrawCanvas(showDraft = true) {
+            if (!sourceImage || !canvas.width || !canvas.height) return;
+            context.clearRect(0, 0, canvas.width, canvas.height);
+            context.drawImage(sourceImage, 0, 0, canvas.width, canvas.height);
+            context.fillStyle = "#000000";
+            masks.forEach((mask) => context.fillRect(mask.x, mask.y, mask.width, mask.height));
+
+            if (showDraft && dragging && dragStart && dragCurrent) {
+                const draft = maskRectangle(dragStart, dragCurrent);
+                context.fillStyle = "rgba(0, 0, 0, 0.45)";
+                context.fillRect(draft.x, draft.y, draft.width, draft.height);
+                const bounds = canvas.getBoundingClientRect();
+                const scale = bounds.width ? canvas.width / bounds.width : 1;
+                context.save();
+                context.strokeStyle = "#fbbf24";
+                context.lineWidth = Math.max(1, 2 * scale);
+                context.setLineDash([5 * scale, 3 * scale]);
+                context.strokeRect(draft.x, draft.y, draft.width, draft.height);
+                context.restore();
+            }
+        }
+
+        function imagePoint(event) {
+            const bounds = canvas.getBoundingClientRect();
+            if (!bounds.width || !bounds.height) return { x: 0, y: 0 };
+            return {
+                x: Math.max(0, Math.min(canvas.width, (event.clientX - bounds.left) * canvas.width / bounds.width)),
+                y: Math.max(0, Math.min(canvas.height, (event.clientY - bounds.top) * canvas.height / bounds.height)),
+            };
+        }
+
+        function beginRedaction(event) {
+            if (!sourceImage || event.button !== 0) return;
+            event.preventDefault();
+            dragging = true;
+            dragStart = imagePoint(event);
+            dragCurrent = dragStart;
+            if (canvas.setPointerCapture) canvas.setPointerCapture(event.pointerId);
+            redrawCanvas();
+            updateControls("Selecting an area. Release to apply a solid black mask.");
+        }
+
+        function moveRedaction(event) {
+            if (!dragging) return;
+            dragCurrent = imagePoint(event);
+            redrawCanvas();
+        }
+
+        function finishRedaction(event) {
+            if (!dragging) return;
+            dragCurrent = imagePoint(event);
+            const mask = maskRectangle(dragStart, dragCurrent);
+            dragging = false;
+            dragStart = null;
+            dragCurrent = null;
+            if (mask.width >= 2 && mask.height >= 2) {
+                masks.push(mask);
+                redrawCanvas(false);
+                updateControls();
+            } else {
+                redrawCanvas(false);
+                updateControls("That selection was too small. Drag over a larger area to add a redaction.");
+            }
+        }
+
+        function cancelRedaction() {
+            if (!dragging) return;
+            dragging = false;
+            dragStart = null;
+            dragCurrent = null;
+            redrawCanvas(false);
+            updateControls("Redaction selection canceled.");
+        }
+
+        function revokeCurrentUrl() {
+            if (currentObjectUrl) {
+                URL.revokeObjectURL(currentObjectUrl);
+                currentObjectUrl = null;
+            }
+        }
+
+        function resetImage() {
+            loadVersion += 1;
+            revokeCurrentUrl();
+            sourceImage = null;
+            masks = [];
+            dragging = false;
+            dragStart = null;
+            dragCurrent = null;
+            canvas.width = 0;
+            canvas.height = 0;
+            editor.classList.add("hidden");
+            fileInput.value = "";
+            hideError();
+            status.textContent = "";
+        }
+
+        function loadImage(file) {
+            resetImage();
+            if (!file) return;
+            const allowedTypes = new Set(["image/png", "image/jpeg", "image/webp"]);
+            if (!allowedTypes.has((file.type || "").toLowerCase())) {
+                showError("Choose a PNG, JPEG, or WebP image. SVG and animated images are not supported.");
+                return;
+            }
+            if (file.size > MAX_FILE_BYTES) {
+                showError("This image is over 20 MB. Choose a smaller file to keep local editing responsive.");
+                return;
+            }
+
+            const token = loadVersion;
+            const objectUrl = URL.createObjectURL(file);
+            currentObjectUrl = objectUrl;
+            const image = new Image();
+            image.onload = () => {
+                if (token !== loadVersion) {
+                    URL.revokeObjectURL(objectUrl);
+                    return;
+                }
+                const width = image.naturalWidth;
+                const height = image.naturalHeight;
+                if (!width || !height || width > MAX_DIMENSION || height > MAX_DIMENSION || width * height > MAX_PIXEL_COUNT) {
+                    revokeCurrentUrl();
+                    showError("This image is too large to edit here. Choose an image no larger than 15 megapixels or 12,000 pixels on either side.");
+                    return;
+                }
+                sourceImage = image;
+                masks = [];
+                canvas.width = width;
+                canvas.height = height;
+                editor.classList.remove("hidden");
+                redrawCanvas(false);
+                updateControls();
+                revokeCurrentUrl();
+            };
+            image.onerror = () => {
+                if (token === loadVersion) {
+                    revokeCurrentUrl();
+                    showError("The image could not be decoded. Try a PNG, JPEG, or WebP file.");
+                } else {
+                    URL.revokeObjectURL(objectUrl);
+                }
+            };
+            image.src = objectUrl;
+        }
+
+        function downloadRedactedPng() {
+            if (!sourceImage || masks.length === 0) return;
+            redrawCanvas(false);
+            canvas.toBlob((blob) => {
+                if (!blob) {
+                    showError("The browser could not create the PNG. Try a smaller image.");
+                    return;
+                }
+                const objectUrl = URL.createObjectURL(blob);
+                const anchor = document.createElement("a");
+                anchor.href = objectUrl;
+                anchor.download = "redacted-screenshot.png";
+                document.body.appendChild(anchor);
+                anchor.click();
+                anchor.remove();
+                window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+                updateControls("PNG downloaded. Inspect the exported image at full size before sharing.");
+            }, "image/png");
+        }
+
+        fileInput.addEventListener("change", () => {
+            const file = fileInput.files && fileInput.files[0];
+            loadImage(file);
+        });
+        canvas.addEventListener("pointerdown", beginRedaction);
+        canvas.addEventListener("pointermove", moveRedaction);
+        canvas.addEventListener("pointerup", finishRedaction);
+        canvas.addEventListener("pointercancel", cancelRedaction);
+        undoButton.addEventListener("click", () => {
+            if (!masks.length) return;
+            masks.pop();
+            redrawCanvas(false);
+            updateControls();
+        });
+        clearButton.addEventListener("click", () => {
+            if (!masks.length) return;
+            masks = [];
+            redrawCanvas(false);
+            updateControls();
+        });
+        downloadButton.addEventListener("click", downloadRedactedPng);
+        document.getElementById("screenshot-redactor-reset").addEventListener("click", resetImage);
+    }
+
     // ---------- Dispatch ----------
     const RENDERERS = {
         base64: renderBase64,
@@ -1689,6 +1959,7 @@
         "sensitive-info-scanner": renderSensitiveInfoScanner,
         "deadline-time-zone": renderDeadlineTimeZone,
         "message-offer-analyzer": renderMessageOfferAnalyzer,
+        "screenshot-redactor": renderScreenshotRedactor,
     };
 
     const fn = RENDERERS[toolId];

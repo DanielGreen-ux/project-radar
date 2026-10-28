@@ -79,6 +79,20 @@ TOOLS = {
             "check an offer", "verify a message",
         ],
     },
+    "screenshot-redactor": {
+        "name": "Screenshot Redactor",
+        "icon": "🛡️",
+        "category": "security",
+        "description": (
+            "Cover sensitive areas in a screenshot with solid masks and export a new PNG. "
+            "Image processing stays in this browser; the exported image is re-encoded without source metadata."
+        ),
+        "keywords": [
+            "screenshot", "redact image", "image redaction", "cover details", "hide personal information",
+            "remove image metadata", "remove exif", "black out phone number", "hide account details",
+            "mask screenshot", "redact a photo",
+        ],
+    },
     "base64": {
         "name": "Base64 Encoder / Decoder",
         "icon": "📄",

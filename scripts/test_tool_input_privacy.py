@@ -15,12 +15,15 @@ the QA database or writes tool inputs to Radar.
 from __future__ import annotations
 
 import asyncio
+import base64
 import os
 import socket
+import struct
 import subprocess
 import sys
 import tempfile
 import time
+import zlib
 from pathlib import Path
 from urllib.error import URLError
 from urllib.request import urlopen
@@ -33,6 +36,42 @@ ROOT = Path(__file__).resolve().parents[1]
 QA_DB = ROOT / "qa_tools_privacy_phase5.db"
 WAIT_SECONDS = 45
 API_RESOURCE_TYPES = {"fetch", "xhr", "websocket", "eventsource"}
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+PNG_METADATA_MARKER = b"RADAR_PRIVATE_METADATA_TEST"
+
+
+def png_chunk(kind: bytes, payload: bytes) -> bytes:
+    checksum = zlib.crc32(kind + payload) & 0xFFFFFFFF
+    return struct.pack(">I", len(payload)) + kind + payload + struct.pack(">I", checksum)
+
+
+def make_test_png(width: int = 240, height: int = 120) -> bytes:
+    row = b"\x00" + b"\xf5\xf5\xf5" * width
+    pixels = row * height
+    header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    metadata = b"Comment\x00" + PNG_METADATA_MARKER
+    return (
+        PNG_SIGNATURE
+        + png_chunk(b"IHDR", header)
+        + png_chunk(b"tEXt", metadata)
+        + png_chunk(b"IDAT", zlib.compress(pixels))
+        + png_chunk(b"IEND", b"")
+    )
+
+
+def png_chunk_types(data: bytes) -> set[bytes]:
+    chunk_types: set[bytes] = set()
+    offset = len(PNG_SIGNATURE)
+    while offset + 12 <= len(data):
+        length = struct.unpack(">I", data[offset:offset + 4])[0]
+        kind = data[offset + 4:offset + 8]
+        if offset + length + 12 > len(data):
+            break
+        chunk_types.add(kind)
+        offset += length + 12
+        if kind == b"IEND":
+            break
+    return chunk_types
 
 
 NETWORK_GUARD = r"""
@@ -326,7 +365,9 @@ async def run_browser_checks(base_url: str) -> int:
                 for index in range(control_count):
                     control = controls.nth(index)
                     input_type = (await control.get_attribute("type") or "text").lower()
-                    if input_type == "number":
+                    if input_type == "file":
+                        continue
+                    elif input_type == "number":
                         await control.fill("2")
                     elif input_type == "date":
                         await control.fill("2026-10-27")
@@ -343,8 +384,9 @@ async def run_browser_checks(base_url: str) -> int:
                             await control.fill(sentinel)
 
                 buttons = page.locator("#tool-root button")
-                if await buttons.count():
-                    await buttons.first.click()
+                action_buttons = page.locator("#tool-root button:visible:not([disabled])")
+                if await action_buttons.count():
+                    await action_buttons.first.click()
                 await page.wait_for_timeout(300)
 
                 if slug == "link-inspector":
@@ -531,6 +573,113 @@ async def run_browser_checks(base_url: str) -> int:
                     await buttons.first.click()
                     if not await page.locator("#message-offer-error").is_visible():
                         raise AssertionError("Message analyzer should ask for input when submitted empty")
+
+                elif slug == "screenshot-redactor":
+                    source_png = make_test_png()
+                    if PNG_METADATA_MARKER not in source_png:
+                        raise AssertionError("Screenshot test fixture is missing its metadata marker")
+                    await controls.nth(0).set_input_files({
+                        "name": "qa-screenshot.png",
+                        "mimeType": "image/png",
+                        "buffer": source_png,
+                    })
+                    canvas = page.locator("#screenshot-redactor-canvas")
+                    await canvas.wait_for(state="visible")
+                    dimensions = await canvas.evaluate(
+                        "canvas => ({width: canvas.width, height: canvas.height})"
+                    )
+                    if dimensions != {"width": 240, "height": 120}:
+                        raise AssertionError(f"Screenshot redactor changed image dimensions: {dimensions}")
+                    page_width = await page.evaluate(
+                        "() => ({page: document.documentElement.scrollWidth, viewport: window.innerWidth})"
+                    )
+                    if page_width["page"] > page_width["viewport"]:
+                        raise AssertionError(f"Screenshot redactor overflows at phone width: {page_width}")
+
+                    undo = page.locator("#screenshot-redactor-undo")
+                    clear_masks = page.locator("#screenshot-redactor-clear-masks")
+                    download_button = page.locator("#screenshot-redactor-download")
+                    if not await undo.is_disabled() or not await download_button.is_disabled():
+                        raise AssertionError("Screenshot redactor should start with no masks or export enabled")
+
+                    async def drag_test_mask():
+                        box = await canvas.bounding_box()
+                        if not box:
+                            raise AssertionError("Screenshot canvas has no visible bounds")
+                        x1 = box["x"] + box["width"] * 0.20
+                        y1 = box["y"] + box["height"] * 0.25
+                        x2 = box["x"] + box["width"] * 0.55
+                        y2 = box["y"] + box["height"] * 0.62
+                        await page.mouse.move(x1, y1)
+                        await page.mouse.down()
+                        await page.mouse.move(x2, y2, steps=4)
+                        await page.mouse.up()
+
+                    async def canvas_pixel(x: int, y: int):
+                        return await canvas.evaluate(
+                            "(canvas, point) => Array.from(canvas.getContext('2d').getImageData(point.x, point.y, 1, 1).data)",
+                            {"x": x, "y": y},
+                        )
+
+                    await drag_test_mask()
+                    if await canvas_pixel(60, 50) != [0, 0, 0, 255]:
+                        raise AssertionError("Screenshot redaction did not apply an opaque black mask")
+                    if await canvas_pixel(20, 20) != [245, 245, 245, 255]:
+                        raise AssertionError("Screenshot redaction changed pixels outside the selected area")
+                    if await undo.is_disabled() or await download_button.is_disabled():
+                        raise AssertionError("Adding a redaction should enable Undo and PNG export")
+
+                    await undo.click()
+                    if await canvas_pixel(60, 50) != [245, 245, 245, 255]:
+                        raise AssertionError("Undo did not restore the original working image")
+                    await drag_test_mask()
+                    await clear_masks.click()
+                    if await canvas_pixel(60, 50) != [245, 245, 245, 255]:
+                        raise AssertionError("Clear redactions did not restore the original working image")
+                    await drag_test_mask()
+
+                    async with page.expect_download() as download_info:
+                        await download_button.click()
+                    download = await download_info.value
+                    if download.suggested_filename != "redacted-screenshot.png":
+                        raise AssertionError(f"Screenshot redactor used an unexpected filename: {download.suggested_filename}")
+                    download_path = await download.path()
+                    if not download_path:
+                        raise AssertionError("Screenshot redactor did not create a downloadable PNG")
+                    exported_png = Path(download_path).read_bytes()
+                    if not exported_png.startswith(PNG_SIGNATURE):
+                        raise AssertionError("Screenshot redactor export is not a PNG")
+                    if PNG_METADATA_MARKER in exported_png:
+                        raise AssertionError("Screenshot redactor copied source-image metadata into the export")
+                    chunks = png_chunk_types(exported_png)
+                    if chunks.intersection({b"tEXt", b"zTXt", b"iTXt", b"eXIf"}):
+                        raise AssertionError(f"Screenshot redactor export retained metadata chunks: {chunks}")
+                    exported_pixels = await page.evaluate("""async (encoded) => {
+                        const image = new Image();
+                        image.src = "data:image/png;base64," + encoded;
+                        await image.decode();
+                        const output = document.createElement("canvas");
+                        output.width = image.naturalWidth;
+                        output.height = image.naturalHeight;
+                        const context = output.getContext("2d");
+                        context.drawImage(image, 0, 0);
+                        return {
+                            width: output.width,
+                            height: output.height,
+                            masked: Array.from(context.getImageData(60, 50, 1, 1).data),
+                            untouched: Array.from(context.getImageData(20, 20, 1, 1).data),
+                        };
+                    }""", base64.b64encode(exported_png).decode("ascii"))
+                    if (
+                        exported_pixels["width"] != 240
+                        or exported_pixels["height"] != 120
+                        or exported_pixels["masked"] != [0, 0, 0, 255]
+                        or exported_pixels["untouched"] != [245, 245, 245, 255]
+                    ):
+                        raise AssertionError(f"Exported PNG did not preserve the redaction correctly: {exported_pixels}")
+                    await page.locator("#screenshot-redactor-reset").click()
+                    if await page.locator("#screenshot-redactor-editor").is_visible():
+                        raise AssertionError("Choose another image did not clear the current preview")
 
                 elif slug == "deadline-time-zone":
                     page_width = await page.evaluate(

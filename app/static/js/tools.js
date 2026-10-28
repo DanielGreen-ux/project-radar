@@ -1098,6 +1098,392 @@
         });
     }
 
+    // ---------- Tool: Deadline & Time Zone Converter ----------
+    function renderDeadlineTimeZone() {
+        root.innerHTML = `
+            <div class="space-y-4">
+                <div class="grid gap-4 sm:grid-cols-2">
+                    <div>
+                        <label for="deadline-date-time" class="block text-xs text-radar-muted mb-1">Deadline date and time</label>
+                        <input id="deadline-date-time" type="datetime-local" step="60" class="${FIELD}" />
+                    </div>
+                    <div>
+                        <label for="deadline-source-zone" class="block text-xs text-radar-muted mb-1">Time zone the deadline is in</label>
+                        <input id="deadline-source-zone" list="deadline-time-zone-options" value="Africa/Lagos" autocomplete="off" class="${FIELD}" />
+                    </div>
+                    <div>
+                        <label for="deadline-target-zone" class="block text-xs text-radar-muted mb-1">Convert to time zone</label>
+                        <input id="deadline-target-zone" list="deadline-time-zone-options" autocomplete="off" class="${FIELD}" />
+                    </div>
+                    <div>
+                        <label for="deadline-event-title" class="block text-xs text-radar-muted mb-1">Calendar event name</label>
+                        <input id="deadline-event-title" type="text" maxlength="80" value="Deadline" class="${FIELD}" />
+                    </div>
+                </div>
+                <datalist id="deadline-time-zone-options"></datalist>
+                <p class="text-xs text-radar-muted">Type a city (such as London or Lagos) or an IANA time zone (such as Europe/London). The list is available in your browser; no live service is used.</p>
+                <div id="deadline-ambiguity" class="hidden rounded-md border border-amber-400/40 bg-amber-400/5 p-3">
+                    <label for="deadline-ambiguity-choice" class="block text-xs font-semibold text-radar-text mb-1">Clock-change time</label>
+                    <select id="deadline-ambiguity-choice" class="${FIELD}"></select>
+                    <p class="text-xs text-radar-muted mt-1">Clocks change in this time zone, so this local time occurs more than once. Choose the occurrence you mean.</p>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <button id="deadline-convert" type="button" class="${BTN_PRIMARY}">Convert deadline</button>
+                    <button id="deadline-download" type="button" disabled class="${BTN_GHOST} disabled:opacity-50 disabled:cursor-not-allowed">Download calendar event (.ics)</button>
+                    <button id="deadline-clear" type="button" class="${BTN_TEXT}">Clear</button>
+                </div>
+                <p class="text-xs text-radar-muted">Conversion and countdown run in this browser. Calendar export uses the converted time and stays on your device unless you choose to import the file elsewhere.</p>
+                <div id="deadline-error" class="hidden text-xs text-red-400" role="alert"></div>
+                <div id="deadline-result" class="hidden space-y-3" aria-live="polite">
+                    <section class="rounded-md border border-radar-border bg-radar-bg p-4">
+                        <h2 class="text-sm font-semibold text-radar-text mb-3">Converted deadline</h2>
+                        <dl class="grid gap-3 sm:grid-cols-2 text-sm">
+                            <div><dt id="deadline-source-label" class="text-xs text-radar-muted">Deadline time</dt><dd id="deadline-source-value" class="mt-1 font-medium"></dd></div>
+                            <div><dt id="deadline-target-label" class="text-xs text-radar-muted">Converted time</dt><dd id="deadline-target-value" class="mt-1 font-medium"></dd></div>
+                            <div><dt id="deadline-device-label" class="text-xs text-radar-muted">Your device time</dt><dd id="deadline-device-value" class="mt-1"></dd></div>
+                            <div><dt class="text-xs text-radar-muted">UTC equivalent</dt><dd id="deadline-utc-value" class="mt-1"></dd></div>
+                            <div class="sm:col-span-2"><dt class="text-xs text-radar-muted">Time remaining (based on this device's clock)</dt><dd id="deadline-countdown" class="mt-1 font-semibold text-radar-accent"></dd></div>
+                        </dl>
+                    </section>
+                    <p class="text-xs text-radar-muted">Calendar files can be imported into most calendar apps. Check the imported event’s displayed time before relying on it.</p>
+                </div>
+            </div>
+        `;
+
+        const dateInput = document.getElementById("deadline-date-time");
+        const sourceZoneInput = document.getElementById("deadline-source-zone");
+        const targetZoneInput = document.getElementById("deadline-target-zone");
+        const titleInput = document.getElementById("deadline-event-title");
+        const error = document.getElementById("deadline-error");
+        const result = document.getElementById("deadline-result");
+        const ambiguity = document.getElementById("deadline-ambiguity");
+        const ambiguityChoice = document.getElementById("deadline-ambiguity-choice");
+        const downloadButton = document.getElementById("deadline-download");
+        const timeZoneOptions = document.getElementById("deadline-time-zone-options");
+        const sourceLabel = document.getElementById("deadline-source-label");
+        const targetLabel = document.getElementById("deadline-target-label");
+        const deviceLabel = document.getElementById("deadline-device-label");
+        const sourceValue = document.getElementById("deadline-source-value");
+        const targetValue = document.getElementById("deadline-target-value");
+        const deviceValue = document.getElementById("deadline-device-value");
+        const utcValue = document.getElementById("deadline-utc-value");
+        const countdown = document.getElementById("deadline-countdown");
+
+        const COMMON_ZONES = [
+            "Africa/Abidjan", "Africa/Accra", "Africa/Cairo", "Africa/Johannesburg",
+            "Africa/Lagos", "Africa/Nairobi", "America/Anchorage", "America/Chicago",
+            "America/Denver", "America/Los_Angeles", "America/New_York", "America/Sao_Paulo",
+            "America/Toronto", "America/Vancouver", "Asia/Dubai", "Asia/Hong_Kong",
+            "Asia/Kolkata", "Asia/Riyadh", "Asia/Seoul", "Asia/Shanghai", "Asia/Singapore",
+            "Asia/Tokyo", "Australia/Melbourne", "Australia/Sydney", "Europe/Amsterdam",
+            "Europe/Berlin", "Europe/Dublin", "Europe/London", "Europe/Paris", "Europe/Rome",
+            "Pacific/Auckland",
+        ];
+        const ZONE_ALIASES = Object.freeze({
+            lagos: "Africa/Lagos", abuja: "Africa/Lagos", accra: "Africa/Accra",
+            nairobi: "Africa/Nairobi", johannesburg: "Africa/Johannesburg", cairo: "Africa/Cairo",
+            london: "Europe/London", dublin: "Europe/Dublin", paris: "Europe/Paris",
+            berlin: "Europe/Berlin", amsterdam: "Europe/Amsterdam", rome: "Europe/Rome",
+            "new york": "America/New_York", toronto: "America/Toronto", vancouver: "America/Vancouver",
+            chicago: "America/Chicago", denver: "America/Denver", "los angeles": "America/Los_Angeles",
+            "sao paulo": "America/Sao_Paulo", dubai: "Asia/Dubai", "hong kong": "Asia/Hong_Kong",
+            mumbai: "Asia/Kolkata", kolkata: "Asia/Kolkata", delhi: "Asia/Kolkata",
+            riyadh: "Asia/Riyadh", seoul: "Asia/Seoul", shanghai: "Asia/Shanghai",
+            singapore: "Asia/Singapore", tokyo: "Asia/Tokyo", sydney: "Australia/Sydney",
+            melbourne: "Australia/Melbourne", auckland: "Pacific/Auckland", utc: "UTC", gmt: "UTC",
+        });
+        const ZONE_LABELS = {
+            "Africa/Abidjan": "Abidjan", "Africa/Accra": "Accra", "Africa/Cairo": "Cairo",
+            "Africa/Johannesburg": "Johannesburg", "Africa/Lagos": "Lagos, Nigeria",
+            "Africa/Nairobi": "Nairobi", "America/Chicago": "Chicago", "America/Denver": "Denver",
+            "America/Los_Angeles": "Los Angeles", "America/New_York": "New York",
+            "America/Sao_Paulo": "São Paulo", "America/Toronto": "Toronto",
+            "America/Vancouver": "Vancouver", "Asia/Dubai": "Dubai", "Asia/Hong_Kong": "Hong Kong",
+            "Asia/Kolkata": "Mumbai / Delhi", "Asia/Riyadh": "Riyadh", "Asia/Seoul": "Seoul",
+            "Asia/Shanghai": "Shanghai", "Asia/Singapore": "Singapore", "Asia/Tokyo": "Tokyo",
+            "Australia/Melbourne": "Melbourne", "Australia/Sydney": "Sydney",
+            "Europe/Amsterdam": "Amsterdam", "Europe/Berlin": "Berlin", "Europe/Dublin": "Dublin",
+            "Europe/London": "London", "Europe/Paris": "Paris", "Europe/Rome": "Rome",
+            "Pacific/Auckland": "Auckland", UTC: "UTC",
+        };
+
+        let deviceZone = "Africa/Lagos";
+        try {
+            deviceZone = Intl.DateTimeFormat().resolvedOptions().timeZone || deviceZone;
+        } catch (_) {
+            // Keep the Lagos fallback if the browser does not expose its local zone.
+        }
+        targetZoneInput.value = deviceZone;
+
+        const availableZones = ["UTC", ...COMMON_ZONES];
+        try {
+            if (typeof Intl.supportedValuesOf === "function") {
+                availableZones.push(...Intl.supportedValuesOf("timeZone"));
+            }
+        } catch (_) {
+            // The common-zone list remains available on older browsers.
+        }
+        Array.from(new Set(availableZones)).forEach((zone) => {
+            const option = document.createElement("option");
+            option.value = zone;
+            const city = ZONE_LABELS[zone] || zone.split("/").pop().replace(/_/g, " ");
+            option.label = city + " — " + zone;
+            timeZoneOptions.appendChild(option);
+        });
+
+        let conversionState = null;
+        let countdownTimer = null;
+
+        function resolveTimeZone(value) {
+            const entered = String(value || "").trim();
+            if (!entered) throw new Error("Choose a time zone for both the deadline and the conversion.");
+            const aliasKey = entered.toLowerCase();
+            const zone = Object.prototype.hasOwnProperty.call(ZONE_ALIASES, aliasKey)
+                ? ZONE_ALIASES[aliasKey]
+                : entered;
+            try {
+                new Intl.DateTimeFormat("en-US", { timeZone: zone }).format(new Date());
+            } catch (_) {
+                throw new Error("Choose a time zone from the list, or type a city or IANA name such as Europe/London.");
+            }
+            return zone;
+        }
+
+        function parseWallTime(value) {
+            const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(value || "");
+            if (!match) throw new Error("Enter a valid deadline date and time.");
+            const parts = {
+                year: Number(match[1]), month: Number(match[2]), day: Number(match[3]),
+                hour: Number(match[4]), minute: Number(match[5]), second: 0,
+            };
+            if (parts.year < 1900 || parts.year > 9999 || parts.month < 1 || parts.month > 12 ||
+                parts.day < 1 || parts.day > 31 || parts.hour > 23 || parts.minute > 59) {
+                throw new Error("Enter a valid calendar date and time.");
+            }
+            const check = new Date(Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute));
+            if (check.getUTCFullYear() !== parts.year || check.getUTCMonth() !== parts.month - 1 ||
+                check.getUTCDate() !== parts.day) {
+                throw new Error("That date does not exist. Check the day and month.");
+            }
+            return parts;
+        }
+
+        function zonedParts(date, zone) {
+            const formatter = new Intl.DateTimeFormat("en-US-u-ca-gregory-nu-latn", {
+                timeZone: zone,
+                year: "numeric", month: "2-digit", day: "2-digit",
+                hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
+            });
+            const values = {};
+            formatter.formatToParts(date).forEach((part) => {
+                if (part.type !== "literal") values[part.type] = Number(part.value);
+            });
+            return {
+                year: values.year, month: values.month, day: values.day,
+                hour: values.hour, minute: values.minute, second: values.second,
+            };
+        }
+
+        function sameWallTime(left, right) {
+            return left.year === right.year && left.month === right.month && left.day === right.day &&
+                left.hour === right.hour && left.minute === right.minute && left.second === right.second;
+        }
+
+        function possibleInstants(parts, zone) {
+            const wallEpoch = Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second);
+            const offsets = new Set();
+            for (let hours = -48; hours <= 48; hours += 3) {
+                const probeEpoch = wallEpoch + hours * 60 * 60 * 1000;
+                const local = zonedParts(new Date(probeEpoch), zone);
+                const localAsUtc = Date.UTC(local.year, local.month - 1, local.day, local.hour, local.minute, local.second);
+                offsets.add(localAsUtc - probeEpoch);
+            }
+            const instants = [];
+            offsets.forEach((offset) => {
+                const candidate = wallEpoch - offset;
+                if (sameWallTime(zonedParts(new Date(candidate), zone), parts) && !instants.includes(candidate)) {
+                    instants.push(candidate);
+                }
+            });
+            return instants.sort((a, b) => a - b);
+        }
+
+        function zoneDisplayName(zone) {
+            const city = ZONE_LABELS[zone] || zone.split("/").pop().replace(/_/g, " ");
+            return city + " (" + zone + ")";
+        }
+
+        function formatZonedDate(date, zone) {
+            return new Intl.DateTimeFormat(undefined, {
+                timeZone: zone,
+                weekday: "short", year: "numeric", month: "short", day: "numeric",
+                hour: "numeric", minute: "2-digit", timeZoneName: "short",
+            }).format(date);
+        }
+
+        function plural(value, word) {
+            return value + " " + word + (value === 1 ? "" : "s");
+        }
+
+        function timeRemaining(deadline) {
+            const difference = deadline.getTime() - Date.now();
+            if (difference <= 0) return "This deadline has passed.";
+            const minutes = Math.ceil(difference / 60000);
+            const days = Math.floor(minutes / 1440);
+            const hours = Math.floor((minutes % 1440) / 60);
+            const remainder = minutes % 60;
+            return plural(days, "day") + ", " + plural(hours, "hour") + ", " + plural(remainder, "minute") + " remaining";
+        }
+
+        function renderSelectedInstant() {
+            if (!conversionState) return;
+            const selectedIndex = ambiguityChoice.value === "" ? 0 : Number(ambiguityChoice.value);
+            const timestamp = conversionState.instants[selectedIndex] || conversionState.instants[0];
+            const deadline = new Date(timestamp);
+            sourceLabel.textContent = "Deadline in " + zoneDisplayName(conversionState.sourceZone);
+            targetLabel.textContent = "Converted to " + zoneDisplayName(conversionState.targetZone);
+            deviceLabel.textContent = "Your device time (" + zoneDisplayName(deviceZone) + ")";
+            sourceValue.textContent = formatZonedDate(deadline, conversionState.sourceZone);
+            targetValue.textContent = formatZonedDate(deadline, conversionState.targetZone);
+            deviceValue.textContent = formatZonedDate(deadline, deviceZone);
+            utcValue.textContent = formatZonedDate(deadline, "UTC");
+            countdown.textContent = timeRemaining(deadline);
+            result.classList.remove("hidden");
+            downloadButton.disabled = false;
+            if (countdownTimer) clearInterval(countdownTimer);
+            countdownTimer = setInterval(() => {
+                if (conversionState) countdown.textContent = timeRemaining(new Date(
+                    conversionState.instants[ambiguityChoice.value === "" ? 0 : Number(ambiguityChoice.value)]
+                ));
+            }, 60000);
+        }
+
+        function invalidateConversion() {
+            conversionState = null;
+            error.textContent = "";
+            error.classList.add("hidden");
+            result.classList.add("hidden");
+            ambiguity.classList.add("hidden");
+            downloadButton.disabled = true;
+            if (countdownTimer) {
+                clearInterval(countdownTimer);
+                countdownTimer = null;
+            }
+        }
+
+        function convertDeadline() {
+            invalidateConversion();
+            try {
+                const wallTime = parseWallTime(dateInput.value);
+                const sourceZone = resolveTimeZone(sourceZoneInput.value);
+                const targetZone = resolveTimeZone(targetZoneInput.value);
+                sourceZoneInput.value = sourceZone;
+                targetZoneInput.value = targetZone;
+                const instants = possibleInstants(wallTime, sourceZone);
+                if (!instants.length) {
+                    throw new Error("That local time does not exist in this time zone because clocks change. Choose a different time.");
+                }
+                conversionState = { instants, sourceZone, targetZone };
+                ambiguityChoice.replaceChildren();
+                if (instants.length > 1) {
+                    ambiguity.classList.remove("hidden");
+                    instants.forEach((instant, index) => {
+                        const option = document.createElement("option");
+                        option.value = String(index);
+                        const occurrence = index === 0 ? "Earlier occurrence" :
+                            (index === instants.length - 1 ? "Later occurrence" : "Occurrence " + (index + 1));
+                        option.textContent = occurrence + " — " + formatZonedDate(new Date(instant), sourceZone);
+                        ambiguityChoice.appendChild(option);
+                    });
+                    ambiguityChoice.value = "0";
+                }
+                renderSelectedInstant();
+            } catch (e) {
+                conversionState = null;
+                error.textContent = e.message;
+                error.classList.remove("hidden");
+            }
+        }
+
+        function escapeIcsText(value) {
+            return String(value)
+                .replace(/\\/g, "\\\\")
+                .replace(/\r\n|\r|\n/g, "\\n")
+                .replace(/,/g, "\\,")
+                .replace(/;/g, "\\;");
+        }
+
+        function foldIcsLine(line) {
+            const encoder = new TextEncoder();
+            let output = "";
+            let current = "";
+            let byteCount = 0;
+            for (const character of line) {
+                const characterBytes = encoder.encode(character).length;
+                if (byteCount + characterBytes > 75) {
+                    output += current + "\r\n ";
+                    current = character;
+                    byteCount = 1 + characterBytes;
+                } else {
+                    current += character;
+                    byteCount += characterBytes;
+                }
+            }
+            return output + current;
+        }
+
+        function icsDate(date) {
+            return date.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
+        }
+
+        function downloadCalendarEvent() {
+            if (!conversionState) return;
+            const index = ambiguityChoice.value === "" ? 0 : Number(ambiguityChoice.value);
+            const deadline = new Date(conversionState.instants[index] || conversionState.instants[0]);
+            const eventName = titleInput.value.trim() || "Deadline";
+            const uid = "deadline-" + deadline.getTime() + "-" + Math.random().toString(36).slice(2) + "@local.radar.invalid";
+            const lines = [
+                "BEGIN:VCALENDAR",
+                "VERSION:2.0",
+                "PRODID:-//Radar//Deadline and Time Zone Converter//EN",
+                "CALSCALE:GREGORIAN",
+                "BEGIN:VEVENT",
+                "UID:" + uid,
+                "DTSTAMP:" + icsDate(new Date()),
+                "DTSTART:" + icsDate(deadline),
+                "DURATION:PT15M",
+                "SUMMARY:" + escapeIcsText(eventName),
+                "END:VEVENT",
+                "END:VCALENDAR",
+            ];
+            const contents = lines.map(foldIcsLine).join("\r\n") + "\r\n";
+            const file = new Blob([contents], { type: "text/calendar;charset=utf-8" });
+            const objectUrl = URL.createObjectURL(file);
+            const anchor = document.createElement("a");
+            anchor.href = objectUrl;
+            anchor.download = "deadline.ics";
+            document.body.appendChild(anchor);
+            anchor.click();
+            anchor.remove();
+            setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+        }
+
+        document.getElementById("deadline-convert").addEventListener("click", convertDeadline);
+        ambiguityChoice.addEventListener("change", renderSelectedInstant);
+        dateInput.addEventListener("input", invalidateConversion);
+        sourceZoneInput.addEventListener("input", invalidateConversion);
+        targetZoneInput.addEventListener("input", invalidateConversion);
+        downloadButton.addEventListener("click", downloadCalendarEvent);
+        document.getElementById("deadline-clear").addEventListener("click", () => {
+            dateInput.value = "";
+            sourceZoneInput.value = "Africa/Lagos";
+            targetZoneInput.value = deviceZone;
+            titleInput.value = "Deadline";
+            invalidateConversion();
+            dateInput.focus();
+        });
+    }
+
     // ---------- Dispatch ----------
     const RENDERERS = {
         base64: renderBase64,
@@ -1109,6 +1495,7 @@
         regex: renderRegex,
         "link-inspector": renderLinkInspector,
         "sensitive-info-scanner": renderSensitiveInfoScanner,
+        "deadline-time-zone": renderDeadlineTimeZone,
     };
 
     const fn = RENDERERS[toolId];

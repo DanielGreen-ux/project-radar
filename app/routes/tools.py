@@ -71,6 +71,20 @@ TOOLS = {
         "description": "Encode text to Base64, or decode Base64 back to plain text.",
         "keywords": ["encode", "decode", "text", "string", "binary"],
     },
+    "deadline-time-zone": {
+        "name": "Deadline & Time Zone Converter",
+        "icon": "🗓️",
+        "category": "conversions",
+        "description": (
+            "Convert a deadline between time zones, see how much time remains, and "
+            "download a calendar event. Defaults to Lagos time; no live service is used."
+        ),
+        "keywords": [
+            "deadline", "time zone", "timezone", "time converter", "local time",
+            "UTC", "calendar", "ICS", "time remaining", "meeting time",
+            "Africa/Lagos", "Lagos", "due date", "application deadline",
+        ],
+    },
     "url": {
         "name": "URL Encoder / Decoder",
         "icon": "🔗",

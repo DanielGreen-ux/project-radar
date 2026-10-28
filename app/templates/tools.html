@@ -26,7 +26,7 @@
                         type="search"
                         autocomplete="off"
                         spellcheck="false"
-                        placeholder="Try “privacy”, “link”, “password”, or “hash”"
+                        placeholder="Try “deadline”, “privacy”, “link”, or “password”"
                         class="flex-1 min-h-[44px] bg-radar-panel border border-radar-border rounded-md px-4 py-2.5 text-sm focus:border-radar-accent outline-none"
                     />
                     <button
@@ -81,6 +81,7 @@
                         {% if tool.slug == 'password' %}{{ icon_password(class="w-5 h-5") }}
                         {% elif tool.slug == 'link-inspector' %}{{ icon_external(class="w-5 h-5") }}
                         {% elif tool.slug == 'sensitive-info-scanner' %}{{ icon_shield(class="w-5 h-5") }}
+                        {% elif tool.slug == 'deadline-time-zone' %}{{ icon_timestamp(class="w-5 h-5") }}
                         {% elif tool.slug == 'base64' %}{{ icon_base64(class="w-5 h-5") }}
                         {% elif tool.slug == 'url' %}{{ icon_url(class="w-5 h-5") }}
                         {% elif tool.slug == 'hash' %}{{ icon_hash(class="w-5 h-5") }}

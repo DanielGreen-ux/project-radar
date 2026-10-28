@@ -254,6 +254,12 @@ async def run_browser_checks(base_url: str) -> int:
             )
             if privacy_results != ["sensitive-info-scanner"]:
                 raise AssertionError(f"Privacy search did not find the Sensitive Info Scanner: {privacy_results}")
+            await page.locator("#tool-search").fill("deadline")
+            deadline_results = await page.locator("[data-tool-card]:not([hidden])").evaluate_all(
+                "cards => cards.map(card => card.href.split('/').pop())"
+            )
+            if deadline_results != ["deadline-time-zone"]:
+                raise AssertionError(f"Deadline search did not find the converter: {deadline_results}")
             await page.locator("#tool-search-clear").click()
             if page.url != original_url:
                 raise AssertionError(f"Search/filter changed the page URL: {page.url}")
@@ -448,6 +454,63 @@ async def run_browser_checks(base_url: str) -> int:
                     cleared_value = await controls.nth(0).input_value()
                     if cleared_value or await result.is_visible():
                         raise AssertionError("Sensitive Info Scanner Clear did not reset its input and results")
+
+                elif slug == "deadline-time-zone":
+                    page_width = await page.evaluate(
+                        "() => ({page: document.documentElement.scrollWidth, viewport: window.innerWidth})"
+                    )
+                    if page_width["page"] > page_width["viewport"]:
+                        raise AssertionError(f"Deadline converter overflows at phone width: {page_width}")
+
+                    await controls.nth(0).fill("2027-02-01T12:00")
+                    await controls.nth(1).fill("Lagos")
+                    await controls.nth(2).fill("UTC")
+                    await controls.nth(3).fill("QA, deadline; review")
+                    await buttons.first.click()
+                    result = page.locator("#deadline-result")
+                    if not await result.is_visible():
+                        raise AssertionError("Deadline converter did not render a valid conversion")
+                    source_text = await page.locator("#deadline-source-value").inner_text()
+                    target_text = await page.locator("#deadline-target-value").inner_text()
+                    if "12:00" not in source_text or "11:00" not in target_text or "UTC" not in target_text:
+                        raise AssertionError(f"Deadline conversion returned unexpected times: {source_text!r}, {target_text!r}")
+
+                    async with page.expect_download() as download_info:
+                        await page.locator("#deadline-download").click()
+                    download = await download_info.value
+                    download_path = await download.path()
+                    if not download_path:
+                        raise AssertionError("Calendar export did not produce a downloadable file")
+                    calendar_text = Path(download_path).read_text(encoding="utf-8")
+                    if (
+                        "DTSTART:20270201T110000Z" not in calendar_text
+                        or r"SUMMARY:QA\, deadline\; review" not in calendar_text
+                        or "BEGIN:VCALENDAR" not in calendar_text
+                    ):
+                        raise AssertionError(f"Calendar export has unexpected contents: {calendar_text!r}")
+
+                    await controls.nth(0).fill("2026-11-01T01:30")
+                    await controls.nth(1).fill("America/New_York")
+                    await controls.nth(2).fill("UTC")
+                    await buttons.first.click()
+                    ambiguous_choice = page.locator("#deadline-ambiguity-choice")
+                    if not await page.locator("#deadline-ambiguity").is_visible():
+                        raise AssertionError("Deadline converter did not identify an ambiguous clock-change time")
+                    earlier_time = await page.locator("#deadline-target-value").inner_text()
+                    await ambiguous_choice.select_option("1")
+                    later_time = await page.locator("#deadline-target-value").inner_text()
+                    if "5:30" not in earlier_time or "6:30" not in later_time:
+                        raise AssertionError(f"DST occurrence choices were not converted distinctly: {earlier_time!r}, {later_time!r}")
+
+                    await controls.nth(0).fill("2027-03-14T02:30")
+                    await buttons.first.click()
+                    if await page.locator("#deadline-error").is_hidden() or await result.is_visible():
+                        raise AssertionError("Deadline converter should reject a nonexistent daylight-saving time")
+                    if "does not exist" not in await page.locator("#deadline-error").inner_text():
+                        raise AssertionError("Deadline converter did not explain the daylight-saving gap")
+                    await buttons.nth(2).click()
+                    if await controls.nth(0).input_value() or await result.is_visible():
+                        raise AssertionError("Deadline converter Clear did not reset its date and results")
 
                 attempts = await page.evaluate(
                     "() => window.__toolNetworkAttempts || []"

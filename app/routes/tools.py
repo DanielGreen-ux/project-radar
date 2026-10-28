@@ -64,6 +64,21 @@ TOOLS = {
             "before sharing", "scan text", "data leak",
         ],
     },
+    "message-offer-analyzer": {
+        "name": "Suspicious Message & Offer Analyzer",
+        "icon": "⚠️",
+        "category": "security",
+        "description": (
+            "Review a message for common pressure, payment, and secret-request warning signs. "
+            "It reports indicators only—not a scam verdict or source verification."
+        ),
+        "keywords": [
+            "suspicious message", "offer", "job offer", "grant", "scam message",
+            "phishing", "upfront fee", "registration fee", "guaranteed returns",
+            "OTP", "PIN", "gift card", "crypto", "WhatsApp", "Telegram",
+            "check an offer", "verify a message",
+        ],
+    },
     "base64": {
         "name": "Base64 Encoder / Decoder",
         "icon": "📄",

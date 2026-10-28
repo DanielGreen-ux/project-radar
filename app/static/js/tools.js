@@ -1484,6 +1484,198 @@
         });
     }
 
+    // ---------- Tool: Suspicious Message & Offer Analyzer ----------
+    function renderMessageOfferAnalyzer() {
+        root.innerHTML = `
+            <div class="space-y-4">
+                <div>
+                    <label for="message-offer-input" class="block text-xs text-radar-muted mb-1">Paste a message or offer to review</label>
+                    <textarea id="message-offer-input" rows="9" maxlength="30000" class="${TEXTAREA}" placeholder="Paste text from an email, chat, job, grant, or reward offer..." aria-describedby="message-offer-help" spellcheck="false"></textarea>
+                    <p id="message-offer-help" class="text-xs text-radar-muted mt-1">Up to 30,000 characters. Results show warning types and line numbers, not excerpts.</p>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <button id="message-offer-analyze" type="button" class="${BTN_PRIMARY}">Review message locally</button>
+                    <button id="message-offer-clear" type="button" class="${BTN_GHOST}">Clear</button>
+                </div>
+                <p class="text-xs text-radar-muted">The review runs in this browser. Radar does not receive or save the text. Links are never opened or checked; use Link Inspector to review a URL locally.</p>
+                <div id="message-offer-error" class="hidden text-xs text-red-400" role="alert"></div>
+                <div id="message-offer-result" class="hidden space-y-3" aria-live="polite">
+                    <div id="message-offer-summary" class="rounded-md border border-radar-border bg-radar-bg p-3 text-sm"></div>
+                    <section>
+                        <h2 class="text-sm font-semibold text-radar-text mb-2">Possible warning signs</h2>
+                        <div id="message-offer-findings" class="space-y-2"></div>
+                    </section>
+                    <p class="text-xs text-radar-muted">These pattern matches are not proof of fraud. Genuine messages can contain some of these phrases, and scams may use different wording. Verify the sender using contact details you find independently—not only details in the message.</p>
+                </div>
+            </div>
+        `;
+
+        const MAX_TEXT_LENGTH = 30000;
+        const input = document.getElementById("message-offer-input");
+        const error = document.getElementById("message-offer-error");
+        const result = document.getElementById("message-offer-result");
+        const summary = document.getElementById("message-offer-summary");
+        const findingsOutput = document.getElementById("message-offer-findings");
+
+        const CATEGORIES = [
+            {
+                label: "Asks for a fee or payment before a job, reward, or withdrawal",
+                patterns: [
+                    /\b(?:registration|processing|activation|withdrawal|verification|application|release|training|security)\s+fees?\b/gi,
+                    /\b(?:up[\s-]?front|advance)\s+(?:payments?|fees?|deposits?)\b/gi,
+                    /\bpay\s+(?:first|in\s+advance|to\s+(?:apply|receive|claim|unlock|release|withdraw))\b/gi,
+                    /\b(?:deposit|send|transfer)\s+(?:a\s+)?(?:fee|payment|money|funds)\s+to\s+(?:receive|claim|unlock|release|withdraw)\b/gi,
+                ],
+            },
+            {
+                label: "Promises guaranteed returns or fast earnings",
+                patterns: [
+                    /\b(?:guaranteed|risk[-\s]?free)\s+(?:(?:daily|weekly|monthly|high)\s+)?(?:profits?|returns?|earnings?|income|salary|payments?)\b/gi,
+                    /\b100\s*%\s+(?:guaranteed|profits?|returns?|income)\b/gi,
+                    /\b(?:double|triple)\s+(?:your\s+)?(?:money|investment)\b/gi,
+                    /\bearn\s+(?:up\s+to\s+)?(?:[$€£₦]\s*)?\d[\d,.]*\s+(?:a|per)\s+(?:day|week|month)\b/gi,
+                ],
+            },
+            {
+                label: "Uses pressure or urgency",
+                patterns: [
+                    /\b(?:act\s+now|limited[\s-]+time|today\s+only|last\s+chance|offer\s+expires?|urgent(?:ly)?|hurry|immediately|right\s+away|before\s+it(?:'s|’s)\s+too\s+late)\b/gi,
+                ],
+            },
+            {
+                label: "Requests passwords, one-time codes, or wallet secrets",
+                filter: isProtectiveSecretAdvice,
+                patterns: [
+                    /\b(?:share|send|provide|enter|reply\s+with|give|tell|submit)\s+(?:me\s+)?(?:your\s+)?(?:passwords?|passcodes?|pins?|otps?|one[-\s]?time\s+(?:password|code|passcode)s?|verification\s+codes?|security\s+codes?|seed\s+phrases?|recovery\s+phrases?|private\s+keys?|wallet\s+phrases?)\b/gi,
+                    /\b(?:we|i|our\s+(?:team|agent)|the\s+agent)\s+(?:need|needs|require|requires|request|requests)\s+(?:you\s+to\s+)?(?:send|share|provide|enter)\s+(?:your\s+)?(?:passwords?|passcodes?|pins?|otps?|one[-\s]?time\s+(?:password|code|passcode)s?|verification\s+codes?|security\s+codes?|seed\s+phrases?|recovery\s+phrases?|private\s+keys?|wallet\s+phrases?)\b/gi,
+                ],
+            },
+            {
+                label: "Suggests gift cards, crypto, or another hard-to-reverse payment",
+                patterns: [
+                    /\b(?:pay|send|transfer|deposit|buy|purchase|use)\b(?:\s+\w+){0,4}\s+\b(?:gift[\s-]*cards?|bitcoin|crypto(?:currency)?|usdt|wire\s+transfers?|western\s+union|moneygram)\b/gi,
+                    /\b(?:gift[\s-]*cards?|bitcoin|crypto(?:currency)?|usdt|wire\s+transfers?|western\s+union|moneygram)\b[^\n.!?]{0,40}\b(?:payment|pay|send|transfer|deposit)\b/gi,
+                ],
+            },
+            {
+                label: "Pushes the conversation to private messaging",
+                patterns: [
+                    /\b(?:move|take)\s+(?:the\s+)?(?:conversation|chat|discussion)\s+(?:to|over\s+to)\s+(?:whatsapp|telegram|signal)\b/gi,
+                    /\b(?:whatsapp|telegram|signal)\s+(?:only|me\s+only)\b/gi,
+                    /\bmessage\s+me\s+on\s+(?:whatsapp|telegram|signal)\b/gi,
+                    /\bcontact\s+me\s+(?:only\s+)?on\s+(?:whatsapp|telegram|signal)\b/gi,
+                ],
+            },
+        ];
+
+        function isProtectiveSecretAdvice(text, match) {
+            const prefix = text.slice(Math.max(0, match.index - 40), match.index);
+            return /\b(?:never|do\s+not|don't|cannot|can't)\s+(?:ever\s+)?$/i.test(prefix);
+        }
+
+        function lineStartsFor(text) {
+            const starts = [0];
+            for (let i = 0; i < text.length; i += 1) {
+                if (text.charCodeAt(i) === 10) starts.push(i + 1);
+            }
+            return starts;
+        }
+
+        function lineNumberAt(index, lineStarts) {
+            let low = 0;
+            let high = lineStarts.length;
+            while (low < high) {
+                const middle = (low + high) >> 1;
+                if (lineStarts[middle] <= index) low = middle + 1;
+                else high = middle;
+            }
+            return low;
+        }
+
+        function scanMessage(text) {
+            const lineStarts = lineStartsFor(text);
+            return CATEGORIES.map((category) => {
+                const matches = [];
+                category.patterns.forEach((pattern) => {
+                    pattern.lastIndex = 0;
+                    let match;
+                    while ((match = pattern.exec(text)) !== null) {
+                        if (category.filter && category.filter(text, match)) continue;
+                        const start = match.index;
+                        const end = start + match[0].length;
+                        if (!matches.some((item) => start < item.end && end > item.start)) {
+                            matches.push({ start, end, line: lineNumberAt(start, lineStarts) });
+                        }
+                        if (match[0].length === 0) pattern.lastIndex += 1;
+                    }
+                });
+                return { label: category.label, matches };
+            }).filter((category) => category.matches.length > 0);
+        }
+
+        function displayFindings(active) {
+            findingsOutput.replaceChildren();
+            const total = active.reduce((sum, category) => sum + category.matches.length, 0);
+            if (!total) {
+                summary.textContent = "No listed warning signs found. This does not verify the message or prove that the offer is trustworthy.";
+                summary.className = "rounded-md border border-radar-border bg-radar-bg p-3 text-sm text-radar-muted";
+                result.classList.remove("hidden");
+                return;
+            }
+
+            summary.textContent = total + " possible signal" + (total === 1 ? "" : "s") +
+                " across " + active.length + " type" + (active.length === 1 ? "" : "s") +
+                ". This is not a scam verdict.";
+            summary.className = "rounded-md border border-amber-400/40 bg-amber-400/5 p-3 text-sm font-medium text-amber-200";
+            active.forEach((category) => {
+                const card = document.createElement("div");
+                card.className = "rounded-md border border-radar-border bg-radar-bg p-3";
+                const title = document.createElement("p");
+                title.className = "text-sm font-semibold text-radar-text";
+                title.textContent = category.label + " — " + category.matches.length +
+                    " possible match" + (category.matches.length === 1 ? "" : "es");
+                const lines = Array.from(new Set(category.matches.map((item) => item.line))).sort((a, b) => a - b);
+                const shownLines = lines.slice(0, 8).join(", ");
+                const moreLines = lines.length > 8 ? ", and " + (lines.length - 8) + " more" : "";
+                const detail = document.createElement("p");
+                detail.className = "text-xs text-radar-muted mt-1";
+                detail.textContent = "Line" + (lines.length === 1 ? " " : "s ") + shownLines + moreLines;
+                card.append(title, detail);
+                findingsOutput.appendChild(card);
+            });
+            result.classList.remove("hidden");
+        }
+
+        function hideMessages() {
+            error.textContent = "";
+            error.classList.add("hidden");
+            result.classList.add("hidden");
+        }
+
+        document.getElementById("message-offer-analyze").addEventListener("click", () => {
+            hideMessages();
+            const text = input.value;
+            if (!text.trim()) {
+                error.textContent = "Paste or type a message to review.";
+                error.classList.remove("hidden");
+                return;
+            }
+            if (text.length > MAX_TEXT_LENGTH) {
+                error.textContent = "This tool reviews up to 30,000 characters. Split longer text into smaller sections.";
+                error.classList.remove("hidden");
+                return;
+            }
+            displayFindings(scanMessage(text));
+        });
+
+        input.addEventListener("input", hideMessages);
+        document.getElementById("message-offer-clear").addEventListener("click", () => {
+            input.value = "";
+            hideMessages();
+            input.focus();
+        });
+    }
+
     // ---------- Dispatch ----------
     const RENDERERS = {
         base64: renderBase64,
@@ -1496,6 +1688,7 @@
         "link-inspector": renderLinkInspector,
         "sensitive-info-scanner": renderSensitiveInfoScanner,
         "deadline-time-zone": renderDeadlineTimeZone,
+        "message-offer-analyzer": renderMessageOfferAnalyzer,
     };
 
     const fn = RENDERERS[toolId];

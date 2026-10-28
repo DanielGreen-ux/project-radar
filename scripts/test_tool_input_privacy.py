@@ -185,7 +185,10 @@ async def run_browser_checks(base_url: str) -> int:
                 raise AssertionError(f"No HTTP response for {route_name}")
             csp = response.headers.get("content-security-policy", "")
             if "connect-src 'self'" not in csp:
-                raise AssertionError(f"Missing connect-src 'self' on {route_name}: {csp!r}")
+                raise AssertionError(
+                    f"Missing connect-src 'self' on {route_name}: status={response.status}, "
+                    f"url={response.url}, content_type={response.headers.get('content-type')!r}, csp={csp!r}"
+                )
             if "worker-src 'self'" not in csp:
                 raise AssertionError(f"Missing worker-src 'self' on {route_name}: {csp!r}")
             if "form-action 'self'" not in csp:
@@ -260,6 +263,12 @@ async def run_browser_checks(base_url: str) -> int:
             )
             if deadline_results != ["deadline-time-zone"]:
                 raise AssertionError(f"Deadline search did not find the converter: {deadline_results}")
+            await page.locator("#tool-search").fill("offer")
+            offer_results = await page.locator("[data-tool-card]:not([hidden])").evaluate_all(
+                "cards => cards.map(card => card.href.split('/').pop())"
+            )
+            if offer_results != ["message-offer-analyzer"]:
+                raise AssertionError(f"Offer search did not find the message analyzer: {offer_results}")
             await page.locator("#tool-search-clear").click()
             if page.url != original_url:
                 raise AssertionError(f"Search/filter changed the page URL: {page.url}")
@@ -455,6 +464,74 @@ async def run_browser_checks(base_url: str) -> int:
                     if cleared_value or await result.is_visible():
                         raise AssertionError("Sensitive Info Scanner Clear did not reset its input and results")
 
+                elif slug == "message-offer-analyzer":
+                    page_width = await page.evaluate(
+                        "() => ({page: document.documentElement.scrollWidth, viewport: window.innerWidth})"
+                    )
+                    if page_width["page"] > page_width["viewport"]:
+                        raise AssertionError(f"Message analyzer overflows at phone width: {page_width}")
+
+                    sample = "\n".join([
+                        "Act now: limited time, the offer expires today.",
+                        "Pay a registration fee before we release your reward.",
+                        "Guaranteed daily returns are waiting for you.",
+                        "Send your OTP to our agent.",
+                        "Buy gift cards to unlock your earnings.",
+                        "Move the conversation to Telegram.",
+                        "Remember, never share your password or recovery phrase.",
+                    ])
+                    await controls.nth(0).fill(sample)
+                    await buttons.first.click()
+                    result = page.locator("#message-offer-result")
+                    if not await result.is_visible():
+                        raise AssertionError("Message analyzer did not render its local results")
+                    details = await result.inner_text()
+                    expected_indicators = (
+                        "Uses pressure or urgency",
+                        "Asks for a fee or payment before a job, reward, or withdrawal",
+                        "Promises guaranteed returns or fast earnings",
+                        "Requests passwords, one-time codes, or wallet secrets",
+                        "Suggests gift cards, crypto, or another hard-to-reverse payment",
+                        "Pushes the conversation to private messaging",
+                    )
+                    for indicator in expected_indicators:
+                        if indicator not in details:
+                            raise AssertionError(f"Message analyzer missed {indicator!r}: {details}")
+                    if "This is not a scam verdict" not in details:
+                        raise AssertionError("Message analyzer should explicitly avoid a scam verdict")
+                    secret_category = page.locator("#message-offer-findings > div").filter(
+                        has_text="Requests passwords, one-time codes, or wallet secrets"
+                    )
+                    secret_details = await secret_category.inner_text()
+                    if "Line 4" not in secret_details or "Line 7" in secret_details:
+                        raise AssertionError(
+                            "The analyzer should flag a direct OTP request but ignore protective advice: "
+                            f"{secret_details}"
+                        )
+                    for phrase in (
+                        "Act now: limited time",
+                        "Pay a registration fee before we release",
+                        "Guaranteed daily returns are waiting",
+                        "Send your OTP to our agent",
+                        "Remember, never share your password",
+                        "Move the conversation to Telegram",
+                    ):
+                        if phrase in details:
+                            raise AssertionError("Message analyzer echoed pasted message text in its results")
+
+                    await controls.nth(0).fill(
+                        "We offer a 10% discount this month. Please read the terms and contact our office."
+                    )
+                    await buttons.first.click()
+                    if "No listed warning signs found" not in await result.inner_text():
+                        raise AssertionError("Message analyzer did not show a neutral no-pattern result")
+                    await buttons.nth(1).click()
+                    if await controls.nth(0).input_value() or await result.is_visible():
+                        raise AssertionError("Message analyzer Clear did not reset its input and results")
+                    await buttons.first.click()
+                    if not await page.locator("#message-offer-error").is_visible():
+                        raise AssertionError("Message analyzer should ask for input when submitted empty")
+
                 elif slug == "deadline-time-zone":
                     page_width = await page.evaluate(
                         "() => ({page: document.documentElement.scrollWidth, viewport: window.innerWidth})"
@@ -580,6 +657,12 @@ def main() -> None:
         try:
             wait_for_server(process, base_url, server_log)
             checked = asyncio.run(run_browser_checks(base_url))
+        except Exception:
+            server_log.seek(0)
+            output = server_log.read().decode("utf-8", errors="replace")
+            if output.strip():
+                print("QA server log:\n" + output, file=sys.stderr)
+            raise
         finally:
             if process.poll() is None:
                 process.terminate()

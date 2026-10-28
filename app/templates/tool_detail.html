@@ -3,7 +3,7 @@
 {% block title %}{{ tool.name }} — Radar Toolbox{% endblock %}
 
 {% block content %}
-{% from "_icons.html" import icon_password, icon_base64, icon_url, icon_hash, icon_uuid, icon_timestamp, icon_regex, icon_external, icon_shield, icon_alert %}
+{% from "_icons.html" import icon_password, icon_base64, icon_url, icon_hash, icon_uuid, icon_timestamp, icon_regex, icon_external, icon_shield, icon_alert, icon_banknote %}
 <section class="max-w-4xl mx-auto">
     <!-- Back link -->
     <div class="mb-6">
@@ -20,6 +20,7 @@
                 {% elif slug == 'link-inspector' %}{{ icon_external(class="w-6 h-6") }}
                 {% elif slug == 'message-offer-analyzer' %}{{ icon_alert(class="w-6 h-6") }}
                 {% elif slug == 'screenshot-redactor' %}{{ icon_shield(class="w-6 h-6") }}
+                {% elif slug == 'earnings-net-return-calculator' %}{{ icon_banknote(class="w-6 h-6") }}
                 {% elif slug == 'sensitive-info-scanner' %}{{ icon_shield(class="w-6 h-6") }}
                 {% elif slug == 'deadline-time-zone' %}{{ icon_timestamp(class="w-6 h-6") }}
                 {% elif slug == 'base64' %}{{ icon_base64(class="w-6 h-6") }}

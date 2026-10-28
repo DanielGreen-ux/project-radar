@@ -1946,6 +1946,201 @@
         document.getElementById("screenshot-redactor-reset").addEventListener("click", resetImage);
     }
 
+    // ---------- Tool: Earnings & Net Return Calculator ----------
+    function renderEarningsNetReturnCalculator() {
+        root.innerHTML = `
+            <div class="space-y-4">
+                <p class="text-xs text-radar-muted">Enter amounts in one unit, such as NGN or USD. This calculator does not convert currencies or predict whether you will be paid.</p>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label for="earnings-gross" class="block text-xs text-radar-muted mb-1">Expected gross payout</label>
+                        <input id="earnings-gross" type="number" min="0" max="1000000000" step="0.01" inputmode="decimal" class="${FIELD}" placeholder="e.g., 50000" />
+                    </div>
+                    <div>
+                        <label for="earnings-currency" class="block text-xs text-radar-muted mb-1">Currency or unit label</label>
+                        <input id="earnings-currency" type="text" maxlength="8" class="${FIELD}" value="NGN" aria-describedby="earnings-currency-help" />
+                        <p id="earnings-currency-help" class="text-xs text-radar-muted mt-1">Label only; no exchange-rate lookup.</p>
+                    </div>
+                    <div>
+                        <label for="earnings-upfront" class="block text-xs text-radar-muted mb-1">Up-front fees</label>
+                        <input id="earnings-upfront" type="number" min="0" max="1000000000" step="0.01" inputmode="decimal" class="${FIELD}" value="0" />
+                    </div>
+                    <div>
+                        <label for="earnings-other-costs" class="block text-xs text-radar-muted mb-1">Other costs</label>
+                        <input id="earnings-other-costs" type="number" min="0" max="1000000000" step="0.01" inputmode="decimal" class="${FIELD}" value="0" aria-describedby="earnings-costs-help" />
+                        <p id="earnings-costs-help" class="text-xs text-radar-muted mt-1">For example, data, transport, or withdrawal charges.</p>
+                    </div>
+                    <div>
+<label for="earnings-hours" class="block text-xs text-radar-muted mb-1">Time required (whole hours)</label>
+                        <input id="earnings-hours" type="number" min="0" max="100000" step="1" inputmode="numeric" class="${FIELD}" placeholder="e.g., 12" />
+                    </div>
+                    <div>
+                        <label for="earnings-minutes" class="block text-xs text-radar-muted mb-1">Additional minutes</label>
+                        <input id="earnings-minutes" type="number" min="0" max="59" step="1" inputmode="numeric" class="${FIELD}" value="0" />
+                    </div>
+                    <div class="sm:col-span-2">
+                        <label for="earnings-target-rate" class="block text-xs text-radar-muted mb-1">Target minimum hourly rate <span class="text-radar-muted">(optional)</span></label>
+                        <input id="earnings-target-rate" type="number" min="0" max="1000000000" step="0.01" inputmode="decimal" class="${FIELD}" placeholder="Enter a rate to calculate the payout needed to meet it" />
+                    </div>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <button id="earnings-calculate" type="button" class="${BTN_PRIMARY}">Calculate</button>
+                    <button id="earnings-clear" type="button" class="${BTN_GHOST}">Clear</button>
+                </div>
+                <div id="earnings-error" class="hidden text-xs text-red-400" role="alert"></div>
+                <section id="earnings-result" class="hidden space-y-3" aria-live="polite">
+                    <h2 class="text-sm font-semibold text-radar-text">Estimate from your inputs</h2>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div class="rounded-md border border-radar-border bg-radar-bg p-3">
+                            <p class="text-xs text-radar-muted">Gross payout</p>
+                            <p id="earnings-gross-output" class="text-sm font-semibold text-radar-text mt-1"></p>
+                        </div>
+                        <div class="rounded-md border border-radar-border bg-radar-bg p-3">
+                            <p class="text-xs text-radar-muted">Total fees and costs</p>
+                            <p id="earnings-costs-output" class="text-sm font-semibold text-radar-text mt-1"></p>
+                        </div>
+                        <div class="rounded-md border border-radar-border bg-radar-bg p-3">
+                            <p class="text-xs text-radar-muted">Net after costs</p>
+                            <p id="earnings-net-output" class="text-sm font-semibold text-radar-text mt-1"></p>
+                            <p id="earnings-net-note" class="text-xs text-radar-muted mt-1"></p>
+                        </div>
+                        <div class="rounded-md border border-radar-border bg-radar-bg p-3">
+                            <p class="text-xs text-radar-muted">Effective hourly rate</p>
+                            <p id="earnings-hourly-output" class="text-sm font-semibold text-radar-text mt-1"></p>
+                        </div>
+                    </div>
+                    <p id="earnings-time-output" class="text-xs text-radar-muted"></p>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div class="rounded-md border border-radar-border bg-radar-bg p-3">
+                            <p class="text-xs text-radar-muted">Zero-net break-even payout</p>
+                            <p id="earnings-breakeven-output" class="text-sm font-semibold text-radar-text mt-1"></p>
+                            <p class="text-xs text-radar-muted mt-1">Covers entered costs only; it does not pay for your time.</p>
+                        </div>
+                        <div id="earnings-target-card" class="hidden rounded-md border border-radar-border bg-radar-bg p-3">
+                            <p class="text-xs text-radar-muted">Payout needed for your target hourly rate</p>
+                            <p id="earnings-target-output" class="text-sm font-semibold text-radar-text mt-1"></p>
+                        </div>
+                    </div>
+                    <div class="rounded-md border border-radar-border bg-radar-bg p-3 text-xs text-radar-muted">
+                        <p class="font-semibold text-radar-text mb-1">Formulas</p>
+                        <p>Net = gross payout − up-front fees − other costs.</p>
+                        <p>Effective hourly rate = net ÷ total hours.</p>
+                        <p>Zero-net break-even = total costs. Target payout = total costs + target hourly rate × total hours.</p>
+                    </div>
+                </section>
+                <p class="text-xs text-radar-muted">This is arithmetic, not a legitimacy or payment guarantee. A result cannot verify a job, grant, reward, or sender. Check fees and terms independently before paying or sharing sensitive information.</p>
+            </div>
+        `;
+
+        const amountLimit = 1_000_000_000;
+        const hoursLimit = 100_000;
+        const grossInput = document.getElementById("earnings-gross");
+        const currencyInput = document.getElementById("earnings-currency");
+        const upfrontInput = document.getElementById("earnings-upfront");
+        const otherCostsInput = document.getElementById("earnings-other-costs");
+        const hoursInput = document.getElementById("earnings-hours");
+        const minutesInput = document.getElementById("earnings-minutes");
+        const targetRateInput = document.getElementById("earnings-target-rate");
+        const error = document.getElementById("earnings-error");
+        const result = document.getElementById("earnings-result");
+        const targetCard = document.getElementById("earnings-target-card");
+        const numberFormat = new Intl.NumberFormat("en-US", {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+        });
+
+        function readAmount(input, label, required = false, limit = amountLimit) {
+            const raw = input.value.trim();
+            if (!raw) {
+                if (required) throw new Error("Enter the " + label + ".");
+                return null;
+            }
+            const value = Number(raw);
+            if (!Number.isFinite(value) || value < 0 || value > limit) {
+                throw new Error(label + " must be a number from 0 to " + numberFormat.format(limit) + ".");
+            }
+            return value;
+        }
+
+        function formatMoney(amount, unit) {
+            return unit + " " + numberFormat.format(amount);
+        }
+
+        function hideMessages() {
+            error.textContent = "";
+            error.classList.add("hidden");
+            result.classList.add("hidden");
+        }
+
+        function calculate() {
+            hideMessages();
+            targetCard.classList.add("hidden");
+            try {
+                const gross = readAmount(grossInput, "expected gross payout", true);
+                const upfront = readAmount(upfrontInput, "up-front fees") || 0;
+                const otherCosts = readAmount(otherCostsInput, "other costs") || 0;
+                const hours = readAmount(hoursInput, "hours", false, hoursLimit) || 0;
+                const minutes = readAmount(minutesInput, "additional minutes", false, 59) || 0;
+                const targetRate = readAmount(targetRateInput, "target hourly rate");
+                const unit = currencyInput.value.trim().toUpperCase();
+                if (!/^[A-Z0-9]{1,8}$/.test(unit)) {
+                    throw new Error("Use a short currency or unit label such as NGN, USD, or USDT.");
+                }
+                if (!Number.isInteger(hours)) {
+                    throw new Error("Hours must be a whole number; use the minutes field for partial hours.");
+                }
+                if (!Number.isInteger(minutes)) {
+                    throw new Error("Additional minutes must be a whole number from 0 to 59.");
+                }
+                const totalHours = hours + minutes / 60;
+                if (totalHours <= 0) {
+                    throw new Error("Enter a time greater than zero to calculate an hourly rate.");
+                }
+
+                currencyInput.value = unit;
+                const totalCosts = upfront + otherCosts;
+                const net = gross - totalCosts;
+                const hourlyRate = net / totalHours;
+                document.getElementById("earnings-gross-output").textContent = formatMoney(gross, unit);
+                document.getElementById("earnings-costs-output").textContent = formatMoney(totalCosts, unit);
+                document.getElementById("earnings-net-output").textContent = formatMoney(net, unit);
+                document.getElementById("earnings-net-note").textContent = net < 0
+                    ? "Entered costs exceed the payout by " + formatMoney(Math.abs(net), unit) + "."
+                    : "Based only on the values you entered.";
+                document.getElementById("earnings-hourly-output").textContent = formatMoney(hourlyRate, unit) + " per hour";
+                document.getElementById("earnings-time-output").textContent =
+                    "Time entered: " + numberFormat.format(hours) + " hours and " + numberFormat.format(minutes) + " minutes (" +
+                    numberFormat.format(totalHours) + " hours total).";
+                document.getElementById("earnings-breakeven-output").textContent = formatMoney(totalCosts, unit);
+                if (targetRate !== null) {
+                    document.getElementById("earnings-target-output").textContent =
+                        formatMoney(totalCosts + targetRate * totalHours, unit);
+                    targetCard.classList.remove("hidden");
+                }
+                result.classList.remove("hidden");
+            } catch (exception) {
+                error.textContent = exception.message;
+                error.classList.remove("hidden");
+            }
+        }
+
+        document.getElementById("earnings-calculate").addEventListener("click", calculate);
+        [grossInput, currencyInput, upfrontInput, otherCostsInput, hoursInput, minutesInput, targetRateInput]
+            .forEach((input) => input.addEventListener("input", hideMessages));
+        document.getElementById("earnings-clear").addEventListener("click", () => {
+            grossInput.value = "";
+            currencyInput.value = "NGN";
+            upfrontInput.value = "0";
+            otherCostsInput.value = "0";
+            hoursInput.value = "";
+            minutesInput.value = "0";
+            targetRateInput.value = "";
+            hideMessages();
+            targetCard.classList.add("hidden");
+            grossInput.focus();
+        });
+    }
+
     // ---------- Dispatch ----------
     const RENDERERS = {
         base64: renderBase64,
@@ -1960,6 +2155,7 @@
         "deadline-time-zone": renderDeadlineTimeZone,
         "message-offer-analyzer": renderMessageOfferAnalyzer,
         "screenshot-redactor": renderScreenshotRedactor,
+        "earnings-net-return-calculator": renderEarningsNetReturnCalculator,
     };
 
     const fn = RENDERERS[toolId];

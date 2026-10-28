@@ -93,6 +93,20 @@ TOOLS = {
             "mask screenshot", "redact a photo",
         ],
     },
+    "earnings-net-return-calculator": {
+        "name": "Earnings & Net Return Calculator",
+        "icon": "💰",
+        "category": "opportunity_research",
+        "description": (
+            "Estimate net payout after fees, effective hourly rate, and break-even amounts from your own inputs. "
+            "No live exchange rates or earnings predictions."
+        ),
+        "keywords": [
+            "earnings", "net return", "payout calculator", "take-home pay", "after fees",
+            "task pay", "hourly rate", "effective hourly", "break-even", "job costs",
+            "reward costs", "commission", "application fee", "withdrawal fee",
+        ],
+    },
     "base64": {
         "name": "Base64 Encoder / Decoder",
         "icon": "📄",
@@ -156,6 +170,7 @@ CATEGORIES = [
     ("all", "All Tools"),
     ("security", "Security & Safety"),
     ("conversions", "Converters"),
+    ("opportunity_research", "Opportunity Research"),
     ("developer", "Developer Utilities"),
 ]
 CATEGORY_LABELS = {slug: label for slug, label in CATEGORIES}

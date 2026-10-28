@@ -308,7 +308,26 @@ async def run_browser_checks(base_url: str) -> int:
             )
             if offer_results != ["message-offer-analyzer"]:
                 raise AssertionError(f"Offer search did not find the message analyzer: {offer_results}")
+            await page.locator("#tool-search").fill("screenshot")
+            screenshot_results = await page.locator("[data-tool-card]:not([hidden])").evaluate_all(
+                "cards => cards.map(card => card.href.split('/').pop())"
+            )
+            if screenshot_results != ["screenshot-redactor"]:
+                raise AssertionError(f"Screenshot search did not find the redactor: {screenshot_results}")
+            await page.locator("#tool-search").fill("earnings")
+            earnings_results = await page.locator("[data-tool-card]:not([hidden])").evaluate_all(
+                "cards => cards.map(card => card.href.split('/').pop())"
+            )
+            if earnings_results != ["earnings-net-return-calculator"]:
+                raise AssertionError(f"Earnings search did not find the net return calculator: {earnings_results}")
             await page.locator("#tool-search-clear").click()
+            await page.locator('[data-tool-category="opportunity_research"]').click()
+            opportunity_tools = await page.locator("[data-tool-card]:not([hidden])").evaluate_all(
+                "cards => cards.map(card => card.href.split('/').pop())"
+            )
+            if opportunity_tools != ["earnings-net-return-calculator"]:
+                raise AssertionError(f"Opportunity Research category returned {opportunity_tools}")
+            await page.locator('[data-tool-category="all"]').click()
             if page.url != original_url:
                 raise AssertionError(f"Search/filter changed the page URL: {page.url}")
             await page.wait_for_timeout(150)
@@ -680,6 +699,67 @@ async def run_browser_checks(base_url: str) -> int:
                     await page.locator("#screenshot-redactor-reset").click()
                     if await page.locator("#screenshot-redactor-editor").is_visible():
                         raise AssertionError("Choose another image did not clear the current preview")
+
+                elif slug == "earnings-net-return-calculator":
+                    page_width = await page.evaluate(
+                        "() => ({page: document.documentElement.scrollWidth, viewport: window.innerWidth})"
+                    )
+                    if page_width["page"] > page_width["viewport"]:
+                        raise AssertionError(f"Earnings calculator overflows at phone width: {page_width}")
+
+                    await page.locator("#earnings-gross").fill("50000")
+                    await page.locator("#earnings-currency").fill("NGN")
+                    await page.locator("#earnings-upfront").fill("5000")
+                    await page.locator("#earnings-other-costs").fill("2000")
+                    await page.locator("#earnings-hours").fill("12")
+                    await page.locator("#earnings-minutes").fill("30")
+                    await page.locator("#earnings-target-rate").fill("4000")
+                    await page.locator("#earnings-calculate").click()
+                    result = page.locator("#earnings-result")
+                    if not await result.is_visible():
+                        raise AssertionError("Earnings calculator did not render its estimate")
+                    details = await result.inner_text()
+                    for expected in (
+                        "NGN 50,000.00",
+                        "NGN 7,000.00",
+                        "NGN 43,000.00",
+                        "NGN 3,440.00 per hour",
+                        "NGN 57,000.00",
+                        "zero-net break-even = total costs",
+                    ):
+                        if expected.lower() not in details.lower():
+                            raise AssertionError(f"Earnings calculator missed {expected!r}: {details}")
+                    if not await page.locator("#earnings-target-card").is_visible():
+                        raise AssertionError("Entering a target hourly rate did not show the target payout")
+
+                    await page.locator("#earnings-gross").fill("5000")
+                    await page.locator("#earnings-upfront").fill("6000")
+                    await page.locator("#earnings-other-costs").fill("0")
+                    await page.locator("#earnings-hours").fill("2")
+                    await page.locator("#earnings-minutes").fill("0")
+                    await page.locator("#earnings-target-rate").fill("")
+                    await page.locator("#earnings-calculate").click()
+                    negative_details = await result.inner_text()
+                    if "NGN -1,000.00" not in negative_details or "NGN -500.00 per hour" not in negative_details:
+                        raise AssertionError(f"Earnings calculator did not represent a negative net result: {negative_details}")
+                    if await page.locator("#earnings-target-card").is_visible():
+                        raise AssertionError("Target payout should be hidden when no target hourly rate is supplied")
+
+                    await page.locator("#earnings-hours").fill("1.5")
+                    await page.locator("#earnings-minutes").fill("0")
+                    await page.locator("#earnings-calculate").click()
+                    if "whole number" not in await page.locator("#earnings-error").inner_text():
+                        raise AssertionError("Earnings calculator should direct partial hours to the minutes field")
+                    await page.locator("#earnings-hours").fill("0")
+                    await page.locator("#earnings-calculate").click()
+                    if not await page.locator("#earnings-error").is_visible() or await result.is_visible():
+                        raise AssertionError("Earnings calculator should require time greater than zero")
+                    await page.locator("#earnings-clear").click()
+                    if await page.locator("#earnings-gross").input_value() or await result.is_visible():
+                        raise AssertionError("Earnings calculator Clear did not reset inputs and results")
+                    await page.locator("#earnings-calculate").click()
+                    if not await page.locator("#earnings-error").is_visible():
+                        raise AssertionError("Earnings calculator should require a gross payout")
 
                 elif slug == "deadline-time-zone":
                     page_width = await page.evaluate(

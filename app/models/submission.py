@@ -36,7 +36,8 @@ class Submission(SQLModel, table=True):
     __tablename__ = "submissions"
 
     id: Optional[int] = Field(default=None, primary_key=True)
-    # Nullable for historical rows and for intentionally anonymous correction requests.
+    # Nullable for historical rows, anonymous correction requests, and public-only
+    # opportunity suggestions submitted without an ordinary account.
     user_id: Optional[int] = Field(
         default=None,
         sa_column=Column(

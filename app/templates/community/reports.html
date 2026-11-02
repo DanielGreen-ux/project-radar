@@ -4,28 +4,28 @@
 {% block description %}Browse unverified community experiences on Radar, filterable by report category.{% endblock %}
 
 {% block content %}
-<section class="max-w-5xl mx-auto px-6">
+<section class="max-w-5xl mx-auto min-w-0">
     <div class="mb-6">
-        <a href="/community" class="inline-flex min-h-[44px] items-center text-sm text-radar-muted hover:text-radar-text">
+        <a href="/community"  class="inline-flex min-h-[44px] items-center text-sm text-radar-muted hover:text-radar-text">
             ← Back to community
         </a>
     </div>
 
     <header class="mb-6">
-        <div class="text-xs text-radar-accent uppercase tracking-widest mb-2">Community archive</div>
-        <h1 class="text-3xl font-bold mb-2">Community experiences</h1>
-        <p class="text-sm text-radar-muted max-w-3xl">
+        <div  class="text-xs text-radar-accent uppercase tracking-widest mb-2">Community archive</div>
+        <h1  class="text-3xl font-bold mb-2">Community experiences</h1>
+        <p  class="text-sm text-radar-muted max-w-3xl">
             {{ total_reports }} approved unverified community experience{{ "" if total_reports == 1 else "s" }}
             {% if current_type != "all" %}in <span class="text-radar-text">{{ current_category_label }}</span>{% endif %}.
         </p>
     </header>
 
-    <div id="dispute-info" class="border border-[#4a4226] bg-radar-panel rounded-xl px-5 py-3 mb-6 text-sm text-radar-muted leading-relaxed">
+    <div id="dispute-info"  class="border border-[#4a4226] bg-radar-panel rounded-xl px-5 py-3 mb-6 text-sm text-radar-muted leading-relaxed">
         <p><strong class="text-radar-text">Community reports are unverified personal experiences, not independently verified facts or proof of legitimacy or wrongdoing.</strong></p>
         <p class="mt-1">To dispute a report, use the review link on its card; for a listing-wide correction, <a href="/feedback?kind=dispute" class="inline-flex min-h-[36px] items-center text-radar-accent hover:underline">send a correction request</a>.</p>
     </div>
 
-    <nav id="community-report-filters" aria-label="Filter reports by category" class="flex min-w-0 items-center gap-2 mb-6">
+    <nav id="community-report-filters"  aria-label="Filter reports by category" class="flex min-w-0 items-center gap-2 mb-6">
         <div id="community-main-filters" class="flex min-w-0 flex-1 flex-nowrap gap-2 overflow-x-auto">
             {% for f in filters %}
                 <a data-main-filter="{{ f.key }}" href="/community/reports{% if f.key != 'all' %}?type={{ f.key }}{% endif %}"
@@ -59,7 +59,7 @@
     {% if reports %}
         <div class="space-y-3">
             {% for report in reports %}
-                <article class="border border-radar-border rounded-xl p-5 bg-radar-panel">
+                <article  class="border border-radar-border rounded-xl p-5 bg-radar-panel">
                     <div class="flex flex-wrap items-center gap-2 mb-3">
                         <span class="text-xs px-2.5 py-1 rounded-full border border-[#3a5045] text-[#c9d9d0]">
                             {{ report_type_labels.get(report.report_type.value, report.report_type.value) }}
@@ -69,7 +69,7 @@
                         </span>
                         <span class="text-xs text-radar-muted">{{ report.created_at.strftime("%b %d, %Y") }}</span>
                     </div>
-                    <p class="text-sm text-radar-text whitespace-pre-line leading-relaxed">{{ report.body }}</p>
+                    <p class="text-sm text-radar-text whitespace-pre-line leading-relaxed break-words">{{ report.body }}</p>
                     <div class="flex flex-wrap items-center gap-3 mt-3 text-xs">
                         {% if report.opportunity %}
                             <a href="/opportunities/{{ report.opportunity.slug }}#reports" class="inline-flex min-h-[44px] items-center text-radar-accent hover:underline">
@@ -89,7 +89,7 @@
             {% endfor %}
         </div>
 
-        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mt-6 text-sm text-radar-muted">
+        <div  class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mt-6 text-sm text-radar-muted">
             <p>Showing {{ start_index }}–{{ end_index }} of {{ total_reports }}</p>
             <nav aria-label="Report archive pages" class="flex items-center gap-2">
                 {% if current_page > 1 %}
@@ -104,7 +104,7 @@
             </nav>
         </div>
     {% else %}
-        <div class="border border-radar-border rounded-xl p-8 text-center bg-radar-panel">
+        <div  class="border border-radar-border rounded-xl p-8 text-center bg-radar-panel">
             <p class="text-sm text-radar-muted">No approved reports in this category yet.</p>
         </div>
     {% endif %}

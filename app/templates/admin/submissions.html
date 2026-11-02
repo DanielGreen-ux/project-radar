@@ -64,6 +64,8 @@
                         <span class="text-radar-muted">{{ s.created_at.strftime('%d %b %Y, %H:%M') }} UTC</span>
                         {% if s.kind.value == 'dispute' and not s.user_id %}
                             <span class="text-radar-muted">Anonymous public request · identity unverified</span>
+                        {% elif s.kind.value == 'opportunity' and not s.user_id %}
+                            <span class="text-radar-muted">Anonymous public suggestion · identity unverified</span>
                         {% elif s.user_id and linked_users.get(s.user_id) %}
                             <span class="text-radar-muted">Account #{{ s.user_id }} · {{ linked_users[s.user_id].email }}{% if s.kind.value == 'dispute' %} · representation unverified{% endif %}</span>
                         {% else %}
@@ -106,7 +108,7 @@
                             </div>
                         {% endif %}
                         {% if s.contact_email %}
-                            <div>{% if s.kind.value == 'dispute' %}Claimed reply email (unverified):{% else %}Reply to:{% endif %} <a href="mailto:{{ s.contact_email }}" class="inline-flex items-center min-h-[44px] text-radar-accent hover:underline">{{ s.contact_email }}</a></div>
+                            <div>{% if s.kind.value == 'dispute' %}Claimed reply email (unverified):{% elif not s.user_id %}Provided reply email (unverified):{% else %}Reply to:{% endif %} <a href="mailto:{{ s.contact_email }}" class="inline-flex items-center min-h-[44px] text-radar-accent hover:underline">{{ s.contact_email }}</a></div>
                         {% else %}
                             <div>No reply address supplied.</div>
                         {% endif %}

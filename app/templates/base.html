@@ -44,7 +44,7 @@
                 <a href="/tools" class="hover:text-radar-text">Tools</a>
                 <a href="/community" class="hover:text-radar-text">Community</a>
             </div>
-            {# The ordinary-user account area is public; admin-console links remain unadvertised. #}
+            {# Public sign-in/sign-up links are intentionally hidden; admin-console access remains separate. #}
             <div class="flex items-center gap-2 text-xs sm:text-sm">
                 {% if current_user %}
                     <a href="/account" class="inline-flex max-w-[7rem] sm:max-w-[12rem] truncate items-center min-h-[44px] px-2 text-radar-muted hover:text-radar-text">
@@ -54,10 +54,7 @@
                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
                         <button type="submit" class="inline-flex items-center min-h-[44px] px-2 text-radar-muted hover:text-radar-text">Sign out</button>
                     </form>
-                {% elif settings.accounts_enabled %}
-                    <a href="/account/login" class="inline-flex items-center min-h-[44px] px-2 text-radar-muted hover:text-radar-text">Sign in</a>
-                    <a href="/account/register" class="inline-flex items-center min-h-[44px] px-3 rounded-md bg-radar-accent text-black font-medium hover:bg-radar-accentSoft">Sign up</a>
-                {% else %}
+                {% elif not settings.accounts_enabled %}
                     <span class="inline-flex items-center min-h-[44px] px-2 text-radar-muted" aria-label="Sign-ups opening soon">Sign-ups opening soon</span>
                 {% endif %}
             </div>

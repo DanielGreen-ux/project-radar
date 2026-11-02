@@ -217,7 +217,7 @@ async def homepage(
         select(func.count(AnalysisRun.id))
     )).scalar_one()
 
-    tool_count = 7
+    tool_count = len(tools_routes.TOOLS)
 
     # Relative time helper
     def _rel_time(dt):
@@ -255,6 +255,7 @@ async def homepage(
             "request": request,
             "featured": featured,
             "featured_times": featured_times,
+            "tool_count": tool_count,
             "stats": {
                 "opportunities": opp_count,
                 "reports": report_count,

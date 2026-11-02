@@ -40,16 +40,16 @@ class Settings(BaseSettings):
         """
         Accept the URL forms hosting providers actually hand out.
 
-        Render, Railway, Heroku and friends give you `postgres://...` or
-        `postgresql://...`, neither of which SQLAlchemy's async engine accepts:
-        the first is not a known dialect and the second silently picks the
-        synchronous psycopg2 driver. Both become postgresql+asyncpg.
+        Hosting providers commonly give you `postgres://...` or
+        `postgresql://...`. Use SQLAlchemy's psycopg 3 dialect for both; with
+        `create_async_engine`, SQLAlchemy selects its async implementation and
+        preserves libpq options such as Neon TLS and channel-binding settings.
         """
         url = (value or "").strip()
         if url.startswith("postgres://"):
-            url = "postgresql+asyncpg://" + url[len("postgres://"):]
+            url = "postgresql+psycopg://" + url[len("postgres://"):]
         elif url.startswith("postgresql://"):
-            url = "postgresql+asyncpg://" + url[len("postgresql://"):]
+            url = "postgresql+psycopg://" + url[len("postgresql://"):]
         return url
 
     @property
@@ -92,7 +92,7 @@ class Settings(BaseSettings):
                 "DATABASE_URL still points at SQLite while APP_ENV is production. "
                 "Most hosts discard the local filesystem, so the database would "
                 "reset on every deploy. Set DATABASE_URL to a PostgreSQL URL:\n"
-                "  postgresql+asyncpg://user:password@host:5432/dbname"
+                "  postgresql+psycopg://user:password@host:5432/dbname"
             )
 
         # User account email is required only when ordinary-user accounts are enabled.

@@ -3,129 +3,465 @@
 {% block title %}Utility Toolbox — Radar{% endblock %}
 
 {% block content %}
-{% from "_icons.html" import icon_password, icon_base64, icon_url, icon_hash, icon_uuid, icon_timestamp, icon_regex, icon_external, icon_shield, icon_alert, icon_banknote, icon_toolbox_grid %}
+{% from "_icons.html" import icon_password, icon_base64, icon_url, icon_hash, icon_uuid, icon_timestamp, icon_regex, icon_external, icon_shield, icon_alert, icon_banknote, icon_toolbox_grid, icon_tools, icon_search %}
 
-<section>
-    <!-- Two-column hero -->
-    <header class="mb-6 grid md:grid-cols-2 gap-6 md:gap-10 items-center">
-        <!-- Left: headline, description, search -->
-        <div>
-            <h1 class="text-3xl md:text-4xl font-bold mb-3">
-                Find a tool for the task at hand
-            </h1>
-            <p class="text-radar-muted text-sm mb-6 max-w-lg">
-                Search by name, task, or keyword. Tool values and filters stay in this browser; Radar does not receive them.
-                The separate “Suggest a Tool” form sends its details only if you submit it.
-            </p>
+<style>
+    /* Scoped to the Tools page: visual treatment only; shared CSS and scripts stay untouched. */
+    .radar-tools-page { min-width: 0; }
+    .radar-tools-hero {
+        position: relative;
+        isolation: isolate;
+        overflow: hidden;
+        margin-bottom: 1.25rem;
+        border: 1px solid rgba(34, 197, 94, .34);
+        border-radius: 20px;
+        background:
+            radial-gradient(circle at 82% 48%, rgba(34, 197, 94, .12), transparent 28%),
+            linear-gradient(112deg, #0e1a14 0%, #0a0f0d 60%, #0c1711 100%);
+        box-shadow: inset 0 0 0 1px rgba(34, 197, 94, .045);
+    }
+    .radar-tools-hero::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        pointer-events: none;
+        opacity: .18;
+        background-image:
+            linear-gradient(rgba(34, 197, 94, .22) 1px, transparent 1px),
+            linear-gradient(90deg, rgba(34, 197, 94, .22) 1px, transparent 1px);
+        background-size: 40px 40px;
+        mask-image: linear-gradient(90deg, transparent 12%, #000 100%);
+    }
+    .radar-tools-hero-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        align-items: center;
+        gap: 18px;
+        padding: 18px;
+    }
+    .radar-tools-hero-copy { min-width: 0; }
+    .radar-tools-eyebrow {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        margin-bottom: 11px;
+        padding: 5px 10px;
+        border: 1px solid rgba(34, 197, 94, .38);
+        border-radius: 999px;
+        background: rgba(34, 197, 94, .08);
+        color: #22c55e;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: .1em;
+        text-transform: uppercase;
+    }
+    .radar-tools-title {
+        max-width: 54rem;
+        margin: 0 0 10px;
+        color: #e5f2ec;
+        font-size: clamp(2rem, 3.4vw, 2.75rem);
+        font-weight: 700;
+        line-height: 1.08;
+        letter-spacing: -.035em;
+    }
+    .radar-tools-title-accent { color: #22c55e; }
+    .radar-tools-description {
+        max-width: 43rem;
+        margin: 0 0 16px;
+        color: #a7b9b0;
+        font-size: .875rem;
+        line-height: 1.55;
+    }
+    .radar-tools-hero-art {
+        display: none;
+        width: 14rem;
+        max-width: 100%;
+        justify-self: center;
+        filter: drop-shadow(0 16px 34px rgba(34, 197, 94, .16));
+    }
+    .radar-tools-hero-art svg { width: 100%; height: auto; }
+    .radar-tools-search {
+        position: relative;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        width: 100%;
+        max-width: 47rem;
+        min-height: 52px;
+        padding: 4px 5px 4px 14px;
+        border: 1px solid rgba(91, 119, 105, .45);
+        border-radius: 999px;
+        background: rgba(5, 12, 9, .78);
+    }
+    .radar-tools-search:focus-within {
+        border-color: rgba(34, 197, 94, .8);
+        box-shadow: 0 0 0 3px rgba(34, 197, 94, .12);
+    }
+    .radar-tools-search-icon {
+        display: inline-flex;
+        flex: 0 0 auto;
+        align-items: center;
+        justify-content: center;
+        color: #8ca298;
+    }
+    .radar-tools-search-input {
+        flex: 1 1 auto;
+        width: 100%;
+        min-width: 0;
+        border: 0;
+        outline: none;
+        background: transparent;
+        color: #e5f2ec;
+        font-size: .875rem;
+        padding: 10px 6px;
+    }
+    .radar-tools-search-input::placeholder { color: #91a49a; opacity: 1; }
+    .radar-tools-clear-button {
+        flex: 0 0 auto;
+        min-height: 40px;
+        padding: 0 13px;
+        border: 1px solid rgba(91, 119, 105, .5);
+        border-radius: 999px;
+        color: #c1d0c9;
+        font-size: .75rem;
+        font-weight: 600;
+    }
+    .radar-tools-clear-button:hover { border-color: #22c55e; color: #22c55e; }
+    .radar-tools-categories {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        overflow-x: auto;
+        margin: 0 -2px 11px;
+        padding: 2px 2px 7px;
+        scrollbar-width: none;
+    }
+    .radar-tools-categories::-webkit-scrollbar { display: none; }
+    .radar-tools-category {
+        display: inline-flex;
+        flex: 0 0 auto;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        min-height: 42px;
+        padding: 0 14px;
+        border: 1px solid rgba(91, 119, 105, .36);
+        border-radius: 999px;
+        background: rgba(15, 26, 22, .55);
+        color: #9db3aa;
+        font-size: 12px;
+        white-space: nowrap;
+        cursor: pointer;
+    }
+    .radar-tools-category:hover:not([aria-pressed="true"]) {
+        border-color: rgba(34, 197, 94, .55);
+        color: #e5f2ec;
+        background: rgba(34, 197, 94, .06);
+    }
+    .radar-tools-category[aria-pressed="true"] {
+        border-color: #22c55e;
+        background: #22c55e;
+        color: #07110b;
+    }
+    .radar-tools-category svg { flex: 0 0 auto; }
+    .radar-tools-result-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 10px;
+    }
+    .radar-tools-count {
+        padding-left: 11px;
+        border-left: 4px solid #22c55e;
+        color: #e5f2ec;
+        font-size: 14px;
+        font-weight: 700;
+        line-height: 1.3;
+    }
+    .radar-tools-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 10px;
+    }
+    .radar-tool-card {
+        min-width: 0;
+        grid-template-columns: 48px minmax(0, 1fr) 34px;
+        align-items: center;
+        gap: 13px;
+        min-height: 104px;
+        padding: 13px 14px;
+        border: 1px solid rgba(34, 197, 94, .2);
+        border-radius: 15px;
+        background: linear-gradient(135deg, rgba(15, 26, 22, .98), rgba(10, 15, 13, .98));
+        color: #e5f2ec;
+        text-align: left;
+        text-decoration: none;
+    }
+    .radar-tool-card:not([hidden]) { display: grid; }
+    .radar-tool-card:hover {
+        border-color: rgba(34, 197, 94, .62);
+        background: linear-gradient(135deg, rgba(18, 38, 27, .98), rgba(10, 19, 14, .98));
+    }
+    .radar-tool-card:focus-visible, .radar-tools-category:focus-visible, .radar-tools-clear-button:focus-visible {
+        outline: 2px solid #22c55e;
+        outline-offset: 3px;
+    }
+    .radar-tool-card-icon {
+        display: grid;
+        width: 48px;
+        height: 48px;
+        place-items: center;
+        flex: 0 0 auto;
+        border: 1px solid rgba(34, 197, 94, .48);
+        border-radius: 12px;
+        background: #19bd61;
+        color: #06110a;
+    }
+    .radar-tool-card-icon svg { width: 22px; height: 22px; }
+    .radar-tool-card-copy { min-width: 0; }
+    .radar-tool-card-title {
+        margin: 0;
+        color: #e5f2ec;
+        font-size: 14px;
+        font-weight: 700;
+        line-height: 1.25;
+        overflow-wrap: anywhere;
+    }
+    .radar-tool-card-description {
+        display: -webkit-box;
+        overflow: hidden;
+        margin-top: 6px;
+        color: #9db3aa;
+        font-size: 12px;
+        line-height: 1.4;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+    }
+    .radar-tool-card:hover .radar-tool-card-title { color: #22c55e; }
+    .radar-tool-card-arrow {
+        display: grid;
+        width: 34px;
+        height: 34px;
+        place-items: center;
+        border: 1px solid rgba(157, 179, 170, .28);
+        border-radius: 50%;
+        background: rgba(157, 179, 170, .06);
+        color: #c5d3cc;
+        font-size: 20px;
+        line-height: 1;
+    }
+    .radar-tool-card:hover .radar-tool-card-arrow {
+        border-color: rgba(34, 197, 94, .65);
+        background: rgba(34, 197, 94, .12);
+        color: #22c55e;
+    }
+    .radar-tool-suggestion {
+        width: 100%;
+        border-style: dashed;
+        border-color: rgba(34, 197, 94, .48);
+        background:
+            radial-gradient(circle at 96% 50%, rgba(34, 197, 94, .13), transparent 26%),
+            linear-gradient(135deg, rgba(15, 31, 22, .98), rgba(10, 20, 14, .98));
+        font: inherit;
+        cursor: pointer;
+    }
+    .radar-tool-suggestion:hover { border-color: #22c55e; }
+    .radar-tool-suggestion .radar-tool-card-icon {
+        background: rgba(34, 197, 94, .12);
+        color: #22c55e;
+    }
+    .radar-tool-suggestion .radar-tool-card-title { color: #e5f2ec; }
+    .radar-tool-suggestion-copy { display: grid; justify-items: start; }
+    .radar-tool-suggestion-cta {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        margin-top: 7px;
+        padding: 5px 11px;
+        border-radius: 999px;
+        background: #22c55e;
+        color: #07110b;
+        font-size: 11px;
+        font-weight: 700;
+        line-height: 1.25;
+    }
+    .radar-tools-empty:not(.hidden) {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+        margin-top: 14px;
+        padding: 28px 18px;
+        border: 1px solid rgba(91, 119, 105, .36);
+        border-radius: 15px;
+        background: #0f1a16;
+        color: #9db3aa;
+        text-align: center;
+    }
+    .radar-tools-empty button {
+        min-height: 44px;
+        padding: 0 14px;
+        border: 1px solid rgba(91, 119, 105, .5);
+        border-radius: 10px;
+        color: #22c55e;
+    }
+    .radar-tools-empty button:hover { border-color: #22c55e; }
+    @media (min-width: 640px) {
+        .radar-tools-hero-grid { padding: 20px 22px; }
+        .radar-tools-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    }
+    @media (min-width: 768px) {
+        .radar-tools-hero-grid {
+            grid-template-columns: minmax(0, 1fr) 14rem;
+            min-height: 226px;
+            gap: 24px;
+            padding: 18px 22px;
+        }
+        .radar-tools-hero-art { display: block; }
+    }
+    @media (min-width: 1024px) {
+        .radar-tools-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 13px; }
+        .radar-tool-card { gap: 12px; padding: 13px; }
+    }
+</style>
 
-            <div role="search" class="max-w-lg">
-                <label for="tool-search" class="sr-only">Search tools by name, task, or keyword</label>
-                <div class="flex gap-2">
+<section class="radar-tools-page">
+    <header class="radar-tools-hero">
+        <div class="radar-tools-hero-grid">
+            <div class="radar-tools-hero-copy">
+                <div  class="radar-tools-eyebrow">
+                    {{ icon_tools(class="w-4 h-4") }}
+                    <span>Tools</span>
+                </div>
+                <h1  class="radar-tools-title">
+                    <span class="radar-tools-title-accent">Find a tool</span> for the task at hand
+                </h1>
+                <p  class="radar-tools-description">
+                    Search by name, task, or keyword. Tool values and filters stay in this browser; Radar does not receive them.
+                    The separate “Suggest a Tool” form sends its details only if you submit it.
+                </p>
+                <div  role="search" class="radar-tools-search">
+                    <label for="tool-search" class="sr-only">Search tools by name, task, or keyword</label>
+                    <span class="radar-tools-search-icon" aria-hidden="true">{{ icon_search(class="w-5 h-5") }}</span>
                     <input
                         id="tool-search"
                         type="search"
                         autocomplete="off"
                         spellcheck="false"
                         placeholder="Try “earnings”, “screenshot”, “deadline”, or “link”"
-                        class="flex-1 min-h-[44px] bg-radar-panel border border-radar-border rounded-md px-4 py-2.5 text-sm focus:border-radar-accent outline-none"
+                        class="radar-tools-search-input"
                     />
                     <button
                         type="button"
                         id="tool-search-clear"
-                        class="hidden min-h-[44px] px-4 border border-radar-border text-radar-muted rounded-md hover:text-radar-text transition"
+                        class="radar-tools-clear-button inline-flex items-center justify-center hidden"
                         aria-label="Clear tool search"
                     >
                         Clear
                     </button>
                 </div>
             </div>
-        </div>
-
-        <!-- Right: illustration -->
-        <div class="hidden md:flex items-center justify-center">
-            <div class="w-full max-w-xs">
+            <div  class="radar-tools-hero-art" aria-hidden="true">
                 {{ icon_toolbox_grid(class="w-full h-auto") }}
             </div>
         </div>
     </header>
 
-    <!-- Category filter: one horizontally scrollable row on small screens -->
-    <div class="-mx-1 mb-4 overflow-x-auto" role="group" aria-label="Filter tools by category">
-        <div class="flex w-max min-w-full items-center gap-2 px-1">
-            {% for slug, label in categories %}
-                <button type="button" data-tool-category="{{ slug }}" aria-pressed="{{ 'true' if slug == 'all' else 'false' }}"
-                        class="inline-flex shrink-0 items-center justify-center min-h-[44px] md:min-h-[36px] text-xs px-4 py-2 rounded-full border transition
-                        {% if slug == 'all' %}
-                            border-radar-accent text-radar-accent bg-radar-accent/10
-                        {% else %}
-                            border-radar-border text-radar-muted hover:text-radar-text hover:border-radar-accent/50
-                        {% endif %}">
-                    {{ label }}
-                </button>
-            {% endfor %}
+    <div  class="radar-tools-categories" role="group" aria-label="Filter tools by category">
+        {% for slug, label in categories %}
+            <button type="button" data-tool-category="{{ slug }}" aria-pressed="{{ 'true' if slug == 'all' else 'false' }}"
+                    class="radar-tools-category"
+                    aria-label="{{ label }}">
+                <span aria-hidden="true">
+                    {% if slug == 'all' %}{{ icon_toolbox_grid(class="w-4 h-4") }}
+                    {% elif slug == 'security' %}{{ icon_shield(class="w-4 h-4") }}
+                    {% elif slug == 'conversions' %}{{ icon_timestamp(class="w-4 h-4") }}
+                    {% elif slug == 'opportunity_research' %}{{ icon_search(class="w-4 h-4") }}
+                    {% else %}{{ icon_base64(class="w-4 h-4") }}
+                    {% endif %}
+                </span>
+                <span>{{ label }}</span>
+            </button>
+        {% endfor %}
+    </div>
+
+    <div class="radar-tools-result-row">
+        <div id="tool-result-count"  class="radar-tools-count" aria-live="polite">
+            All Tools ({{ total }})
         </div>
+        <span class="hidden sm:block text-xs text-radar-muted">Useful tools. Simple to use.</span>
     </div>
 
-    <!-- Result count -->
-    <div id="tool-result-count" class="text-radar-muted text-sm mb-4" aria-live="polite">
-        All Tools ({{ total }})
-    </div>
-
-    <!-- Tool grid -->
-    <div id="tool-grid" class="grid grid-cols-2 md:grid-cols-3 gap-3 md:gap-4">
+    <div id="tool-grid" class="radar-tools-grid">
         {% for tool in tools %}
-                <a href="/tools/{{ tool.slug }}" data-tool-card data-category="{{ tool.category }}"
-                   data-search="{{ tool.search_text }}"
-                   class="group border border-radar-accent/20 bg-radar-accent/5 rounded-lg p-5 hover:border-radar-accent/60 hover:bg-radar-accent/10 transition flex flex-col gap-3 min-h-[120px]">
-                    <div class="w-10 h-10 rounded-md bg-radar-accentSoft flex items-center justify-center text-black shrink-0">
-                        {% if tool.slug == 'password' %}{{ icon_password(class="w-5 h-5") }}
-                        {% elif tool.slug == 'link-inspector' %}{{ icon_external(class="w-5 h-5") }}
-                        {% elif tool.slug == 'message-offer-analyzer' %}{{ icon_alert(class="w-5 h-5") }}
-                        {% elif tool.slug == 'screenshot-redactor' %}{{ icon_shield(class="w-5 h-5") }}
-                        {% elif tool.slug == 'earnings-net-return-calculator' %}{{ icon_banknote(class="w-5 h-5") }}
-                        {% elif tool.slug == 'naira-reward-converter' %}{{ icon_banknote(class="w-5 h-5") }}
-                        {% elif tool.slug == 'sensitive-info-scanner' %}{{ icon_shield(class="w-5 h-5") }}
-                        {% elif tool.slug == 'deadline-time-zone' %}{{ icon_timestamp(class="w-5 h-5") }}
-                        {% elif tool.slug == 'base64' %}{{ icon_base64(class="w-5 h-5") }}
-                        {% elif tool.slug == 'url' %}{{ icon_url(class="w-5 h-5") }}
-                        {% elif tool.slug == 'hash' %}{{ icon_hash(class="w-5 h-5") }}
-                        {% elif tool.slug == 'uuid' %}{{ icon_uuid(class="w-5 h-5") }}
-                        {% elif tool.slug == 'timestamp' %}{{ icon_timestamp(class="w-5 h-5") }}
-                        {% elif tool.slug == 'regex' %}{{ icon_regex(class="w-5 h-5") }}
-                        {% endif %}
-                    </div>
-                    <div class="text-sm font-semibold text-radar-text group-hover:text-radar-accent transition">
-                        {{ tool.name }}
-                    </div>
-                </a>
-            {% endfor %}
+            <a href="/tools/{{ tool.slug }}"
+               data-tool-card
+               data-category="{{ tool.category }}"
+               data-search="{{ tool.search_text }}"
 
-            <!-- Suggest a tool card -->
-            {% if current_user %}
-                <button type="button" id="open-suggest-modal"
-                        class="border border-dashed border-radar-border rounded-lg p-5 hover:border-radar-accent/60 transition flex flex-col gap-3 min-h-[120px] text-left bg-radar-panel/40">
-                    <div class="w-10 h-10 rounded-md bg-radar-accent/10 border border-radar-accent/30 flex items-center justify-center text-radar-accent shrink-0 text-lg font-bold">+</div>
-                    <div><div class="text-sm font-semibold text-radar-text">Suggest a Tool</div><div class="text-xs text-radar-muted mt-1">Help shape the Radar Toolbox.</div></div>
-                </button>
-            {% elif settings.accounts_enabled %}
-                <a href="/account/register?next={{ request.url.path | urlencode }}"
-                   class="border border-dashed border-radar-border rounded-lg p-5 hover:border-radar-accent/60 transition flex flex-col gap-3 min-h-[120px] text-left bg-radar-panel/40">
-                    <div class="w-10 h-10 rounded-md bg-radar-accent/10 border border-radar-accent/30 flex items-center justify-center text-radar-accent shrink-0 text-lg font-bold">+</div>
-                    <div><div class="text-sm font-semibold text-radar-text">Sign in to suggest a tool</div><div class="text-xs text-radar-muted mt-1">An account is required to contribute.</div></div>
-                </a>
-            {% else %}
-                <div class="border border-dashed border-radar-border rounded-lg p-5 flex flex-col gap-3 min-h-[120px] bg-radar-panel/40">
-                    <div class="w-10 h-10 rounded-md bg-radar-panel/40 flex items-center justify-center text-radar-muted shrink-0 text-lg">+</div>
-                    <div><div class="text-sm font-semibold text-radar-muted">Tool suggestions paused</div><div class="text-xs text-radar-muted mt-1">Suggestions will reopen when account email is ready.</div></div>
-                </div>
-            {% endif %}
+               class="radar-tool-card group">
+                <span class="radar-tool-card-icon" aria-hidden="true">
+                    {% if tool.slug == 'password' %}{{ icon_password(class="w-5 h-5") }}
+                    {% elif tool.slug == 'link-inspector' %}{{ icon_external(class="w-5 h-5") }}
+                    {% elif tool.slug == 'message-offer-analyzer' %}{{ icon_alert(class="w-5 h-5") }}
+                    {% elif tool.slug == 'screenshot-redactor' %}{{ icon_shield(class="w-5 h-5") }}
+                    {% elif tool.slug == 'earnings-net-return-calculator' %}{{ icon_banknote(class="w-5 h-5") }}
+                    {% elif tool.slug == 'naira-reward-converter' %}{{ icon_banknote(class="w-5 h-5") }}
+                    {% elif tool.slug == 'sensitive-info-scanner' %}{{ icon_shield(class="w-5 h-5") }}
+                    {% elif tool.slug == 'deadline-time-zone' %}{{ icon_timestamp(class="w-5 h-5") }}
+                    {% elif tool.slug == 'base64' %}{{ icon_base64(class="w-5 h-5") }}
+                    {% elif tool.slug == 'url' %}{{ icon_url(class="w-5 h-5") }}
+                    {% elif tool.slug == 'hash' %}{{ icon_hash(class="w-5 h-5") }}
+                    {% elif tool.slug == 'uuid' %}{{ icon_uuid(class="w-5 h-5") }}
+                    {% elif tool.slug == 'timestamp' %}{{ icon_timestamp(class="w-5 h-5") }}
+                    {% elif tool.slug == 'regex' %}{{ icon_regex(class="w-5 h-5") }}
+                    {% endif %}
+                </span>
+                <span class="radar-tool-card-copy">
+                    <span class="radar-tool-card-title">{{ tool.name }}</span>
+                    <span class="radar-tool-card-description">{{ tool.description }}</span>
+                </span>
+                <span class="radar-tool-card-arrow" aria-hidden="true">→</span>
+            </a>
+        {% endfor %}
+
+        <!-- Suggest a tool card: preserve the existing modal/account behavior. -->
+        {% if current_user or not settings.accounts_enabled %}
+            <button type="button" id="open-suggest-modal"
+                    class="radar-tool-card radar-tool-suggestion">
+                <span class="radar-tool-card-icon" aria-hidden="true">+</span>
+                <span class="radar-tool-card-copy radar-tool-suggestion-copy">
+                    <span class="radar-tool-card-title">Suggest a Tool</span>
+                    <span class="radar-tool-card-description">
+                        {% if settings.accounts_enabled %}
+                            Share an idea for admin review; nothing is added automatically.
+                        {% else %}
+                            No account needed. Ideas go to admin review; nothing is added automatically.
+                        {% endif %}
+                    </span>
+                    <span class="radar-tool-suggestion-cta">Submit suggestion <span aria-hidden="true">→</span></span>
+                </span>
+                <span class="radar-tool-card-arrow" aria-hidden="true">→</span>
+            </button>
+        {% elif settings.accounts_enabled %}
+            <a href="/account/register?next={{ request.url.path | urlencode }}"
+               class="radar-tool-card radar-tool-suggestion">
+                <span class="radar-tool-card-icon" aria-hidden="true">+</span>
+                <span class="radar-tool-card-copy radar-tool-suggestion-copy">
+                    <span class="radar-tool-card-title">Sign in to suggest a tool</span>
+                    <span class="radar-tool-card-description">An account is required to contribute.</span>
+                    <span class="radar-tool-suggestion-cta">Sign in <span aria-hidden="true">→</span></span>
+                </span>
+                <span class="radar-tool-card-arrow" aria-hidden="true">→</span>
+            </a>
+        {% endif %}
     </div>
 
-    <div id="tool-empty" class="hidden border border-radar-border rounded-lg p-8 text-center text-radar-muted">
-        <p class="mb-3">No tools match those filters.</p>
-        <button type="button" id="tool-empty-clear" class="min-h-[44px] px-4 border border-radar-border rounded-md text-sm text-radar-accent hover:border-radar-accent transition">
-            Clear search and filters
-        </button>
+    <div id="tool-empty" class="radar-tools-empty hidden">
+        <p>No tools match those filters.</p>
+        <button type="button" id="tool-empty-clear">Clear search and filters</button>
     </div>
 
     <noscript>
@@ -133,14 +469,14 @@
     </noscript>
 </section>
 
-{% if current_user %}
-<!-- Suggest a tool modal (signed-in contributors only) -->
+{% if current_user or not settings.accounts_enabled %}
+<!-- Suggest a tool modal; anonymous submissions are allowed when accounts are disabled. -->
 <div id="suggest-modal" class="hidden fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
     <div class="bg-radar-panel border border-radar-border rounded-lg max-w-lg w-full max-h-[90vh] overflow-y-auto">
         <div class="flex items-center justify-between p-5 border-b border-radar-border">
             <div>
                 <h3 class="text-base font-semibold">Suggest a Tool</h3>
-                <p class="text-xs text-radar-muted mt-1">Have an idea? Help shape the Radar Toolbox.</p>
+                <p class="text-xs text-radar-muted mt-1">Suggestions go to human review; they are not added automatically.</p>
             </div>
             <button type="button" id="close-suggest-modal" class="inline-flex min-h-[44px] min-w-[44px] items-center justify-center text-radar-muted hover:text-radar-text text-xl leading-none">×</button>
         </div>
@@ -196,10 +532,14 @@
                 <label class="block text-xs text-radar-muted mb-1">Email (optional)</label>
                 <input type="email" name="email" maxlength="200" placeholder="Only if you'd like a reply"
                        class="w-full bg-radar-bg border border-radar-border rounded-md px-3 py-2 text-sm focus:border-radar-accent outline-none" />
+                <div class="text-xs text-radar-muted mt-1">This address is not verified and is visible only to Radar administrators.</div>
             </div>
 
             <p class="text-xs text-radar-muted">
-                Suggestions help guide future development. Submitting one doesn't guarantee the tool will be built.
+                {% if not settings.accounts_enabled %}
+                    No account is needed, and this suggestion will not be linked to an account.
+                {% endif %}
+                Suggestions are reviewed by Radar; submitting one does not guarantee it will be built or added to the catalog.
             </p>
 
             <div id="suggest-error" class="hidden text-xs text-red-400 bg-red-400/5 border border-red-400/30 rounded-md p-3"></div>

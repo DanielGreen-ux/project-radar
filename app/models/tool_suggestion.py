@@ -15,7 +15,7 @@ Review status values managed by the admin queue:
     __tablename__ = "tool_suggestions"
 
     id: Optional[int] = Field(default=None, primary_key=True)
-    # Nullable for existing rows; new suggestions are tied to the signed-in author.
+    # Anonymous submissions are allowed while accounts are disabled; account deletion also sets this to NULL.
     user_id: Optional[int] = Field(
         default=None,
         sa_column=Column(

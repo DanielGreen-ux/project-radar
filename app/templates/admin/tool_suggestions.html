@@ -44,6 +44,8 @@
                         <span class="text-radar-muted">{{ suggestion.created_at.strftime('%d %b %Y, %H:%M') }} UTC</span>
                         {% if suggestion.user_id %}
                             <span class="text-radar-muted">Account #{{ suggestion.user_id }}</span>
+                        {% else %}
+                            <span class="text-radar-muted">Submitted without an account · no account link</span>
                         {% endif %}
                         <span class="px-2 py-0.5 rounded border {{ 'border-yellow-400/40 text-yellow-300' if suggestion.status == 'pending' else ('border-green-400/30 text-green-300' if suggestion.status == 'added' else ('border-red-400/30 text-red-300' if suggestion.status == 'declined' else 'border-radar-border text-radar-muted')) }}">
                             {{ status_label }}

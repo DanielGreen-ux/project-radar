@@ -1,9 +1,10 @@
 """The public feedback form.
 
 One form handles feedback, correction/dispute requests, and opportunity
-suggestions. Correction requests are intentionally public and anonymous: they
-are stored for human review even when account access is paused. Nothing
-submitted here is published or changes a listing/report automatically.
+suggestions. During public-only mode, opportunity suggestions and correction
+requests are accepted anonymously and stored for human review. General feedback
+remains account-dependent. Nothing submitted here is published or changes a
+listing/report automatically.
 """
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -50,6 +51,18 @@ def _coerce_kind(raw: str | None) -> SubmissionKind:
     return SubmissionKind.FEEDBACK
 
 
+def _public_without_account(kind: SubmissionKind) -> bool:
+    """Whether this kind may be submitted anonymously in the current mode.
+
+    Disputes remain public in either account mode. Opportunity suggestions are
+    public only in public-only mode; when accounts are enabled, their existing
+    sign-in requirement remains in force.
+    """
+    return kind is SubmissionKind.DISPUTE or (
+        kind is SubmissionKind.OPPORTUNITY and not settings.accounts_enabled
+    )
+
+
 def _positive_form_id(raw: str | None, label: str) -> int | None:
     candidate = (raw or "").strip()
     if not candidate:
@@ -73,10 +86,9 @@ def _render(request: Request, kind: SubmissionKind, status_code: int = 200, **ex
             "kind_label": describe_kind(kind),
             "min_body": MIN_BODY,
             "max_body": MAX_BODY,
-            # Corrections/disputes have a public anonymous path by design.
             "auth_required": (
-                kind is not SubmissionKind.DISPUTE
-                and get_request_user(request) is None
+                get_request_user(request) is None
+                and not _public_without_account(kind)
             ),
             "auth_next": request.url.path + ("?" + request.url.query if request.url.query else ""),
             **extra,
@@ -175,9 +187,9 @@ async def feedback_submit(
     user = get_request_user(request)
     submission_kind = _coerce_kind(form.get("kind"))
 
-    # Public-only mode still permits the pre-launch correction/dispute intake;
-    # all other contribution types remain account-dependent.
-    if not settings.accounts_enabled and submission_kind is not SubmissionKind.DISPUTE:
+    # Public-only mode permits anonymous opportunity suggestions and the
+    # existing public correction/dispute intake. General feedback remains paused.
+    if not settings.accounts_enabled and not _public_without_account(submission_kind):
         raise HTTPException(status_code=503, detail=ACCOUNTS_DISABLED_DETAIL)
 
     opportunities = (
@@ -216,7 +228,7 @@ async def feedback_submit(
             status_code=status_code,
         )
 
-    if not user and submission_kind is not SubmissionKind.DISPUTE:
+    if not user and not _public_without_account(submission_kind):
         return fail("Sign in or create an account before sending a contribution.", status_code=401)
 
     token = form.get(CSRF_FORM_FIELD) or ""

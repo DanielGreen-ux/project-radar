@@ -17,7 +17,7 @@
         <p class="text-radar-muted text-sm">{{ lede }}</p>
     </header>
 
-    {% if not settings.accounts_enabled and kind.value != 'dispute' %}
+    {% if not settings.accounts_enabled and kind.value != 'dispute' and kind.value != 'opportunity' %}
         <div class="border border-radar-border rounded-lg p-6 bg-radar-panel">
             <h2 class="text-lg font-semibold text-radar-text mb-2">Contributions are temporarily paused</h2>
             <p class="text-sm text-radar-muted">Radar is in public-only mode while account email is being prepared. Sign-up, sign-in and account-required contributions are unavailable for now. Existing account information and previously submitted messages are not deleted by this setting.</p>
@@ -59,7 +59,7 @@
     {% elif auth_required %}
         <div class="border border-radar-accent/40 rounded-lg p-6 bg-radar-accent/5">
             <h2 class="text-lg font-semibold text-radar-text mb-2">Sign in to contribute</h2>
-            <p class="text-sm text-radar-muted">An account is required before you can send general feedback or suggest an opportunity. Correction and dispute requests remain public and do not require an account.</p>
+            <p class="text-sm text-radar-muted">An account is required for general feedback and for opportunity suggestions when accounts are enabled. During public-only mode, opportunity suggestions are open without an account. Correction and dispute requests remain public and do not require an account.</p>
             <div class="flex flex-wrap gap-3 mt-5">
                 <a href="/account/register?next={{ auth_next | urlencode }}" class="inline-flex items-center min-h-[44px] px-4 rounded-md bg-radar-accent text-black font-medium text-sm hover:bg-radar-accentSoft">Create account</a>
                 <a href="/account/login?next={{ auth_next | urlencode }}" class="inline-flex items-center min-h-[44px] px-4 rounded-md border border-radar-border text-sm hover:border-radar-accent">Sign in</a>

@@ -5,6 +5,8 @@ import time
 from fastapi import APIRouter, Request, HTTPException, Depends
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
+
+from app.config import settings
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_session
@@ -22,6 +24,13 @@ from app.templates_config import templates
 
 
 router = APIRouter(tags=["tools"])
+
+
+async def _tool_suggestion_user(request: Request) -> User | None:
+    """Require login when accounts are enabled; otherwise keep suggestions unlinked."""
+    if not settings.accounts_enabled:
+        return None
+    return await require_user(request)
 
 
 # ---------- Tool metadata ----------
@@ -242,7 +251,7 @@ async def submit_suggestion(
     payload: SuggestionRequest,
     request: Request,
     session: AsyncSession = Depends(get_session),
-    user: User = Depends(require_user),
+    user: User | None = Depends(_tool_suggestion_user),
     _csrf: None = Depends(require_api_csrf),
 ):
     # Honeypot
@@ -258,12 +267,12 @@ async def submit_suggestion(
     ip_hash = hash_ip(ip)
 
     try:
-        await check_rate_limit(session, ip_hash, user.id)
+        await check_rate_limit(session, ip_hash, user.id if user else None)
     except RateLimitError as e:
         raise HTTPException(status_code=429, detail=str(e))
 
     suggestion = ToolSuggestion(
-        user_id=user.id,
+        user_id=user.id if user else None,
         tool_name=clean["tool_name"],
         category=clean["category"],
         description=clean["description"],

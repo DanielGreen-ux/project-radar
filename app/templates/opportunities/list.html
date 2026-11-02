@@ -8,21 +8,21 @@
 
 <section>
     <header class="mb-6">
-        <h1 class="text-3xl font-bold mb-2">All Opportunities</h1>
+        <h1 style="transition-delay:0ms" class="reveal text-3xl font-bold mb-2">All Opportunities</h1>
 
         {# The content pipeline needs a front door. Suggestions land in the admin
            console as pending; nothing appears publicly without review. #}
-        <a href="/feedback?kind=opportunity"
-           class="inline-flex items-center gap-1.5 min-h-[44px] mt-3 text-sm text-radar-accent hover:underline">
+        <a href="/feedback?kind=opportunity" style="transition-delay:80ms"
+           class="reveal inline-flex items-center gap-1.5 min-h-[44px] mt-3 text-sm text-radar-accent hover:underline">
             Suggest an opportunity →
         </a>
-        <p class="text-radar-muted text-sm">
+        <p style="transition-delay:140ms" class="reveal text-radar-muted text-sm">
             Explore the latest and most relevant online opportunities.
         </p>
     </header>
 
     <!-- Search bar -->
-    <form method="get" action="/opportunities" class="mb-4">
+    <form method="get" action="/opportunities" style="transition-delay:180ms" class="reveal mb-4">
         {% if selected_category %}<input type="hidden" name="category" value="{{ selected_category }}" />{% endif %}
         {% if selected_status %}<input type="hidden" name="status" value="{{ selected_status }}" />{% endif %}
         {% if selected_risk %}<input type="hidden" name="risk_level" value="{{ selected_risk }}" />{% endif %}
@@ -47,7 +47,7 @@
     </form>
 
     <!-- Category pills -->
-    <div class="flex flex-wrap items-center gap-2 mb-4">
+    <div style="transition-delay:220ms" class="reveal flex flex-wrap items-center gap-2 mb-4">
         {% set qs_parts = [] %}
         {% if selected_status %}{% set _ = qs_parts.append("status=" ~ selected_status) %}{% endif %}
         {% if selected_risk %}{% set _ = qs_parts.append("risk_level=" ~ selected_risk) %}{% endif %}
@@ -94,7 +94,7 @@
     </div>
 
     <!-- Dropdowns -->
-    <form method="get" action="/opportunities" class="flex flex-wrap gap-3 mb-4">
+    <form method="get" action="/opportunities" style="transition-delay:280ms" class="reveal flex flex-wrap gap-3 mb-4">
         {% if selected_category %}<input type="hidden" name="category" value="{{ selected_category }}" />{% endif %}
         {% if search_query %}<input type="hidden" name="q" value="{{ search_query }}" />{% endif %}
 
@@ -139,7 +139,7 @@
     </form>
 
     <!-- Result count -->
-    <div class="text-radar-muted text-sm mb-6">
+    <div style="transition-delay:320ms" class="reveal text-radar-muted text-sm mb-6">
         {{ total }} opportunit{{ "y" if total == 1 else "ies" }} found
         {% if total_pages > 1 %}
             — page {{ page }} of {{ total_pages }}
@@ -156,8 +156,8 @@
                 {% set was_analyzed = opp.last_checked_at is not none or risk_count > 0 %}
                 {% set updated_ago = opp_times.get(opp.id, "") %}
 
-                <a href="/opportunities/{{ opp.slug }}"
-                   class="group flex items-start sm:items-center gap-3 sm:gap-4 py-4 sm:py-5 px-2 hover:bg-radar-panel/40 transition">
+                <a href="/opportunities/{{ opp.slug }}" style="transition-delay:{{ (loop.index0 if loop.index0 < 4 else 4) * 45 }}ms"
+                   class="group reveal flex items-start sm:items-center gap-3 sm:gap-4 py-4 sm:py-5 px-2 hover:bg-radar-panel/40 transition">
 
                     <!-- Icon (tinted background, matching category colour) -->
                     <div class="w-10 h-10 sm:w-12 sm:h-12 rounded-lg flex items-center justify-center shrink-0 overflow-hidden
@@ -285,7 +285,7 @@
             {% if search_query %}{% set _ = base_params.append("q=" ~ search_query) %}{% endif %}
             {% set base_query = base_params | join("&") %}
 
-            <nav class="flex justify-between items-center mt-8 text-sm">
+            <nav style="transition-delay:0ms" class="reveal flex justify-between items-center mt-8 text-sm">
                 {% if page > 1 %}
                     <a href="/opportunities?{{ base_query }}{% if base_query %}&{% endif %}page={{ page - 1 }}"
                        class="px-3 py-1.5 rounded-md border border-radar-border hover:border-radar-accent">
@@ -314,7 +314,7 @@
             </nav>
         {% endif %}
     {% else %}
-        <div class="border border-radar-border rounded-lg p-8 text-center text-radar-muted">
+        <div style="transition-delay:0ms" class="reveal border border-radar-border rounded-lg p-8 text-center text-radar-muted">
             <p class="mb-2">No opportunities match your filters.</p>
             <p class="text-xs">
                 <a href="/opportunities" class="text-radar-accent hover:underline">Clear all filters</a>

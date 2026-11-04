@@ -8,7 +8,8 @@
 {% set show_listings = featured is defined and featured|length > 0 %}
 
 <style>
-    .radar-home-hero { padding-top: 1.5rem; }
+    .radar-home-main { padding-top: .75rem; }
+    .radar-home-hero { padding-top: .5rem; }
     .radar-home-glow {
         position: absolute;
         z-index: 0;
@@ -24,10 +25,10 @@
     .radar-home-hero-grid {
         display: grid;
         grid-template-columns: minmax(0, 1fr);
-        gap: 2rem;
+        gap: 1.25rem;
         align-items: stretch;
     }
-    .radar-home-hero-copy { min-width: 0; }
+    .radar-home-hero-copy { min-width: 0; gap: 1rem; }
     .radar-home-sample-card { height: 100%; }
     .radar-home-signal { padding-top: .625rem; padding-bottom: .625rem; }
     .radar-home-actions { justify-content: center; }
@@ -39,7 +40,9 @@
     }
     .radar-readable-muted { font-size: 13px; color: #b5c4be; }
     @media (min-width: 768px) {
+        .radar-home-main { padding-top: 1.5rem; }
         .radar-home-hero { padding-top: 2rem; }
+        .radar-home-hero-copy { gap: 1.5rem; }
         .radar-home-actions { justify-content: flex-start; }
         .radar-tools-title-row { align-items: baseline; }
         .radar-home-empty-grid {
@@ -55,12 +58,12 @@
 </style>
 
 <!-- Hero: value proposition and illustrative Checker sample -->
-<section class="radar-home-hero relative pt-6 md:pt-8 pb-0">
+<section class="radar-home-hero relative pb-0">
     <div class="radar-home-glow" aria-hidden="true"></div>
     <div class="radar-home-hero-grid relative z-10 w-full">
-        <div class="radar-home-hero-copy flex flex-col justify-between gap-6">
+        <div class="radar-home-hero-copy flex flex-col md:justify-between">
             <div class="relative text-center md:text-left">
-            <div style="transition-delay:0ms" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-radar-accent/30 bg-radar-accent/5 mb-4 reveal">
+            <div style="transition-delay:0ms" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-radar-accent/30 bg-radar-accent/5 mb-3 md:mb-5 reveal">
                 <span class="w-1.5 h-1.5 rounded-full bg-radar-accent"></span>
                 <span class="text-radar-accent text-[10px] md:text-xs font-medium tracking-widest">DISCOVER · CHECK · RESEARCH · DECIDE</span>
             </div>

@@ -59,7 +59,7 @@
         </nav>
     </header>
 
-    <main class="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 py-6 overflow-x-clip">
+    <main class="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 py-6 overflow-x-clip {% if request.url.path == '/' %}radar-home-main{% endif %}">
         {% block content %}{% endblock %}
     </main>
 

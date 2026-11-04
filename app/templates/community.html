@@ -9,15 +9,15 @@
 <section class="w-full min-w-0">
     <!-- HERO -->
     <div class="mb-6">
-        <div  class="text-xs text-radar-accent uppercase tracking-widest mb-2">Community</div>
-        <h1  class="text-3xl md:text-4xl font-bold mb-2">Community experiences</h1>
-        <p  class="text-radar-muted text-base max-w-2xl">
+        <div style="transition-delay:0ms" class="reveal text-xs text-radar-accent uppercase tracking-widest mb-2">Community</div>
+        <h1 style="transition-delay:100ms" class="reveal text-3xl md:text-4xl font-bold mb-2">Community experiences</h1>
+        <p style="transition-delay:180ms" class="reveal text-radar-muted text-base max-w-2xl">
             What people report about the opportunities they research on Radar.
         </p>
     </div>
 
     <!-- SHORT TRUST + DISPUTE NOTICE -->
-    <div id="dispute-info"  class="border border-[#4a4226] bg-radar-panel rounded-xl px-5 py-3 mb-6 flex items-start gap-3.5 scroll-mt-20">
+    <div id="dispute-info" style="transition-delay:120ms" class="reveal border border-[#4a4226] bg-radar-panel rounded-xl px-5 py-3 mb-6 flex items-start gap-3.5 scroll-mt-20">
         <span class="text-[#e0b866] shrink-0 mt-0.5">{{ icon_alert(class="w-5 h-5") }}</span>
         <div class="text-sm text-radar-muted leading-relaxed">
             <p><span class="text-radar-text font-semibold">Community reports are unverified personal experiences, not proof of legitimacy or wrongdoing.</span></p>
@@ -30,7 +30,7 @@
         <!-- LEFT: Reports -->
         <section class="lg:col-span-2 min-w-0">
             <div class="border border-radar-border rounded-xl bg-radar-panel flex flex-col w-full">
-                <div  class="p-5 border-b border-radar-border">
+                <div style="transition-delay:180ms" class="reveal p-5 border-b border-radar-border">
                     <div class="flex flex-wrap items-center justify-between gap-2 mb-1">
                         <h2 class="text-xl font-semibold">Recent reports</h2>
                         <a href="/community/reports{% if current_type != 'all' %}?type={{ current_type }}{% endif %}" class="inline-flex min-h-[44px] items-center text-xs text-radar-accent hover:underline">Browse all reports</a>
@@ -75,7 +75,7 @@
                 {% if reports_list %}
                     <div class="divide-y divide-radar-border">
                         {% for report in reports_list %}
-                            <article  class="px-5 py-3">
+                            <article style="transition-delay:{{ loop.index0 * 60 }}ms" class="px-5 py-3 reveal">
                                 <div class="flex items-start gap-3.5">
                                     <div class="w-9 h-9 rounded-full bg-[#1c2b25] flex items-center justify-center text-sm font-bold text-[#c9d9d0] shrink-0" aria-hidden="true">
                                         {{ (report.display_name or "A")[0] | upper }}
@@ -110,7 +110,7 @@
                         {% endfor %}
                     </div>
                 {% else %}
-                    <div style="min-height:12rem" class="flex flex-col items-center justify-center p-6 text-center">
+                    <div style="min-height:12rem;transition-delay:0ms" class="reveal flex flex-col items-center justify-center p-6 text-center">
                         <span aria-hidden="true" class="mb-3 flex h-11 w-11 items-center justify-center rounded-full border border-radar-accent/30 bg-radar-accent/10 text-radar-accent">
                             {{ icon_users(class="w-5 h-5") }}
                         </span>
@@ -131,7 +131,7 @@
         <!-- RIGHT: Natural-height sidebar -->
         <aside class="min-w-0 flex flex-col gap-6 lg:sticky lg:top-24 lg:self-start">
             <!-- X card -->
-            <div  class="border border-radar-border rounded-xl bg-radar-panel p-5">
+            <div style="transition-delay:120ms" class="reveal border border-radar-border rounded-xl bg-radar-panel p-5">
                 <div class="flex items-center gap-3 mb-3">
                     <div class="w-10 h-10 rounded-lg bg-black border border-radar-border flex items-center justify-center text-radar-text">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-5 h-5" aria-hidden="true">
@@ -155,7 +155,7 @@
 
             <!-- Community Pulse: omit the card when there is no activity to show. -->
             {% if pulse_activities %}
-            <div  class="border border-radar-border rounded-xl bg-radar-panel overflow-hidden">
+            <div style="transition-delay:180ms" class="reveal border border-radar-border rounded-xl bg-radar-panel overflow-hidden">
                 <div class="px-5 pt-[18px] pb-3">
                     <h3 class="text-[17px] font-bold">Community pulse</h3>
                     <div class="text-xs text-radar-muted mt-0.5">Recent activity across Radar</div>
@@ -172,7 +172,7 @@
             {% endif %}
 
             <!-- Natural height avoids a large blank panel as the report list changes. -->
-            <div  class="border border-radar-border rounded-xl bg-radar-panel p-5">
+            <div style="transition-delay:240ms" class="reveal border border-radar-border rounded-xl bg-radar-panel p-5">
                 <h3 class="text-[17px] font-bold mb-3">How reports work</h3>
                 <ol class="text-[13px] text-radar-muted leading-7 list-decimal list-inside">
                     <li>A user submits their experience.</li>
@@ -184,7 +184,7 @@
     </div>
 
     <!-- MISSION -->
-    <section  class="mb-4">
+    <section style="transition-delay:120ms" class="reveal mb-4">
         <div class="border border-radar-border rounded-xl bg-radar-panel px-6 md:px-8 py-7 flex flex-col md:flex-row md:items-center gap-4 md:gap-10">
             <div class="flex-1">
                 <h2 class="text-xl font-bold mb-2">Why Radar exists</h2>

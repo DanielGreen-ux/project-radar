@@ -60,22 +60,22 @@
     <div class="radar-home-hero-grid relative z-10 w-full">
         <div class="radar-home-hero-copy flex flex-col justify-between gap-6">
             <div class="relative text-center md:text-left">
-            <div  class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-radar-accent/30 bg-radar-accent/5 mb-4">
+            <div style="transition-delay:0ms" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-radar-accent/30 bg-radar-accent/5 mb-4 reveal">
                 <span class="w-1.5 h-1.5 rounded-full bg-radar-accent"></span>
                 <span class="text-radar-accent text-[10px] md:text-xs font-medium tracking-widest">DISCOVER · CHECK · RESEARCH · DECIDE</span>
             </div>
 
             <h1 class="relative text-3xl md:text-5xl font-bold tracking-tight mb-4 max-w-xl mx-auto md:mx-0">
-                <span  class="block">Understand the risks</span>
-                <span  class="block"><span class="text-radar-accent">before you join</span> an online</span>
-                <span  class="block">opportunity.</span>
+                <span style="transition-delay:120ms" class="block reveal">Understand the risks</span>
+                <span style="transition-delay:260ms" class="block reveal"><span class="text-radar-accent">before you join</span> an online</span>
+                <span style="transition-delay:400ms" class="block reveal">opportunity.</span>
             </h1>
 
-            <p  class="text-base text-radar-muted max-w-xl mx-auto md:mx-0 mb-5">
+            <p style="transition-delay:540ms" class="reveal text-base text-radar-muted max-w-xl mx-auto md:mx-0 mb-5">
                 Paste a link to review risk indicators, evidence and sources. Radar never guarantees legitimacy; it helps you decide with more information.
             </p>
 
-            <div  class="radar-home-actions flex flex-wrap justify-center md:justify-start gap-3 mb-4">
+            <div style="transition-delay:680ms" class="radar-home-actions reveal flex flex-wrap justify-center md:justify-start gap-3 mb-4">
                 <a href="/checker" class="inline-flex items-center justify-center min-h-[44px] gap-2 px-4 py-2 rounded-md bg-radar-accent text-black font-medium hover:bg-radar-accentSoft">
                     Check a link {{ icon_arrow_right(class="w-3 h-3") }}
                 </a>
@@ -85,7 +85,7 @@
             </div>
 
             {% if show_listings %}
-            <form method="get" action="/opportunities"  class="w-full sm:max-w-xl mx-auto md:mx-0 flex flex-row gap-2 mt-4">
+            <form method="get" action="/opportunities" style="transition-delay:800ms" class="reveal w-full sm:max-w-xl mx-auto md:mx-0 flex flex-row gap-2 mt-4">
                 <input
                     type="text"
                     name="q"
@@ -99,13 +99,13 @@
             {% endif %}
 
             </div>
-            <p  class="radar-readable-muted text-center md:text-left">
+            <p style="transition-delay:920ms" class="reveal radar-readable-muted text-center md:text-left">
                 Designed for people navigating online opportunities in Nigeria.
             </p>
         </div>
 
         <div class="relative h-full">
-            <div style="box-shadow:0 20px 60px rgba(34,197,94,.10)" class="radar-home-sample-card relative border border-radar-border rounded-lg bg-radar-panel p-5">
+            <div style="transition-delay:240ms;box-shadow:0 20px 60px rgba(34,197,94,.10)" class="radar-home-sample-card reveal relative border border-radar-border rounded-lg bg-radar-panel p-5">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <p class="text-xs font-semibold tracking-widest text-radar-accent">ILLUSTRATIVE SAMPLE</p>
                     <span class="text-[10px] px-2 py-1 rounded-full border border-yellow-400/30 text-yellow-300">NOT A LIVE CHECK</span>
@@ -165,32 +165,32 @@
     </div>
 
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
-        <a href="/tools/link-inspector"  class="group block h-full border border-radar-border rounded-lg p-4 bg-radar-panel hover:border-radar-accent/50">
+        <a href="/tools/link-inspector" style="transition-delay:0ms" class="group reveal block h-full border border-radar-border rounded-lg p-4 bg-radar-panel hover:border-radar-accent/50">
             <div class="w-9 h-9 rounded-md bg-radar-accent/10 border border-radar-accent/30 flex items-center justify-center text-radar-accent text-xs font-semibold mb-3">LI</div>
             <h3 class="text-sm font-semibold text-radar-text mb-1.5 group-hover:text-radar-accent">Link Inspector</h3>
             <p class="text-sm text-radar-muted leading-relaxed">See the real domain behind a link and spot look-alike characters.</p>
         </a>
-        <a href="/tools/message-offer-analyzer"  class="group block h-full border border-radar-border rounded-lg p-4 bg-radar-panel hover:border-radar-accent/50">
+        <a href="/tools/message-offer-analyzer" style="transition-delay:60ms" class="group reveal block h-full border border-radar-border rounded-lg p-4 bg-radar-panel hover:border-radar-accent/50">
             <div class="w-9 h-9 rounded-md bg-radar-accent/10 border border-radar-accent/30 flex items-center justify-center text-radar-accent text-xs font-semibold mb-3">MA</div>
             <h3 class="text-sm font-semibold text-radar-text mb-1.5 group-hover:text-radar-accent">Message &amp; Offer Analyzer</h3>
             <p class="text-sm text-radar-muted leading-relaxed">Highlight warning signs in messages, job offers and promotions.</p>
         </a>
-        <a href="/tools/sensitive-info-scanner"  class="group block h-full border border-radar-border rounded-lg p-4 bg-radar-panel hover:border-radar-accent/50">
+        <a href="/tools/sensitive-info-scanner" style="transition-delay:120ms" class="group reveal block h-full border border-radar-border rounded-lg p-4 bg-radar-panel hover:border-radar-accent/50">
             <div class="w-9 h-9 rounded-md bg-radar-accent/10 border border-radar-accent/30 flex items-center justify-center text-radar-accent text-xs font-semibold mb-3">SI</div>
             <h3 class="text-sm font-semibold text-radar-text mb-1.5 group-hover:text-radar-accent">Sensitive Info Scanner</h3>
             <p class="text-sm text-radar-muted leading-relaxed">Find personal details in text before you share it.</p>
         </a>
-        <a href="/tools/screenshot-redactor"  class="group block h-full border border-radar-border rounded-lg p-4 bg-radar-panel hover:border-radar-accent/50">
+        <a href="/tools/screenshot-redactor" style="transition-delay:180ms" class="group reveal block h-full border border-radar-border rounded-lg p-4 bg-radar-panel hover:border-radar-accent/50">
             <div class="w-9 h-9 rounded-md bg-radar-accent/10 border border-radar-accent/30 flex items-center justify-center text-radar-accent text-xs font-semibold mb-3">SR</div>
             <h3 class="text-sm font-semibold text-radar-text mb-1.5 group-hover:text-radar-accent">Screenshot Redactor</h3>
             <p class="text-sm text-radar-muted leading-relaxed">Black out private details and review image metadata before sharing.</p>
         </a>
-        <a href="/tools/earnings-net-return-calculator"  class="group block h-full border border-radar-border rounded-lg p-4 bg-radar-panel hover:border-radar-accent/50">
+        <a href="/tools/earnings-net-return-calculator" style="transition-delay:240ms" class="group reveal block h-full border border-radar-border rounded-lg p-4 bg-radar-panel hover:border-radar-accent/50">
             <div class="w-9 h-9 rounded-md bg-radar-accent/10 border border-radar-accent/30 flex items-center justify-center text-radar-accent text-xs font-semibold mb-3">EC</div>
             <h3 class="text-sm font-semibold text-radar-text mb-1.5 group-hover:text-radar-accent">Earnings &amp; Net Return Calculator</h3>
             <p class="text-sm text-radar-muted leading-relaxed">Estimate fees and costs so you can compare the likely net amount.</p>
         </a>
-        <a href="/tools/deadline-time-zone"  class="group block h-full border border-radar-border rounded-lg p-4 bg-radar-panel hover:border-radar-accent/50">
+        <a href="/tools/deadline-time-zone" style="transition-delay:300ms" class="group reveal block h-full border border-radar-border rounded-lg p-4 bg-radar-panel hover:border-radar-accent/50">
             <div class="w-9 h-9 rounded-md bg-radar-accent/10 border border-radar-accent/30 flex items-center justify-center text-radar-accent text-xs font-semibold mb-3">TZ</div>
             <h3 class="text-sm font-semibold text-radar-text mb-1.5 group-hover:text-radar-accent">Deadline &amp; Time Zone Converter</h3>
             <p class="text-sm text-radar-muted leading-relaxed">Convert a posted deadline to your local time, including Lagos time.</p>
@@ -206,15 +206,15 @@
         <p class="text-sm text-radar-muted mt-2">These signs are not proof. They are reasons to slow down and check.</p>
     </div>
     <div class="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4">
-        <article class="border border-radar-border rounded-lg p-4 bg-radar-panel">
+        <article style="transition-delay:0ms" class="reveal border border-radar-border rounded-lg p-4 bg-radar-panel">
             <h3 class="text-sm font-semibold text-radar-text mb-2">You are asked to pay first</h3>
             <p class="text-sm text-radar-muted leading-relaxed">Upfront fees, activation payments or deposits before any work or reward deserve careful checking.</p>
         </article>
-        <article  class="border border-radar-border rounded-lg p-4 bg-radar-panel">
+        <article style="transition-delay:80ms" class="reveal border border-radar-border rounded-lg p-4 bg-radar-panel">
             <h3 class="text-sm font-semibold text-radar-text mb-2">It asks you to connect a wallet or sign</h3>
             <p class="text-sm text-radar-muted leading-relaxed">A signature can authorize actions. Don’t sign a request you do not understand.</p>
         </article>
-        <article  class="border border-radar-border rounded-lg p-4 bg-radar-panel">
+        <article style="transition-delay:160ms" class="reveal border border-radar-border rounded-lg p-4 bg-radar-panel">
             <h3 class="text-sm font-semibold text-radar-text mb-2">Pressure to act fast or recruit others</h3>
             <p class="text-sm text-radar-muted leading-relaxed">Countdowns, “last chance” wording and rewards tied to recruiting are reasons to pause and verify details.</p>
         </article>
@@ -249,14 +249,14 @@
 {% if featured %}
     <section class="mb-8">
         <div class="flex items-center justify-between mb-4 gap-3">
-            <h2 class="text-lg sm:text-xl font-semibold">Featured Opportunities</h2>
+            <h2 class="reveal text-lg sm:text-xl font-semibold">Featured Opportunities</h2>
             <a href="/opportunities" class="inline-flex items-center min-h-[44px] text-xs text-radar-accent hover:underline shrink-0">View all →</a>
         </div>
         <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {% for opp in featured %}
                 <a href="/opportunities/{{ opp.slug }}"
-
-                   class="group border border-radar-border rounded-lg p-4 bg-radar-panel hover:border-radar-accent/50 md:hover:-translate-y-0.5 active:scale-[0.985] active:bg-radar-panel/80 transition flex flex-col w-full overflow-hidden">
+                   style="transition-delay:{{ loop.index0 * 60 }}ms"
+                   class="reveal group border border-radar-border rounded-lg p-4 bg-radar-panel hover:border-radar-accent/50 md:hover:-translate-y-0.5 active:scale-[0.985] active:bg-radar-panel/80 transition flex flex-col w-full overflow-hidden">
                     <div class="flex items-center justify-between gap-2 mb-3">
                         {{ category_pill(opp.category) }}
                         <span class="text-radar-muted group-hover:text-radar-accent transition shrink-0">
@@ -292,7 +292,7 @@
             {% endfor %}
         </div>
 
-        <div  class="mt-4 border border-dashed border-radar-border rounded-lg bg-radar-panel p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div style="transition-delay:240ms" class="reveal mt-4 border border-dashed border-radar-border rounded-lg bg-radar-panel p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div>
                 <p class="text-xs text-radar-accent uppercase tracking-widest mb-2">Know an opportunity?</p>
                 <p class="text-sm text-radar-muted">Send it for review. A suggestion does not mean it will be listed.</p>
@@ -301,7 +301,7 @@
         </div>
     </section>
 {% else %}
-    <section class="mb-8 radar-home-empty-grid"  aria-labelledby="empty-featured-heading">
+    <section class="mb-8 reveal radar-home-empty-grid" style="transition-delay:0ms" aria-labelledby="empty-featured-heading">
         <div class="border border-radar-border rounded-lg bg-radar-panel p-5 sm:p-6">
             <p class="text-xs text-radar-accent uppercase tracking-widest mb-2">Opportunity Radar</p>
             <h2 id="empty-featured-heading" class="text-lg font-semibold text-radar-text mb-2">Listings are being prepared</h2>

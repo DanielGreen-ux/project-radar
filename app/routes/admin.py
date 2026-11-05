@@ -4,7 +4,7 @@ import time
 
 from app.services.icons import fetch_favicon
 from fastapi import APIRouter, Request, Depends, Form, Query, HTTPException
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy import select, func, or_, and_
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -27,6 +27,8 @@ from app.models import (
     SubmissionKind,
     SubmissionStatus,
     ToolSuggestion,
+    SubmissionAttachment,
+    AttachmentStatus,
 )
 from app.services.csrf import validate_csrf_token, CSRF_FORM_FIELD
 from app.services.auth import (
@@ -37,6 +39,7 @@ from app.services.auth import (
     SESSION_LIFETIME_SECONDS,
 )
 from app.services.slugs import slugify
+from app.services.image_store import StorageError, delete_image, get_image
 from app.services.moderation_audit import (
     MAX_MODERATION_REASON_LENGTH,
     PLATFORM_CORRECTION_STATUS_TO_SUBMISSION_STATUS,
@@ -1199,12 +1202,25 @@ async def submissions_list(
         if row.status == SubmissionStatus.NEW:
             counts["unread"] += 1
 
+    submission_ids = [row.id for row in submissions if row.id is not None]
+    attachments_by_submission: dict[int, list[SubmissionAttachment]] = {}
+    if submission_ids:
+        attachment_rows = (
+            await session.execute(
+                select(SubmissionAttachment)
+                .where(SubmissionAttachment.submission_id.in_(submission_ids))
+                .order_by(SubmissionAttachment.id.asc())
+            )
+        ).scalars().all()
+        for attachment in attachment_rows:
+            attachments_by_submission.setdefault(attachment.submission_id, []).append(attachment)
     return templates.TemplateResponse(
         "admin/submissions.html",
         {
             "request": request,
             "admin": admin,
             "submissions": submissions,
+            "attachments_by_submission": attachments_by_submission,
             "linked_users": linked_users,
             "linked_opportunities": linked_opportunities,
             "correction_audit_events": correction_audit_events,
@@ -1392,6 +1408,86 @@ async def tool_suggestion_update(
     )
 
 
+
+
+# ---------------------------------------------------------------------------
+# Submission images. Pending images are never reachable from the public route,
+# so the review queue needs its own admin-only delivery path.
+# ---------------------------------------------------------------------------
+@router.get("/submissions/attachments/{attachment_id}/preview")
+async def submission_attachment_preview(
+    attachment_id: int,
+    admin: AdminUser = Depends(current_admin),
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    attachment = await session.get(SubmissionAttachment, attachment_id)
+    if attachment is None:
+        raise HTTPException(status_code=404, detail="Attachment not found")
+
+    try:
+        data = await get_image(attachment.object_key)
+    except StorageError:
+        raise HTTPException(status_code=503, detail="Image storage is unavailable") from None
+    if data is None:
+        raise HTTPException(status_code=404, detail="Stored image is missing")
+
+    return Response(
+        content=data,
+        media_type=attachment.mime,
+        headers={
+            # Never cache a pending image anywhere shared.
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+@router.post("/submissions/attachments/{attachment_id}/review")
+async def submission_attachment_review(
+    attachment_id: int,
+    admin: AdminUser = Depends(current_admin),
+    session: AsyncSession = Depends(get_session),
+    decision: str = Form(""),
+    review_note: str = Form(""),
+    _csrf: None = Depends(verify_csrf),
+):
+    attachment = await session.get(SubmissionAttachment, attachment_id)
+    if attachment is None:
+        raise HTTPException(status_code=404, detail="Attachment not found")
+
+    decision = (decision or "").strip().lower()
+    if decision not in {"approve", "reject"}:
+        raise HTTPException(status_code=400, detail="Decision must be approve or reject")
+
+    submission_id = attachment.submission_id
+
+    if decision == "approve":
+        attachment.status = AttachmentStatus.APPROVED
+    else:
+        # Rejected images are removed from storage: there is no reason to keep
+        # paying to store something we have decided never to show.
+        previous_key = attachment.object_key
+        attachment.status = AttachmentStatus.REJECTED
+        try:
+            await delete_image(previous_key)
+        except StorageError:
+            # The row still records the decision; a failed delete is logged by
+            # the storage layer rather than blocking the review.
+            pass
+
+    attachment.review_note = (review_note or "").strip()[:500] or None
+    attachment.reviewed_by = admin.username
+    attachment.reviewed_at = datetime.now(timezone.utc)
+    session.add(attachment)
+    await session.commit()
+
+    return RedirectResponse(
+        url=(
+            f"{settings.admin_url_prefix}/submissions?kind=opportunity"
+            f"&submission_id={submission_id}&attachment={decision}d"
+        ),
+        status_code=303,
+    )
 # Ordinary-user management. Admin credentials and sessions remain separate.
 # ---------------------------------------------------------------------------
 @router.get("/users", response_class=HTMLResponse)

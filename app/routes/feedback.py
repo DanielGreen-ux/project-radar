@@ -7,6 +7,8 @@ remains account-dependent. Nothing submitted here is published or changes a
 listing/report automatically.
 """
 
+from uuid import uuid4
+
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from sqlalchemy import select
@@ -19,6 +21,7 @@ from app.models import (
     CommunityReport,
     Opportunity,
     Submission,
+    SubmissionAttachment,
     SubmissionKind,
 )
 from app.services.user_auth import get_request_user
@@ -38,6 +41,13 @@ from app.services.submissions import (
     MAX_BODY,
 )
 from app.services.moderation_audit import record_initial_platform_correction_request
+from app.services.image_pipeline import (
+    MAX_INPUT_BYTES,
+    ImageRejected,
+    ProcessedImage,
+    process_image,
+)
+from app.services.image_store import StorageError, delete_image, make_key, put_image
 
 router = APIRouter()
 
@@ -70,6 +80,32 @@ def _positive_form_id(raw: str | None, label: str) -> int | None:
     if not candidate.isdecimal() or int(candidate) <= 0:
         raise SubmissionError(f"Choose a valid {label}.")
     return int(candidate)
+
+
+async def _read_optional_image(form) -> ProcessedImage | None:
+    """Read and sanitise the optional preview image.
+
+    The file part is optional, so an empty input is not an error. Everything the
+    submitter sends is re-encoded by ``process_image`` before it goes anywhere
+    near storage: that strips metadata and makes a disguised file useless.
+    """
+    upload = form.get("image")
+    if upload is None or not getattr(upload, "filename", ""):
+        return None
+
+    try:
+        # Read one byte past the ceiling so the pipeline can reject the size
+        # rather than us buffering an arbitrarily large upload first.
+        raw = await upload.read(MAX_INPUT_BYTES + 1)
+    except Exception:
+        raise SubmissionError(
+            "That image could not be read. Try again, or send the suggestion without it."
+        ) from None
+
+    try:
+        return process_image(raw)
+    except ImageRejected as exc:
+        raise SubmissionError(str(exc)) from None
 
 
 async def _opportunity_choices(session: AsyncSession) -> list[Opportunity]:
@@ -239,6 +275,11 @@ async def feedback_submit(
     if (form.get("website") or "").strip():
         return fail("Something went wrong with that submission.", status_code=400)
 
+    # Set only when an image was accepted and stored, so a later failure can
+    # remove the orphaned object instead of leaving it paid for and unused.
+    stored_image_key: str | None = None
+    processed_image: ProcessedImage | None = None
+
     try:
         body = clean_text(values["body"])
         if len(body) < MIN_BODY:
@@ -255,6 +296,9 @@ async def feedback_submit(
                 raise SubmissionError("What is the opportunity called?")
             if not proposed_url:
                 raise SubmissionError("Where does this opportunity live? A link is required.")
+            # Suggestions may carry one preview image. It is sanitised here so a
+            # bad file fails before anything is written to the database.
+            processed_image = await _read_optional_image(form)
         elif submission_kind is SubmissionKind.DISPUTE:
             related_report_id = _positive_form_id(
                 form.get("related_report_id"), "community report"
@@ -338,6 +382,20 @@ async def feedback_submit(
         )
         session.add(submission)
         await session.flush()
+        if processed_image is not None:
+            stored_image_key = make_key(uuid4().hex)
+            await put_image(stored_image_key, processed_image.data)
+            session.add(
+                SubmissionAttachment(
+                    submission_id=submission.id,
+                    object_key=stored_image_key,
+                    mime=processed_image.mime,
+                    byte_size=len(processed_image.data),
+                    width=processed_image.width,
+                    height=processed_image.height,
+                    sha256=processed_image.sha256,
+                )
+            )
         if submission_kind is SubmissionKind.DISPUTE:
             actor = f"public:account:{user.id}" if user else "public:anonymous"
             record_initial_platform_correction_request(session, submission, actor=actor)
@@ -346,8 +404,20 @@ async def feedback_submit(
 
     except SubmissionError as exc:
         return fail(str(exc))
+    except StorageError:
+        await session.rollback()
+        return fail(
+            "Your message was not saved because the image could not be stored. "
+            "Send it again without the image, and mention that an image was attached.",
+            status_code=500,
+        )
     except Exception:
         await session.rollback()
+        if stored_image_key is not None:
+            try:
+                await delete_image(stored_image_key)
+            except StorageError:
+                pass
         return fail(
             "Something went wrong on our side and your message was not saved. "
             "Please try again later; the request form does not rely on email.",

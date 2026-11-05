@@ -4,10 +4,21 @@ from jinja2 import pass_context
 from app.config import settings
 from app.services.csrf import generate_csrf_token
 from app.services.times import relative_time
+from app.services.whats_new import has_upcoming_update
 
 
 def _account_context(request):
     return {"current_user": getattr(request.state, "current_user", None)}
+
+
+def _updates_context(request):
+    """Whether to show the small "update coming" dot beside About Radar.
+
+    Kept as a context processor rather than a variable each route passes in,
+    because the header renders on every page and forgetting it on one route would
+    make the indicator flicker in and out as people browse.
+    """
+    return {"has_upcoming_update": has_upcoming_update()}
 
 
 @pass_context
@@ -21,7 +32,7 @@ def _csrf_token(context):
 
 templates = Jinja2Templates(
     directory="app/templates",
-    context_processors=[_account_context],
+    context_processors=[_account_context, _updates_context],
 )
 
 # Global template variables

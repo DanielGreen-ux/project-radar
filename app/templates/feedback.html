@@ -72,7 +72,7 @@
             </div>
         {% endif %}
 
-        <form method="post" action="/feedback" class="space-y-5 border border-radar-border rounded-lg p-6 bg-radar-panel">
+        <form method="post" action="/feedback" enctype="multipart/form-data" class="space-y-5 border border-radar-border rounded-lg p-6 bg-radar-panel">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
             <input type="hidden" name="kind" value="{{ kind.value }}" />
             {% if related_report_id %}<input type="hidden" name="related_report_id" value="{{ related_report_id }}" />{% endif %}
@@ -98,6 +98,20 @@
                            placeholder="https://example.com/airdrop"
                            class="w-full bg-radar-bg border border-radar-border rounded-md px-3 py-2 text-sm min-h-[44px] focus:border-radar-accent outline-none" />
                     <p class="text-xs text-radar-muted mt-1">The project's own page, not a referral link or a blog post about it.</p>
+                </div>
+
+                <div class="rounded-md border border-dashed border-radar-border p-4">
+                    <label for="image" class="block text-xs text-radar-muted mb-2">Preview image <span class="text-radar-muted">(optional)</span></label>
+                    <input id="image" name="image" type="file" accept="image/jpeg,image/png,image/webp"
+                           class="block w-full text-xs text-radar-muted file:mr-3 file:rounded-md file:border-0 file:bg-radar-accent file:px-3 file:py-2 file:text-xs file:font-medium file:text-black" />
+                    <p class="text-xs text-radar-muted mt-2">
+                        JPEG, PNG or WebP, up to 4&nbsp;MB. A screenshot of the offer page is more useful than a logo.
+                    </p>
+                    <p class="text-xs text-radar-muted mt-2">
+                        Images are re-encoded on arrival, which removes the location and device details hidden in phone photos.
+                        <span class="text-radar-text">Cover anything showing a password, bank details, phone number or ID before you upload.</span>
+                        Every image is reviewed by hand — nothing is published automatically, and an image is never treated as proof that an offer is genuine.
+                    </p>
                 </div>
             {% endif %}
 

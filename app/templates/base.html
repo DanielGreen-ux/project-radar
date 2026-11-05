@@ -24,6 +24,33 @@
 
     <link rel="icon" type="image/svg+xml" href="/static/img/favicon.svg" />
     <link rel="stylesheet" href="/static/css/app.css" />
+    <style>
+        /* Mobile menu. Scoped to the small-screen breakpoint so the desktop header
+           is untouched, and deliberately outside Tailwind's utility set so nothing
+           depends on the build step noticing a new class name. */
+        @media (max-width: 767px) {
+            .radar-menu-panel {
+                max-height: 0;
+                opacity: 0;
+                visibility: hidden;
+                overflow: hidden;
+                transition: max-height .25s ease, opacity .2s ease, visibility .25s;
+            }
+            .radar-menu-panel[data-open="true"] {
+                max-height: 70vh;
+                opacity: 1;
+                visibility: visible;
+            }
+            .radar-menu-glyph { display: none; line-height: 0; }
+            #mobile-menu-toggle[data-open="false"] .radar-menu-glyph[data-glyph="open"],
+            #mobile-menu-toggle[data-open="true"] .radar-menu-glyph[data-glyph="close"] {
+                display: inline-flex;
+            }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .radar-menu-panel { transition: none; }
+        }
+    </style>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link
         href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
@@ -55,9 +82,51 @@
                         <button type="submit" class="inline-flex items-center min-h-[44px] px-2 text-radar-muted hover:text-radar-text">Sign out</button>
                     </form>
                 {% endif %}
+                {# Public mode has no sign-in, so the mobile bar needed a purpose. The
+                   bottom bar is the main navigation; this menu is the one thing that
+                   does not fit there: what Radar is and what it is working on. #}
+                <button id="mobile-menu-toggle" type="button" data-open="false"
+                        aria-expanded="false" aria-controls="mobile-menu-panel" aria-label="Open menu"
+                        class="md:hidden inline-flex items-center justify-center min-h-[44px] min-w-[44px] -mr-2 rounded-md text-radar-muted hover:text-radar-text">
+                    <span class="radar-menu-glyph" data-glyph="open" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                             stroke-linecap="round" class="w-6 h-6">
+                            <path d="M4 7h16" /><path d="M4 12h16" /><path d="M4 17h16" />
+                        </svg>
+                    </span>
+                    <span class="radar-menu-glyph" data-glyph="close" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                             stroke-linecap="round" class="w-6 h-6">
+                            <path d="M6 6l12 12" /><path d="M18 6L6 18" />
+                        </svg>
+                    </span>
+                </button>
             </div>
         </nav>
     </header>
+
+    {% set _on_about = request.url.path.startswith('/about') %}
+    <div id="mobile-menu-panel" class="radar-menu-panel md:hidden border-b border-radar-border bg-radar-panel"
+         data-open="false">
+        <nav aria-label="Mobile" class="max-w-7xl mx-auto px-4 sm:px-6 py-3">
+            <p class="px-1 mb-2 text-[10px] uppercase tracking-wider text-radar-muted">Navigation</p>
+            <a href="/about"
+               {% if _on_about %}aria-current="page"{% endif %}
+               class="flex items-center gap-3 min-h-[48px] px-3 rounded-md border transition
+                      {% if _on_about %}border-radar-accent/30 bg-radar-accent/10 text-radar-accent{% else %}border-transparent text-radar-text hover:bg-radar-bg{% endif %}">
+                <span class="{% if _on_about %}text-radar-accent{% else %}text-radar-muted{% endif %}">
+                    {{ icon_radar(class="w-5 h-5") }}
+                </span>
+                <span class="flex-1 text-sm font-medium">About Radar</span>
+                {% if has_upcoming_update %}
+                    <span class="inline-block w-1.5 h-1.5 rounded-full bg-radar-accent shrink-0"
+                          title="Update coming" aria-hidden="true"></span>
+                    <span class="sr-only">Update coming</span>
+                {% endif %}
+                <span class="text-xs text-radar-muted" aria-hidden="true">&rsaquo;</span>
+            </a>
+        </nav>
+    </div>
 
     <main class="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 py-6 overflow-x-clip {% if request.url.path == '/' %}radar-home-main{% endif %}">
         {% block content %}{% endblock %}
@@ -67,6 +136,7 @@
         <div class="max-w-7xl mx-auto px-6 py-6 flex flex-col gap-3 md:flex-row md:items-center md:justify-between text-sm text-radar-muted">
             <span>© {{ app_name }}. Better information. Safer decisions.</span>
             <nav aria-label="Trust" class="flex flex-wrap gap-x-5 gap-y-2">
+                <a href="/about" class="inline-flex items-center min-h-[44px] md:min-h-[24px] hover:text-radar-text">About</a>
                 <a href="/terms" class="inline-flex items-center min-h-[44px] md:min-h-[24px] hover:text-radar-text">Terms of Use</a>
                 <a href="/privacy" class="inline-flex items-center min-h-[44px] md:min-h-[24px] hover:text-radar-text">Privacy</a>
                 <a href="/dispute" class="inline-flex items-center min-h-[44px] md:min-h-[24px] hover:text-radar-text">Corrections &amp; disputes</a>
@@ -120,6 +190,45 @@
             {% endfor %}
         </ul>
     </nav>
+
+    <script>
+        // Mobile menu: tap to open, tap the same control (now an X), tap outside,
+        // or press Escape to close. Selecting the destination closes it too.
+        (function () {
+            var btn = document.getElementById("mobile-menu-toggle");
+            var panel = document.getElementById("mobile-menu-panel");
+            if (!btn || !panel) return;
+
+            function setOpen(open) {
+                panel.setAttribute("data-open", open ? "true" : "false");
+                btn.setAttribute("data-open", open ? "true" : "false");
+                btn.setAttribute("aria-expanded", open ? "true" : "false");
+                btn.setAttribute("aria-label", open ? "Close menu" : "Open menu");
+            }
+
+            btn.addEventListener("click", function (event) {
+                event.stopPropagation();
+                setOpen(panel.getAttribute("data-open") !== "true");
+            });
+
+            document.addEventListener("click", function (event) {
+                if (panel.getAttribute("data-open") !== "true") return;
+                if (panel.contains(event.target) || btn.contains(event.target)) return;
+                setOpen(false);
+            });
+
+            document.addEventListener("keydown", function (event) {
+                if (event.key === "Escape" && panel.getAttribute("data-open") === "true") {
+                    setOpen(false);
+                    btn.focus();
+                }
+            });
+
+            panel.addEventListener("click", function (event) {
+                if (event.target.closest("a")) setOpen(false);
+            });
+        })();
+    </script>
 
     <script>
         // Reveal on scroll. No library: IntersectionObserver is ~15 lines and native.

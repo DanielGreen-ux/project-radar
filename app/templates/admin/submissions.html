@@ -86,6 +86,64 @@
                     {% if s.subject %}<h2 class="text-sm font-semibold text-radar-text mb-1">{{ s.subject }}</h2>{% endif %}
                     <p class="text-sm text-radar-text whitespace-pre-wrap break-words">{{ s.body }}</p>
 
+                    {% set attachments = attachments_by_submission.get(s.id, []) %}
+                    {% if attachments %}
+                        <div class="mt-3 space-y-2">
+                            {% for a in attachments %}
+                                <div class="rounded-md border border-radar-border bg-radar-bg/40 p-3">
+                                    <div class="flex flex-wrap items-start gap-3">
+                                        <a href="{{ settings.admin_url_prefix }}/submissions/attachments/{{ a.id }}/preview"
+                                           target="_blank" rel="noopener noreferrer" class="shrink-0">
+                                            <img src="{{ settings.admin_url_prefix }}/submissions/attachments/{{ a.id }}/preview"
+                                                 alt="Submitted image for review"
+                                                 loading="lazy"
+                                                 class="w-24 h-24 object-cover rounded-md border border-radar-border" />
+                                        </a>
+                                        <div class="flex-1 min-w-[180px] text-xs text-radar-muted">
+                                            <div class="text-[10px] uppercase tracking-wider text-radar-muted mb-1">Submitted image</div>
+                                            <div>{{ a.width }}×{{ a.height }}, {{ (a.byte_size / 1024) | round(0) | int }} KB, WebP</div>
+                                            <div class="mt-1">
+                                                Status:
+                                                {% if a.status.value == 'approved' %}
+                                                    <span class="text-radar-accent">approved</span>
+                                                    — public at <span class="text-radar-text font-mono">/media/{{ a.id }}</span>
+                                                {% elif a.status.value == 'rejected' %}
+                                                    <span class="text-red-400">rejected</span>
+                                                {% else %}
+                                                    <span class="text-yellow-400">pending</span>
+                                                {% endif %}
+                                            </div>
+                                            {% if a.sha256 %}
+                                                <div class="mt-1 font-mono text-[10px] break-all">sha256 {{ a.sha256[:16] }}…</div>
+                                            {% endif %}
+                                            {% if a.reviewed_by %}
+                                                <div class="mt-1">Reviewed by {{ a.reviewed_by }}{% if a.review_note %} — “{{ a.review_note }}”{% endif %}</div>
+                                            {% endif %}
+                                            <p class="mt-2 text-[10px] text-yellow-400/90">
+                                                The submitter supplied this image. Approving it allows it to be shown; it is not verification of the offer.
+                                            </p>
+                                            <form method="post"
+                                                  action="{{ settings.admin_url_prefix }}/submissions/attachments/{{ a.id }}/review"
+                                                  class="mt-2 flex flex-wrap items-center gap-2">
+                                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                                                <input name="review_note" type="text" maxlength="500" placeholder="Note (kept with the record)"
+                                                       class="flex-1 min-w-[160px] bg-radar-bg border border-radar-border rounded-md px-2 py-1.5 text-xs focus:border-radar-accent outline-none" />
+                                                <button name="decision" value="approve" type="submit"
+                                                        class="inline-flex items-center min-h-[36px] px-3 rounded-md bg-radar-accent text-black text-xs font-medium hover:bg-radar-accentSoft">
+                                                    Approve
+                                                </button>
+                                                <button name="decision" value="reject" type="submit"
+                                                        class="inline-flex items-center min-h-[36px] px-3 rounded-md border border-red-400/40 text-red-400 text-xs hover:bg-red-400/10">
+                                                    Reject and delete
+                                                </button>
+                                            </form>
+                                        </div>
+                                    </div>
+                                </div>
+                            {% endfor %}
+                        </div>
+                    {% endif %}
+
                     <div class="mt-3 space-y-1 text-xs text-radar-muted">
                         {% if s.proposed_name %}
                             <div>Proposed: <span class="text-radar-text">{{ s.proposed_name }}</span></div>

@@ -37,6 +37,8 @@ from app.templates_config import templates
 from app.routes import community as community_routes
 from app.routes import legal as legal_routes
 from app.routes import feedback as feedback_routes
+from app.routes import media as media_routes
+from app.routes import about as about_routes
 
 logger = logging.getLogger(__name__)
 
@@ -176,6 +178,8 @@ app.include_router(checker_routes.router)
 app.include_router(reports_routes.router)
 app.include_router(tools_routes.router)
 app.include_router(admin_routes.router)
+app.include_router(media_routes.router)
+app.include_router(about_routes.router)
 app.include_router(admin_vote_integrity_routes.router)
 app.include_router(accounts_routes.router)
 app.include_router(community_routes.router)

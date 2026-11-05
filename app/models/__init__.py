@@ -25,6 +25,10 @@ from app.models.moderation_audit_event import ModerationAuditEvent
 from app.models.analysis_run import AnalysisRun
 from app.models.tool_suggestion import ToolSuggestion
 from app.models.submission import Submission, SubmissionKind, SubmissionStatus
+from app.models.submission_attachment import (
+    AttachmentStatus,
+    SubmissionAttachment,
+)
 
 __all__ = [
     "OpportunityStatus",
@@ -52,4 +56,6 @@ __all__ = [
     "Submission",
     "SubmissionKind",
     "SubmissionStatus",
+    "SubmissionAttachment",
+    "AttachmentStatus",
 ]

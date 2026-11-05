@@ -1,0 +1,188 @@
+{% extends "base.html" %}
+
+{% block title %}About Radar — Discover. Check. Research. Decide.{% endblock %}
+{% block og_title %}About Radar — Discover. Check. Research. Decide.{% endblock %}
+{% block og_description %}What Radar is, how it works, what we have shipped, and what is coming next.{% endblock %}
+
+{% block content %}
+<section class="max-w-3xl mx-auto">
+
+    <header class="mb-8">
+        <h1 class="text-3xl md:text-4xl font-bold text-radar-text mb-2">About Radar</h1>
+        <p class="text-radar-muted text-sm">
+            A free tool for anyone who earns, works, or learns online.
+        </p>
+        <p class="text-xs text-radar-muted/70 mt-3">Last updated {{ last_updated }}</p>
+    </header>
+
+    <div class="space-y-10 text-sm leading-relaxed">
+
+        {# ---------------------------------------------------------------- #}
+        <section aria-labelledby="what-radar-is">
+            <h2 id="what-radar-is" class="text-lg font-semibold text-radar-text mb-3">What Radar is</h2>
+            <div class="space-y-3 text-radar-muted">
+                <p>
+                    Online opportunities are scattered everywhere, and the risky ones look
+                    exactly like the legitimate ones. Most people find out which was which
+                    too late — after they had already given away time, money, or personal
+                    details.
+                </p>
+                <p>
+                    Radar exists to make that risk visible <span class="text-radar-text">before</span>
+                    you commit. It gathers opportunities in one place, checks what can be
+                    checked, and labels everything so you always know how much is actually
+                    known about a listing.
+                </p>
+                <p class="text-radar-text">
+                    Radar does not verify opportunities for you, and it does not promise
+                    outcomes. Its job is to make the information clearer, not to make the
+                    decision for you.
+                </p>
+            </div>
+        </section>
+
+        {# ---------------------------------------------------------------- #}
+        <section aria-labelledby="how-radar-works">
+            <h2 id="how-radar-works" class="text-lg font-semibold text-radar-text mb-3">How Radar works</h2>
+            <div class="grid gap-3 sm:grid-cols-2">
+                <div class="border border-radar-border rounded-lg p-4 bg-radar-panel">
+                    <h3 class="text-sm font-semibold text-radar-text mb-1">Opportunities</h3>
+                    <p class="text-xs text-radar-muted">
+                        Airdrops, remote jobs, freelance work, grants, referrals and
+                        giveaways, each with its category, deadline and where it came from.
+                    </p>
+                </div>
+                <div class="border border-radar-border rounded-lg p-4 bg-radar-panel">
+                    <h3 class="text-sm font-semibold text-radar-text mb-1">The Checker</h3>
+                    <p class="text-xs text-radar-muted">
+                        Paste a link, message or offer and see the warning signs — lookalike
+                        domains, new registrations, pressure tactics, payment requests.
+                    </p>
+                </div>
+                <div class="border border-radar-border rounded-lg p-4 bg-radar-panel">
+                    <h3 class="text-sm font-semibold text-radar-text mb-1">Community reports</h3>
+                    <p class="text-xs text-radar-muted">
+                        People who dealt with a listing can record what happened. Moderated,
+                        attributed, and clearly separated from Radar's own checks.
+                    </p>
+                </div>
+                <div class="border border-radar-border rounded-lg p-4 bg-radar-panel">
+                    <h3 class="text-sm font-semibold text-radar-text mb-1">The toolbox</h3>
+                    <p class="text-xs text-radar-muted">
+                        Link inspector, deadline and time-zone helper, earnings calculator,
+                        and a sensitive-information scanner for screenshots.
+                    </p>
+                </div>
+            </div>
+
+            <div class="mt-4 rounded-lg border border-yellow-400/30 bg-yellow-400/5 p-4">
+                <h3 class="text-sm font-semibold text-yellow-400/90 mb-2">What Radar does not do</h3>
+                <ul class="list-disc list-inside space-y-1.5 text-xs text-radar-muted">
+                    <li>It does not guarantee that a listing is genuine, open, or safe to join.</li>
+                    <li>It does not handle your money, and it never asks for a password or a payment.</li>
+                    <li>It does not publish submissions automatically — a person reviews them first.</li>
+                    <li>It does not present an unverified listing as if it had been confirmed.</li>
+                </ul>
+            </div>
+        </section>
+
+        {# ---------------------------------------------------------------- #}
+        <section aria-labelledby="whats-new">
+            <h2 id="whats-new" class="text-lg font-semibold text-radar-text mb-2">What’s new at Radar</h2>
+            <p class="text-radar-muted mb-4">
+                We’re working on improvements to make researching online opportunities
+                clearer, safer, and easier. Everything below is already available.
+            </p>
+
+            <ul class="space-y-2">
+                {% for item in recently_added %}
+                    <li class="border border-radar-border rounded-lg p-4 bg-radar-panel">
+                        <div class="flex flex-wrap items-start gap-2 mb-1">
+                            <h3 class="text-sm font-semibold text-radar-text flex-1">{{ item.title }}</h3>
+                            <span class="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-full bg-radar-accent/15 text-radar-accent shrink-0">
+                                {{ item.status }}
+                            </span>
+                        </div>
+                        <p class="text-xs text-radar-muted">{{ item.detail }}</p>
+                    </li>
+                {% endfor %}
+            </ul>
+        </section>
+
+        {# ---------------------------------------------------------------- #}
+        <section aria-labelledby="coming-soon">
+            <h2 id="coming-soon" class="text-lg font-semibold text-radar-text mb-2">Coming soon</h2>
+            <p class="text-radar-muted mb-4">
+                Being built next. Nothing here is live yet, so please don’t look for it in
+                the app — the status line tells you how far along it is.
+            </p>
+
+            <ul class="space-y-2">
+                {% for item in coming_soon %}
+                    <li class="border border-radar-border rounded-lg p-4 bg-radar-panel">
+                        <div class="flex flex-wrap items-start gap-2 mb-1">
+                            <h3 class="text-sm font-semibold text-radar-text flex-1">
+                                {{ item.title }}
+                                {% if item.highlight %}
+                                    <span class="ml-1 inline-block w-1.5 h-1.5 rounded-full bg-radar-accent align-middle" aria-hidden="true"></span>
+                                {% endif %}
+                            </h3>
+                            <span class="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-full bg-radar-bg text-radar-muted border border-radar-border shrink-0">
+                                {{ item.status }}
+                            </span>
+                        </div>
+                        <p class="text-xs text-radar-muted">{{ item.detail }}</p>
+                        <p class="text-[10px] uppercase tracking-wider text-radar-muted/70 mt-2">Status: {{ item.status }}</p>
+                    </li>
+                {% endfor %}
+            </ul>
+        </section>
+
+        {# ---------------------------------------------------------------- #}
+        <section aria-labelledby="trust">
+            <h2 id="trust" class="text-lg font-semibold text-radar-text mb-2">Trust, safety and contact</h2>
+            <p class="text-radar-muted mb-4">
+                Radar keeps a small footprint on purpose. Read how it handles your
+                information, or tell us something is wrong.
+            </p>
+
+            <ul class="divide-y divide-radar-border border border-radar-border rounded-lg overflow-hidden bg-radar-panel">
+                {% for href, label, detail in [
+                    ('/terms', 'Terms of Use', 'What Radar is, and what it is not.'),
+                    ('/privacy', 'Privacy', 'What is stored, for how long, and why.'),
+                    ('/dispute', 'Corrections & disputes', 'Challenge a listing, a report, or a decision.'),
+                ] %}
+                    <li>
+                        <a href="{{ href }}" class="flex items-center gap-3 min-h-[56px] px-4 py-3 hover:bg-radar-bg transition">
+                            <span class="flex-1 min-w-0">
+                                <span class="block text-sm font-medium text-radar-text">{{ label }}</span>
+                                <span class="block text-xs text-radar-muted">{{ detail }}</span>
+                            </span>
+                            <span class="text-xs text-radar-muted" aria-hidden="true">&rsaquo;</span>
+                        </a>
+                    </li>
+                {% endfor %}
+                <li>
+                    <a href="mailto:{{ contact_email }}" class="flex items-center gap-3 min-h-[56px] px-4 py-3 hover:bg-radar-bg transition">
+                        <span class="flex-1 min-w-0">
+                            <span class="block text-sm font-medium text-radar-text">Email</span>
+                            <span class="block text-xs text-radar-muted break-all">{{ contact_email }}</span>
+                        </span>
+                        <span class="text-xs text-radar-muted" aria-hidden="true">&rsaquo;</span>
+                    </a>
+                </li>
+            </ul>
+
+            <p class="text-xs text-radar-muted mt-4">
+                Radar is in public mode: no accounts, no sign-up, and no cost. Account
+                features arrive when accounts do.
+            </p>
+        </section>
+
+    </div>
+
+    <div class="mt-12 border-t border-radar-border pt-6 text-xs text-radar-muted">
+        <p>Radar — Discover. Check. Research. Decide.</p>
+    </div>
+</section>
+{% endblock %}

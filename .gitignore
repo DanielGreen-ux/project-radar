@@ -52,3 +52,8 @@ desktop.ini
 *.log
 scratch/
 tmp/
+.vercel
+.env*
+
+# Local upload storage (IMAGE_STORAGE_BACKEND=local)
+var/uploads/

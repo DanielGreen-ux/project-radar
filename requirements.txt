@@ -19,3 +19,8 @@ passlib[bcrypt]==1.7.4
 # Pinned: passlib 1.7.4 is incompatible with bcrypt>=4.1 (removed _bcrypt.__about__)
 # and crashes on bcrypt 5.x. Without this pin, admin login fails on a fresh install.
 bcrypt==4.0.1
+
+# Submitter image uploads: decode/re-encode (strips EXIF and polyglot files) and
+# the object-storage client used when IMAGE_STORAGE_BACKEND=vercel-blob.
+Pillow==11.0.0
+vercel-blob==0.5.1

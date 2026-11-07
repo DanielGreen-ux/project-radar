@@ -1,0 +1,301 @@
+"""Default-off admin review UI for the generic intake candidate queue.
+
+No route in this module fetches a source or starts a worker. Approve is the
+only transition to a publicly visible generic-intake Opportunity.
+"""
+from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.config import settings
+from app.database import get_session
+from app.models import (
+    AdminUser,
+    Category,
+    ModerationAuditEvent,
+    ModerationSubjectType,
+    Opportunity,
+    OpportunityIntakeCandidate,
+)
+from app.models.types import utcnow
+from app.services.auth import current_admin
+from app.services.csrf import CSRF_FORM_FIELD, validate_csrf_token
+from app.services.discovery.preliminary_review_flags import preliminary_review_flags
+from app.services.moderation_audit import MAX_MODERATION_REASON_LENGTH
+from app.services.opportunity_intake import (
+    IntakePolicyError,
+    REVIEWABLE_STATES,
+    approve_candidate_for_listing,
+    create_linked_draft_from_queue,
+    parse_review_date,
+    record_candidate_outcome,
+)
+from app.templates_config import templates
+
+
+router = APIRouter(prefix=settings.admin_url_prefix, tags=["admin-intake"])
+
+
+def _require_queue_enabled() -> None:
+    if not settings.generic_intake_queue_enabled:
+        raise HTTPException(status_code=404, detail="Not found")
+
+
+async def verify_csrf(request: Request) -> None:
+    form = await request.form()
+    if not validate_csrf_token(form.get(CSRF_FORM_FIELD), request.state.csrf_nonce):
+        raise HTTPException(
+            status_code=403,
+            detail="Your session expired or the form was not submitted from Radar. Reload and try again.",
+        )
+
+
+async def _load_candidate_for_update(
+    session: AsyncSession,
+    candidate_id: int,
+) -> OpportunityIntakeCandidate:
+    candidate = (
+        await session.execute(
+            select(OpportunityIntakeCandidate)
+            .where(OpportunityIntakeCandidate.id == candidate_id)
+            .with_for_update()
+        )
+    ).scalars().first()
+    if candidate is None:
+        raise HTTPException(status_code=404, detail="Intake candidate not found")
+    return candidate
+
+
+async def _render_queue(
+    request: Request,
+    admin: AdminUser,
+    session: AsyncSession,
+    *,
+    error: str | None = None,
+    message: str | None = None,
+    status_code: int = 200,
+):
+    _require_queue_enabled()
+    candidates = (
+        await session.execute(
+            select(OpportunityIntakeCandidate)
+            .where(OpportunityIntakeCandidate.status.in_(tuple(REVIEWABLE_STATES)))
+            .order_by(OpportunityIntakeCandidate.first_seen_at.asc(), OpportunityIntakeCandidate.id.asc())
+            .limit(200)
+        )
+    ).scalars().all()
+    linked_ids = [candidate.linked_opportunity_id for candidate in candidates if candidate.linked_opportunity_id]
+    opportunities: dict[int, Opportunity] = {}
+    if linked_ids:
+        opportunities = {
+            opportunity.id: opportunity
+            for opportunity in (
+                await session.execute(select(Opportunity).where(Opportunity.id.in_(linked_ids)))
+            ).scalars().all()
+        }
+    categories = (
+        await session.execute(select(Category).order_by(Category.name.asc()))
+    ).scalars().all()
+    candidate_ids = [candidate.id for candidate in candidates if candidate.id]
+    audit_history: dict[int, list[ModerationAuditEvent]] = {candidate_id: [] for candidate_id in candidate_ids}
+    if candidate_ids:
+        events = (
+            await session.execute(
+                select(ModerationAuditEvent)
+                .where(
+                    ModerationAuditEvent.subject_type
+                    == ModerationSubjectType.OPPORTUNITY_INTAKE_CANDIDATE.value,
+                    ModerationAuditEvent.subject_id.in_(candidate_ids),
+                )
+                .order_by(ModerationAuditEvent.created_at.desc(), ModerationAuditEvent.id.desc())
+            )
+        ).scalars().all()
+        for event in events:
+            audit_history[event.subject_id].append(event)
+    return templates.TemplateResponse(
+        "admin/intake_queue.html",
+        {
+            "request": request,
+            "admin": admin,
+            "candidates": candidates,
+            "opportunities": opportunities,
+            "categories": categories,
+            "audit_history": audit_history,
+            "candidate_review_flags": {
+                candidate.id: preliminary_review_flags(
+                    description=candidate.description,
+                    source_url=candidate.source_url,
+                    destination_url=candidate.destination_url,
+                )
+                for candidate in candidates
+                if candidate.id is not None
+            },
+            "demo_fixture_enabled": (
+                settings.app_env.lower() == "development"
+                and settings.web3career_synthetic_demo_enabled
+            ),
+            "error": error,
+            "message": message,
+            "today": utcnow().date().isoformat(),
+            "reason_max_length": MAX_MODERATION_REASON_LENGTH,
+        },
+        status_code=status_code,
+    )
+
+
+@router.get("/fetch-review", response_class=HTMLResponse)
+async def intake_review_queue(
+    request: Request,
+    admin: AdminUser = Depends(current_admin),
+    session: AsyncSession = Depends(get_session),
+    error: str | None = None,
+    done: str | None = None,
+    demo: str | None = None,
+    records: int | None = None,
+    unique: int | None = None,
+):
+    _require_queue_enabled()
+    if demo == "synthetic":
+        count_note = (
+            f" {records} fixture records produced {unique} distinct candidates."
+            if records is not None and unique is not None
+            else ""
+        )
+        message = (
+            f"Synthetic fixtures staged in this local review queue.{count_note} "
+            "No Web3.Career API was contacted; this data is not a source-permission record."
+        )
+    else:
+        message = "Review decision saved." if done == "1" else None
+    return await _render_queue(request, admin, session, error=error, message=message)
+
+
+@router.post("/fetch-review/{candidate_id}/create-draft")
+async def create_intake_draft(
+    candidate_id: int,
+    admin: AdminUser = Depends(current_admin),
+    session: AsyncSession = Depends(get_session),
+    title: str = Form(""),
+    description: str = Form(""),
+    category_id: str = Form(""),
+    _csrf: None = Depends(verify_csrf),
+):
+    _require_queue_enabled()
+    candidate = await _load_candidate_for_update(session, candidate_id)
+    if candidate.source_key == "web3career.synthetic_local":
+        raise HTTPException(status_code=403, detail="Synthetic fixtures are read-only in the review queue.")
+    parsed_category_id = None
+    if category_id.strip():
+        if not category_id.strip().isdecimal() or int(category_id.strip()) <= 0:
+            raise HTTPException(status_code=400, detail="Choose a valid category.")
+        parsed_category_id = int(category_id.strip())
+    try:
+        opportunity = await create_linked_draft_from_queue(
+            session,
+            candidate,
+            admin=admin,
+            title=title,
+            description=description,
+            category_id=parsed_category_id,
+        )
+        await session.commit()
+    except IntakePolicyError as exc:
+        await session.rollback()
+        return await _render_queue(
+            request, admin, session, error=str(exc), status_code=400
+        )
+    return RedirectResponse(
+        url=f"{settings.admin_url_prefix}/opportunities/{opportunity.id}/edit?intake=1",
+        status_code=303,
+    )
+
+
+@router.post("/fetch-review/{candidate_id}/approve")
+async def approve_intake_candidate(
+    candidate_id: int,
+    request: Request,
+    admin: AdminUser = Depends(current_admin),
+    session: AsyncSession = Depends(get_session),
+    source_last_checked_date: str = Form(""),
+    confirm_source_current: str = Form(""),
+    confirm_draft_reviewed: str = Form(""),
+    _csrf: None = Depends(verify_csrf),
+):
+    _require_queue_enabled()
+    candidate = await _load_candidate_for_update(session, candidate_id)
+    if candidate.source_key == "web3career.synthetic_local":
+        raise HTTPException(
+            status_code=403,
+            detail="Synthetic local fixtures can never be approved or published.",
+        )
+    if confirm_source_current != "yes" or confirm_draft_reviewed != "yes":
+        return await _render_queue(
+            request,
+            admin,
+            session,
+            error="Check both explicit confirmations before approving this item.",
+            status_code=400,
+        )
+    try:
+        checked_at = parse_review_date(source_last_checked_date)
+        await approve_candidate_for_listing(
+            session,
+            candidate,
+            admin=admin,
+            checked_at=checked_at,
+            confirm_source_current=True,
+            confirm_draft_reviewed=True,
+        )
+        await session.commit()
+    except IntakePolicyError as exc:
+        await session.rollback()
+        return await _render_queue(request, admin, session, error=str(exc), status_code=409)
+    except Exception:
+        await session.rollback()
+        raise
+    return RedirectResponse(
+        url=f"{settings.admin_url_prefix}/fetch-review?done=1",
+        status_code=303,
+    )
+
+
+@router.post("/fetch-review/{candidate_id}/decision")
+async def decide_intake_candidate(
+    candidate_id: int,
+    request: Request,
+    admin: AdminUser = Depends(current_admin),
+    session: AsyncSession = Depends(get_session),
+    decision: str = Form(""),
+    reason: str = Form(""),
+    duplicate_of_candidate_id: str = Form(""),
+    _csrf: None = Depends(verify_csrf),
+):
+    _require_queue_enabled()
+    candidate = await _load_candidate_for_update(session, candidate_id)
+    if candidate.source_key == "web3career.synthetic_local":
+        raise HTTPException(status_code=403, detail="Synthetic fixtures are read-only in the review queue.")
+    duplicate_id = None
+    if duplicate_of_candidate_id.strip():
+        if not duplicate_of_candidate_id.strip().isdecimal() or int(duplicate_of_candidate_id.strip()) <= 0:
+            return await _render_queue(
+                request, admin, session, error="Enter a valid duplicate target candidate ID.", status_code=400
+            )
+        duplicate_id = int(duplicate_of_candidate_id.strip())
+    try:
+        await record_candidate_outcome(
+            session,
+            candidate,
+            admin=admin,
+            decision=decision,
+            reason=reason,
+            duplicate_of_candidate_id=duplicate_id,
+        )
+        await session.commit()
+    except IntakePolicyError as exc:
+        await session.rollback()
+        return await _render_queue(request, admin, session, error=str(exc), status_code=400)
+    return RedirectResponse(
+        url=f"{settings.admin_url_prefix}/fetch-review?done=1",
+        status_code=303,
+    )

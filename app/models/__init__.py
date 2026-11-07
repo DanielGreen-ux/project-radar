@@ -29,6 +29,16 @@ from app.models.submission_attachment import (
     AttachmentStatus,
     SubmissionAttachment,
 )
+from app.models.opportunity_discovery import (
+    OpportunityDiscoveryControl,
+    OpportunityDiscoverySource,
+    OpportunityDiscoveryRun,
+    OpportunityDiscoveryCandidate,
+    OpportunityDiscoverySeenKey,
+    OpportunityDiscoveryCandidateEvent,
+)
+from app.models.opportunity_intake_source import OpportunityIntakeSource
+from app.models.opportunity_intake_candidate import OpportunityIntakeCandidate
 
 __all__ = [
     "OpportunityStatus",
@@ -58,4 +68,12 @@ __all__ = [
     "SubmissionStatus",
     "SubmissionAttachment",
     "AttachmentStatus",
+    "OpportunityDiscoveryControl",
+    "OpportunityDiscoverySource",
+    "OpportunityDiscoveryRun",
+    "OpportunityDiscoveryCandidate",
+    "OpportunityDiscoverySeenKey",
+    "OpportunityDiscoveryCandidateEvent",
+    "OpportunityIntakeSource",
+    "OpportunityIntakeCandidate",
 ]

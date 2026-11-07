@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Request, Depends, Query
 from fastapi.responses import HTMLResponse
-from sqlalchemy import select, desc, func
+from sqlalchemy import select, desc, func, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -22,6 +22,7 @@ from app.services.report_types import (
 )
 from app.services.report_votes import public_vote_context, user_can_vote
 from app.templates_config import templates
+from app.services.opportunity_visibility import public_opportunity_clause
 
 
 router = APIRouter(tags=["community"])
@@ -101,6 +102,7 @@ async def community_page(
     opp_result = await session.execute(
         select(Opportunity)
         .where(Opportunity.status != OpportunityStatus.CLOSED)
+        .where(public_opportunity_clause(Opportunity.id))
         .order_by(desc(Opportunity.created_at))
         .limit(3)
     )
@@ -110,6 +112,12 @@ async def community_page(
         select(CommunityReport)
         .options(selectinload(CommunityReport.opportunity))
         .where(CommunityReport.moderation_state == ReportModeration.APPROVED)
+        .where(
+            or_(
+                CommunityReport.opportunity_id.is_(None),
+                public_opportunity_clause(CommunityReport.opportunity_id),
+            )
+        )
         .order_by(desc(CommunityReport.created_at))
         .limit(3)
     )
@@ -142,6 +150,12 @@ async def community_page(
         select(CommunityReport)
         .options(selectinload(CommunityReport.opportunity))
         .where(CommunityReport.moderation_state == ReportModeration.APPROVED)
+        .where(
+            or_(
+                CommunityReport.opportunity_id.is_(None),
+                public_opportunity_clause(CommunityReport.opportunity_id),
+            )
+        )
         .order_by(desc(CommunityReport.created_at), desc(CommunityReport.id))
         .limit(5)  # Show a preview here; the complete archive is available below.
     )
@@ -208,7 +222,13 @@ async def community_reports_archive(
     filters, more_filters, more_active, more_active_label = _community_report_filter_groups(
         current_type
     )
-    conditions = [CommunityReport.moderation_state == ReportModeration.APPROVED]
+    conditions = [
+        CommunityReport.moderation_state == ReportModeration.APPROVED,
+        or_(
+            CommunityReport.opportunity_id.is_(None),
+            public_opportunity_clause(CommunityReport.opportunity_id),
+        ),
+    ]
     if current_type != "all":
         conditions.append(CommunityReport.report_type == ReportType(current_type))
 

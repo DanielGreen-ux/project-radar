@@ -1,0 +1,339 @@
+{% extends "admin_base.html" %}
+
+{% block title %}Opportunity Discovery Pilot — Radar Console{% endblock %}
+
+{% block content %}
+<header class="mb-6">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+            <h1 class="text-2xl font-bold mb-1">Opportunity discovery pilot</h1>
+            <p class="text-radar-muted text-sm">One source only: Grants.gov. Admins can queue and cancel requests; this page never starts a process or calls a host API. An operator must run the isolated one-shot worker. No scheduler or auto-publishing.</p>
+        </div>
+        <a href="{{ source.docs_url }}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center min-h-[44px] px-3 border border-radar-border rounded-md text-sm text-radar-accent hover:border-radar-accent">Grants.gov API guide ↗</a>
+    </div>
+</header>
+
+<div class="border border-blue-400/30 bg-blue-400/5 rounded-lg p-4 mb-6 text-sm">
+    <strong class="text-blue-200">Required Grants.gov notice</strong>
+    <p class="mt-1 text-radar-text">{{ attribution_notice }}</p>
+    <p class="mt-2 text-xs text-radar-muted">Source terms: <a href="{{ source.terms_url }}" target="_blank" rel="noopener noreferrer" class="underline text-radar-accent">{{ source.terms_url }}</a>. Review current terms again before enabling collection.</p>
+</div>
+
+<section class="border border-radar-border rounded-lg p-4 mb-6 bg-radar-panel" aria-label="Grants.gov pilot scorecard">
+    <h2 class="text-sm font-semibold mb-2">Technical pilot scorecard</h2>
+    <ul class="grid gap-2 md:grid-cols-2 text-xs text-radar-muted">
+        <li><strong class="text-radar-text">API and credentials:</strong> documented Grants.gov search/detail endpoints; the public methods used here do not require an API key. Collection requires a separate database URL and least-privilege SQL role.</li>
+        <li><strong class="text-radar-text">Rate handling:</strong> at most 20 source records per run; detail calls are sequential with a short delay and bounded retries for 429/5xx. No numeric public quota was identified in the reviewed guide.</li>
+        <li><strong class="text-radar-text">Attribution:</strong> the Grants.gov non-endorsement notice above is shown on every published pilot listing. Source-derived title, eligibility, and date text is not represented as Radar-verified.</li>
+        <li><strong class="text-radar-text">Privacy:</strong> contact fields, attachments, full descriptions, and raw API responses are discarded; only allowlisted candidate fields and keyed identifiers are stored.</li>
+        <li><strong class="text-radar-text">Eligibility:</strong> code 21 is tracked as an individual category; explicit international/non-U.S. wording is counted separately. Neither code 21 nor unrestricted codes prove Nigerian eligibility.</li>
+        <li><strong class="text-radar-text">Stability and deadlines:</strong> changed content returns for human review; source closure disables the outbound link. Dates remain as supplied when no reliable timezone is available.</li>
+        <li><strong class="text-radar-text">Relevance and reviewer effort:</strong> the 20% explicit non-U.S. stop threshold uses unique parseable fetched records before eligibility filtering and reports raw counts. The 50% worthwhile-to-list target uses human-reviewed candidates and permits discussion of expansion only; it never authorizes a second adapter.</li>
+        <li><strong class="text-radar-text">Publication:</strong> worker output is private; a human must create the draft and explicitly activate it. No automatic publication or second adapter is present.</li>
+    </ul>
+</section>
+
+{% if request.query_params.get("retention") == "applied" %}
+    <div role="status" class="border border-green-400/30 bg-green-400/5 rounded-lg p-3 mb-5 text-sm text-green-300">Retention action completed. QA databases are never processed by this action.</div>
+{% endif %}
+{% if request.query_params.get("run") %}
+    <div role="status" class="border border-blue-400/30 bg-blue-400/5 rounded-lg p-3 mb-5 text-sm text-blue-100"><strong>Queued. Worker not connected. An operator must run it.</strong> Request #{{ request.query_params.get("run") }} was recorded; collection has not started.</div>
+{% endif %}
+{% if request.query_params.get("cancelled") %}
+    <div role="status" class="border border-amber-400/30 bg-amber-400/5 rounded-lg p-3 mb-5 text-sm text-amber-100">Queued request #{{ request.query_params.get("cancelled") }} was cancelled before worker claim. No collection was started by the admin page.</div>
+{% endif %}
+{% if request.query_params.get("expired") %}
+    <div role="status" class="border border-amber-400/30 bg-amber-400/5 rounded-lg p-3 mb-5 text-sm text-amber-100">Queued request #{{ request.query_params.get("expired") }} expired before worker claim. No collection was started by the admin page.</div>
+{% endif %}
+
+<section class="grid gap-4 lg:grid-cols-2 mb-6">
+    <article class="border border-radar-border rounded-lg p-5 bg-radar-panel">
+        <h2 class="font-semibold mb-3">Kill switches and source state</h2>
+        <dl class="grid grid-cols-2 gap-y-2 text-sm mb-4">
+            <dt class="text-radar-muted">Environment kill switch</dt><dd class="text-right">{% if env_switch %}<span class="text-green-300">ON</span>{% else %}<span class="text-amber-300">OFF</span>{% endif %}</dd>
+            <dt class="text-radar-muted">Database global switch</dt><dd class="text-right">{% if control.global_enabled %}<span class="text-green-300">ON</span>{% else %}<span class="text-amber-300">OFF</span>{% endif %}</dd>
+            <dt class="text-radar-muted">Grants.gov source switch</dt><dd class="text-right">{% if source.enabled %}<span class="text-green-300">ON</span>{% else %}<span class="text-amber-300">OFF</span>{% endif %}</dd>
+            <dt class="text-radar-muted">Current terms reviewed</dt><dd class="text-right">{% if source.terms_reviewed_at %}<span class="text-green-300">{{ source.terms_reviewed_at.strftime("%Y-%m-%d") }}</span>{% else %}<span class="text-amber-300">No</span>{% endif %}</dd>
+            <dt class="text-radar-muted">Collector DB configured</dt><dd class="text-right">{% if collector_db_configured %}Yes{% else %}<span class="text-amber-300">No</span>{% endif %}</dd>
+            <dt class="text-radar-muted">Fingerprint key configured</dt><dd class="text-right">{% if fingerprint_key_configured %}Yes{% else %}<span class="text-amber-300">No</span>{% endif %}</dd>
+            <dt class="text-radar-muted">Public HTTPS contact URL</dt><dd class="text-right">{% if contact_url_configured %}Yes{% else %}<span class="text-amber-300">No</span>{% endif %}</dd>
+            <dt class="text-radar-muted">Active review queue</dt><dd class="text-right">{{ queue_count }} / {{ 20 }}</dd>
+        </dl>
+        {% if circuit_open %}
+            <div class="border border-red-400/40 bg-red-400/5 rounded-md p-3 text-sm text-red-200 mb-3" role="alert">
+                <strong>Source circuit OPEN.</strong> Runs are blocked after a schema/zero-parse event or repeated failures. Review the run history before resetting. Failure streak: {{ failure_streak }}.
+            </div>
+            <form method="post" action="{{ settings.admin_url_prefix }}/opportunity-discovery/circuit-reset" class="space-y-2">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                <label class="flex items-start gap-2 text-xs text-radar-muted"><input type="checkbox" name="confirm_source_review" value="1" required class="mt-0.5 accent-radar-accent" />I reviewed the circuit cause and the source/API schema before resetting.</label>
+                <button class="min-h-[40px] px-3 border border-red-400/40 text-red-200 rounded-md text-xs hover:bg-red-400/10">Reset circuit after review</button>
+            </form>
+        {% else %}
+            <p class="text-xs text-radar-muted mb-3">Circuit closed{% if failure_streak %} · recent failure streak {{ failure_streak }}{% endif %}.</p>
+        {% endif %}
+
+        <div class="flex flex-wrap gap-2 border-t border-radar-border pt-4">
+            <form method="post" action="{{ settings.admin_url_prefix }}/opportunity-discovery/global-switch">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                {% if control.global_enabled %}
+                    <input type="hidden" name="enabled" value="0" />
+                    <button class="min-h-[44px] px-4 rounded-md border border-red-400/50 text-red-200 hover:bg-red-400/10">Turn OFF global kill switch</button>
+                {% else %}
+                    <input type="hidden" name="enabled" value="1" />
+                    <button {% if not global_switch_ready %}disabled{% endif %} class="min-h-[44px] px-4 rounded-md bg-radar-accent text-black font-medium disabled:opacity-40 disabled:cursor-not-allowed">Enable global collector</button>
+                {% endif %}
+            </form>
+            <form method="post" action="{{ settings.admin_url_prefix }}/opportunity-discovery/source-switch">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                {% if source.enabled %}
+                    <input type="hidden" name="enabled" value="0" />
+                    <button class="min-h-[44px] px-4 rounded-md border border-amber-400/40 text-amber-200 hover:bg-amber-400/10">Disable Grants.gov source</button>
+                {% else %}
+                    <input type="hidden" name="enabled" value="1" />
+                    <button {% if not source.terms_reviewed_at %}disabled{% endif %} class="min-h-[44px] px-4 rounded-md border border-radar-border text-radar-text disabled:opacity-40">Enable Grants.gov source</button>
+                {% endif %}
+            </form>
+        </div>
+        {% if not global_switch_ready and not control.global_enabled %}
+            <ul class="mt-4 list-disc pl-5 text-xs text-radar-muted space-y-1">
+                {% for blocker in global_switch_blockers %}<li>{{ blocker }}</li>{% endfor %}
+            </ul>
+        {% endif %}
+    </article>
+
+    <article class="border border-radar-border rounded-lg p-5 bg-radar-panel">
+        <h2 class="font-semibold mb-3">Permission and policy gates</h2>
+        <p class="text-xs text-radar-muted mb-3">The source is off by default. Confirm these items only after completing them; the Grants.gov fetch remains disabled until every gate and both kill switches are on.</p>
+        <form method="post" action="{{ settings.admin_url_prefix }}/opportunity-discovery/terms-review" class="border-t border-radar-border py-3 space-y-2">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+            <label class="flex items-start gap-2 text-sm"><input type="checkbox" name="confirm_current_terms" value="1" {% if source.terms_reviewed_at %}checked{% endif %} class="mt-1 accent-radar-accent" />I reviewed the current Grants.gov API terms, permitted use, attribution, and restrictions.</label>
+            {% if source.terms_reviewed_by %}<p class="text-[11px] text-radar-muted">Recorded by {{ source.terms_reviewed_by }} on {{ source.terms_reviewed_at.strftime("%Y-%m-%d %H:%M UTC") }}.</p>{% endif %}
+            <button class="min-h-[40px] px-3 border border-radar-border rounded-md text-xs">Record / revoke terms review</button>
+        </form>
+
+        <form method="post" action="{{ settings.admin_url_prefix }}/opportunity-discovery/policy" class="border-t border-radar-border pt-3 space-y-3">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+            <label class="flex items-start gap-2 text-sm"><input type="checkbox" name="privacy_notice_confirmed" value="1" {% if control.privacy_notice_confirmed %}checked{% endif %} class="mt-1 accent-radar-accent" />I verified the existing Privacy page covers this source, collection, human review, source attribution, and contact-data minimization.</label>
+            <label class="flex items-start gap-2 text-sm"><input type="checkbox" name="retention_policy_confirmed" value="1" {% if control.retention_policy_confirmed %}checked{% endif %} class="mt-1 accent-radar-accent" />I confirm the provisional pilot retention proposal: pending candidates archived/scrubbed after 30 days; rejected/archived keyed markers and machine audit retained up to 12 months; terminal run logs retained 60 days; no raw payloads or reviewer snapshots.</label>
+            <div class="rounded-md border border-amber-400/30 bg-amber-400/5 p-3">
+                <label class="block text-sm font-medium mb-1">Minimum explicit non-U.S. eligibility rate</label>
+                <div class="flex items-center gap-2"><input type="number" name="min_explicit_non_us_percent" min="1" max="100" step="1" value="{{ (control.min_explicit_non_us_share * 100)|round|int }}" required class="w-24 min-h-[40px] bg-radar-bg border border-radar-border rounded-md px-3" /><span class="text-radar-muted">%</span></div>
+                <p class="text-xs text-radar-muted mt-2">Approved decision (2026-10-28): 20% over 20 unique, parseable records fetched, before eligibility filtering; report numerator, denominator, and percentage (for example, 2 of 20). A result below 20% pauses the pilot for review. At most one additional capped run may be authorized on a different UTC calendar day after review; if the rate is still below 20%, the source is a no-go. Individual eligibility is tracked separately and never counts as explicit non-U.S. eligibility. A second adapter needs a fresh dated decision.</p>
+                <label class="block text-xs text-radar-muted mt-3">New dated decision note (required if changing this threshold)<textarea name="threshold_decision_note" maxlength="500" rows="2" class="block w-full mt-1 bg-radar-bg border border-radar-border rounded-md px-3 py-2"></textarea></label>
+                <label class="flex items-start gap-2 text-sm mt-3"><input type="checkbox" name="audience_gate_confirmed" value="1" {% if control.audience_gate_confirmed %}checked{% endif %} class="mt-1 accent-radar-accent" />I confirm the recorded threshold for the pilot. A threshold change requires a new dated audit decision.</label>
+            </div>
+            <button class="min-h-[44px] px-4 rounded-md border border-radar-border text-sm hover:border-radar-accent">Save policy confirmations</button>
+        </form>
+    </article>
+</section>
+
+<section class="grid gap-4 lg:grid-cols-3 mb-6">
+    <article class="border border-radar-border rounded-lg p-5 bg-radar-panel">
+        <h2 class="text-sm font-semibold mb-2">Audience relevance</h2>
+        <div class="text-2xl font-bold">{{ metrics.explicit_non_us_share_pct }}%</div>
+        <p class="text-xs text-radar-muted">{{ metrics.explicit_non_us }} of {{ metrics.unique_parseable }} unique parseable records fetched explicitly mention non-U.S./international eligibility, before eligibility filtering.</p>
+        <p class="text-xs text-radar-muted mt-2">Individuals: {{ metrics.individual_eligible }} · ambiguous/unknown: {{ metrics.ambiguous }}. Individual eligibility does not mean Nigerian eligibility.</p>
+    </article>
+    <article class="border border-radar-border rounded-lg p-5 bg-radar-panel">
+        <h2 class="text-sm font-semibold mb-2">Human review outcome</h2>
+        <div class="text-2xl font-bold">{{ worthwhile_pct }}%</div>
+        <p class="text-xs text-radar-muted">{{ worthwhile }} of {{ reviewed_total }} human-reviewed candidates count as worthwhile. Count requires the human draft/list decision plus source-stated non-U.S. eligibility, an official Grants.gov destination, a future or unknown deadline, and a Radar-fit grant category. Reviewer and minutes are recorded per review.</p>
+        <p class="text-xs text-radar-muted mt-2">The 50% target is discussion-only; it cannot automatically enable a source or adapter. Median reported review time: {% if median_review_minutes is not none %}{{ median_review_minutes }} min{% else %}not yet measured{% endif %}.</p>
+    </article>
+    <article class="border border-radar-border rounded-lg p-5 bg-radar-panel">
+        <h2 class="text-sm font-semibold mb-2">Pilot boundaries</h2>
+        <ul class="text-xs text-radar-muted list-disc pl-5 space-y-1">
+            <li>At most 20 source records per run and 20 active review items.</li>
+            <li>One Grants.gov adapter; no EU/USAJOBS adapter.</li>
+            <li>Eligibility text is source wording, shown without source HTML.</li>
+            <li>Dates without a stated timezone remain timezone-unknown.</li>
+            <li>No contact fields, API payloads, attachment files, or raw descriptions are persisted.</li>
+        </ul>
+    </article>
+</section>
+
+<section class="border border-radar-border rounded-lg p-5 bg-radar-panel mb-6">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+            <h2 class="font-semibold">Manual request queue</h2>
+            <p class="text-xs text-radar-muted mt-1">Queueing stores the authenticated requester, request time, a server-set cap of at most 20 records, and a 24-hour expiry. The worker later claims the request atomically; only one queued/running request is allowed. A run fetches at most 20 records and writes private candidates only.</p>
+        </div>
+        <form method="post" action="{{ settings.admin_url_prefix }}/opportunity-discovery/run" class="space-y-2 max-w-sm">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+            {% if metrics.audience_extra_run_available %}
+                <div class="border border-amber-400/40 bg-amber-400/5 rounded-md p-3 text-xs text-amber-100">
+                    <strong>One extra capped run is available</strong> after the low sample dated {{ metrics.audience_low_sample_date }} (threshold {{ metrics.audience_threshold_pct }}%). It can be used once, on a different UTC day, after review.
+                    <label class="flex items-start gap-2 mt-2"><input type="checkbox" name="authorize_extra_audience_run" value="1" required class="mt-0.5 accent-radar-accent" />I reviewed the 20-record sample and authorize this one additional run.</label>
+                    <label class="block mt-2">Review note (15–500 characters)<textarea name="audience_review_note" minlength="15" maxlength="500" required rows="2" class="block w-full mt-1 bg-radar-bg border border-radar-border rounded-md px-2 py-1"></textarea></label>
+                </div>
+            {% elif metrics.audience_extra_run_used and metrics.audience_below_threshold %}
+                <p class="text-xs text-red-200">The one additional capped run has started. If the cumulative rate remains below {{ metrics.audience_threshold_pct }}%, this source is a final no-go.</p>
+            {% elif metrics.audience_below_threshold %}
+                <p class="text-xs text-amber-200">The source is paused below {{ metrics.audience_threshold_pct }}%. Review the sample; one additional capped run is allowed only on a different day.</p>
+            {% endif %}
+            <button {% if not ready %}disabled{% endif %} class="min-h-[44px] px-5 rounded-md bg-radar-accent text-black font-semibold disabled:opacity-40 disabled:cursor-not-allowed">Queue manual run request</button>
+        </form>
+    </div>
+    <div class="mt-4 border border-blue-400/30 bg-blue-400/5 rounded-md p-3 text-sm text-blue-100" role="note">
+        <strong>Worker not connected.</strong> Queueing does not start collection, launch a process, or call a host API. An operator must run the isolated one-shot worker for an approved, unexpired request.
+    </div>
+    {% if blockers %}
+        <div class="mt-4 border border-amber-400/30 bg-amber-400/5 rounded-md p-3">
+            <p class="text-sm text-amber-200 font-medium">Request queueing is blocked until all gates pass:</p>
+            <ul class="list-disc pl-5 mt-2 text-xs text-radar-muted space-y-1">{% for blocker in blockers %}<li>{{ blocker }}</li>{% endfor %}</ul>
+        </div>
+    {% else %}
+        <p class="mt-3 text-xs text-green-300">All request gates pass. This only queues a request; it does not collect.</p>
+    {% endif %}
+</section>
+
+<section class="border border-radar-border rounded-lg p-5 bg-radar-panel mb-6">
+    <div class="flex flex-wrap items-end justify-between gap-3 mb-4">
+        <div>
+            <h2 class="font-semibold">Pending review queue</h2>
+            <p class="text-xs text-radar-muted mt-1">{{ queue_count }} / 20 active candidates. Source URLs are not embedded as automatic previews; open a source only by explicit click.</p>
+        </div>
+    </div>
+    {% if candidates %}
+        <div class="space-y-4">
+            {% for candidate in candidates %}
+                <article class="border border-radar-border rounded-lg p-4 bg-radar-bg/50">
+                    <div class="flex flex-wrap items-start justify-between gap-2">
+                        <div class="min-w-0">
+                            <h3 class="font-semibold break-words">{{ candidate.title }}</h3>
+                            <p class="text-xs text-radar-muted mt-1">{{ candidate.agency_name or "Agency not listed" }}{% if candidate.agency_code %} · {{ candidate.agency_code }}{% endif %} · Source ID {{ candidate.source_record_id or "retained fingerprint only" }}</p>
+                        </div>
+                        <span class="text-[10px] px-2 py-1 rounded border {% if candidate.status in ['needs_re_review', 'draft_needs_review'] %}border-amber-400/40 text-amber-200{% else %}border-yellow-400/30 text-yellow-200{% endif %}">{{ candidate.status.replace("_", " ") }}</span>
+                    </div>
+                    <div class="grid gap-2 md:grid-cols-2 text-xs mt-3">
+                        <div><span class="text-radar-muted">Source URL (host visible):</span><div class="font-mono break-all text-radar-text">{{ candidate.source_url }}</div><a href="{{ candidate.source_url }}" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-[40px] items-center text-radar-accent underline">Open Grants.gov source ↗</a></div>
+                        <div><span class="text-radar-muted">Dates:</span><p class="text-radar-text">Found {{ candidate.first_seen_at.strftime("%Y-%m-%d %H:%M UTC") }} · checked {{ candidate.last_checked_at.strftime("%Y-%m-%d %H:%M UTC") }}</p><p class="text-radar-muted">Deadline: {{ candidate.deadline_text or "not supplied" }}{% if candidate.deadline_text and not candidate.deadline_timezone %} · timezone unknown{% endif %}</p><p class="text-radar-muted">Source status: {{ candidate.source_status or "unknown" }}</p></div>
+                        <div>
+                            <span class="text-radar-muted">Applicant types as stated:</span>
+                            {% if candidate.applicant_types %}<ul class="list-disc pl-5 mt-1 text-radar-text">{% for applicant_type in candidate.applicant_types %}<li>{{ applicant_type.description or ("Source code " ~ applicant_type.id) }} <span class="text-radar-muted">({{ applicant_type.id }})</span></li>{% endfor %}</ul>{% else %}<p class="text-radar-muted">Not supplied.</p>{% endif %}
+                            {% if candidate.is_explicit_non_us %}<p class="mt-1 text-green-300">Source explicitly mentions non-U.S./international eligibility.</p>{% elif candidate.is_individual_eligible %}<p class="mt-1 text-blue-200">Individuals category; this does not establish Nigerian eligibility.</p>{% endif %}
+                        </div>
+                        <div><span class="text-radar-muted">Source eligibility wording (markup removed):</span><p class="mt-1 whitespace-pre-line text-radar-text">{{ candidate.eligibility_text or "No retainable eligibility text was supplied." }}</p></div>
+                    </div>
+                    <div class="text-[10px] text-radar-muted mt-3">Content hash {{ candidate.content_hash }} · last run #{{ candidate.last_run_id or "—" }} · destination host {{ candidate.destination_host }}</div>
+
+                    {% if candidate_audit.get(candidate.id) %}
+                        <details class="mt-3 text-xs">
+                            <summary class="cursor-pointer text-radar-muted min-h-[36px] flex items-center">Human decision history</summary>
+                            <ul class="space-y-1 text-radar-muted">{% for event in candidate_audit.get(candidate.id) %}<li>{{ event.created_at.strftime("%Y-%m-%d %H:%M UTC") }} · {{ event.previous_status or "new" }} → {{ event.new_status }} · {{ event.reason or "—" }} · {{ event.actor }}</li>{% endfor %}</ul>
+                        </details>
+                    {% endif %}
+
+                    {% if candidate.status == "pending" %}
+                        <div class="grid gap-3 md:grid-cols-2 mt-4 border-t border-radar-border pt-4">
+                            <form method="post" action="{{ settings.admin_url_prefix }}/opportunity-discovery/candidates/{{ candidate.id }}/draft" class="flex flex-wrap items-end gap-2">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                                <label class="text-xs text-radar-muted">Review time (minutes)<input type="number" name="review_minutes" min="0" max="180" value="3" required class="block mt-1 w-24 min-h-[40px] bg-radar-bg border border-radar-border rounded-md px-2" /></label>
+                                <button class="min-h-[44px] px-4 rounded-md bg-radar-accent text-black font-medium">Create unlisted draft</button>
+                            </form>
+                            <form method="post" action="{{ settings.admin_url_prefix }}/opportunity-discovery/candidates/{{ candidate.id }}/reject" class="flex flex-wrap items-end gap-2">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                                <label class="text-xs text-radar-muted">Decision reason<select name="reason_code" required class="block mt-1 min-h-[40px] bg-radar-bg border border-radar-border rounded-md px-2">{% for key, label in reason_labels.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></label>
+                                <label class="text-xs text-radar-muted">Minutes<input type="number" name="review_minutes" min="0" max="180" value="3" required class="block mt-1 w-20 min-h-[40px] bg-radar-bg border border-radar-border rounded-md px-2" /></label>
+                                <button class="min-h-[44px] px-4 rounded-md border border-red-400/40 text-red-200 hover:bg-red-400/10">Reject and scrub</button>
+                            </form>
+                        </div>
+                    {% elif candidate.status == "draft_needs_review" %}
+                        <div class="mt-4 border-t border-amber-400/30 pt-4">
+                            <p class="text-xs text-amber-200 mb-2">The source changed while this was an unpublished draft. It remains private. Compare the current source details with the linked Radar draft, update the draft first, then acknowledge the change; this does not publish it.</p>
+                            {% if candidate.linked_opportunity_id %}<a href="{{ settings.admin_url_prefix }}/opportunities/{{ candidate.linked_opportunity_id }}/edit" class="inline-flex min-h-[40px] items-center text-radar-accent underline">Open private Radar draft ↗</a>{% endif %}
+                            {% if candidate.source_status|default("", true)|lower == "posted" %}
+                                <form method="post" action="{{ settings.admin_url_prefix }}/opportunity-discovery/candidates/{{ candidate.id }}/draft-update-reviewed" class="mt-3 flex flex-wrap items-end gap-3">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                                    <label class="flex items-start gap-2 text-xs text-radar-muted max-w-md"><input type="checkbox" name="confirm_current_draft" value="1" required class="mt-0.5 accent-radar-accent" />I compared the current Grants.gov record with the linked private draft and made any needed corrections.</label>
+                                    <label class="text-xs text-radar-muted">Review time (minutes)<input type="number" name="review_minutes" min="0" max="180" value="3" required class="block mt-1 w-24 min-h-[40px] bg-radar-bg border border-radar-border rounded-md px-2" /></label>
+                                    <button class="min-h-[44px] px-4 rounded-md bg-radar-accent text-black font-medium">Acknowledge; keep unlisted</button>
+                                </form>
+                            {% else %}
+                                <p class="text-xs text-amber-200 mt-2">Source status is {{ candidate.source_status or "unknown" }}. Publication is blocked; reject or close the draft after review.</p>
+                            {% endif %}
+                            <form method="post" action="{{ settings.admin_url_prefix }}/opportunity-discovery/candidates/{{ candidate.id }}/reject" class="mt-3 flex flex-wrap items-end gap-2">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                                <label class="text-xs text-radar-muted">Reject reason<select name="reason_code" required class="block mt-1 min-h-[40px] bg-radar-bg border border-radar-border rounded-md px-2">{% for key, label in reason_labels.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></label>
+                                <label class="text-xs text-radar-muted">Minutes<input type="number" name="review_minutes" min="0" max="180" value="3" required class="block mt-1 w-20 min-h-[40px] bg-radar-bg border border-radar-border rounded-md px-2" /></label>
+                                <button class="min-h-[44px] px-4 rounded-md border border-red-400/40 text-red-200">Reject and scrub private draft</button>
+                            </form>
+                        </div>
+                    {% elif candidate.status == "needs_re_review" %}
+                        <div class="mt-4 border-t border-amber-400/30 pt-4">
+                            <p class="text-xs text-amber-200 mb-3">Changed since review — awaiting re-review. The public outbound link is disabled. Review the current source and Radar listing before restoring it.</p>
+                            {% if candidate.linked_opportunity_id %}<a href="{{ settings.admin_url_prefix }}/opportunities/{{ candidate.linked_opportunity_id }}/edit" class="inline-flex min-h-[40px] items-center text-radar-accent underline mb-2">Open linked Radar listing ↗</a>{% endif %}
+                            {% if candidate.source_status|default("", true)|lower == "posted" %}
+                            <form method="post" action="{{ settings.admin_url_prefix }}/opportunity-discovery/candidates/{{ candidate.id }}/re-review" class="flex flex-wrap items-end gap-3">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                                <label class="flex items-start gap-2 text-xs text-radar-muted max-w-md"><input type="checkbox" name="confirm_current_listing" value="1" required class="mt-0.5 accent-radar-accent" />I reviewed the updated Grants.gov record and the linked Radar listing; its content still matches.</label>
+                                <label class="text-xs text-radar-muted">Review time (minutes)<input type="number" name="review_minutes" min="0" max="180" value="3" required class="block mt-1 w-24 min-h-[40px] bg-radar-bg border border-radar-border rounded-md px-2" /></label>
+                                <button class="min-h-[44px] px-4 rounded-md bg-radar-accent text-black font-medium">Re-review and restore link</button>
+                            </form>
+                            {% else %}
+                                <p class="text-xs text-amber-200">The source is {{ candidate.source_status or "status unknown" }}. The public link remains disabled; reject/unlink or update the Radar listing instead.</p>
+                            {% endif %}
+                            <form method="post" action="{{ settings.admin_url_prefix }}/opportunity-discovery/candidates/{{ candidate.id }}/reject" class="mt-3 flex flex-wrap items-end gap-2">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                                <label class="text-xs text-radar-muted">Reject reason<select name="reason_code" required class="block mt-1 min-h-[40px] bg-radar-bg border border-radar-border rounded-md px-2">{% for key, label in reason_labels.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></label>
+                                <label class="text-xs text-radar-muted">Minutes<input type="number" name="review_minutes" min="0" max="180" value="3" required class="block mt-1 w-20 min-h-[40px] bg-radar-bg border border-radar-border rounded-md px-2" /></label>
+                                <button class="min-h-[44px] px-4 rounded-md border border-red-400/40 text-red-200">Reject, unlink, and scrub</button>
+                            </form>
+                        </div>
+                    {% endif %}
+                </article>
+            {% endfor %}
+        </div>
+    {% else %}
+        <p class="text-sm text-radar-muted border border-dashed border-radar-border rounded-md p-6 text-center">No candidates are waiting for review.</p>
+    {% endif %}
+</section>
+
+<section class="grid gap-4 lg:grid-cols-2 mb-6">
+    <article class="border border-radar-border rounded-lg p-5 bg-radar-panel">
+        <h2 class="font-semibold mb-3">Retention preview</h2>
+            <p class="text-xs text-radar-muted mb-3">Retention is manual and never scheduled. Exact <code>pending</code>-status candidates older than 30 days (from first seen) are scrubbed/archived; candidate markers and seen keys older than 12 months (from first seen), machine events older than 12 months (from event creation), and terminal run logs older than 60 days (from finish) are eligible. Records with a terminal status but no finish time are not auto-purged and need reconciliation. Publicly listed records are not touched; shared human moderation-audit rows are outside this cleanup. Execution additionally requires the separate default-off <code>DISCOVERY_RETENTION_ENABLED</code> switch after deployment cutover, backup, and validation.</p>
+        <ul class="text-xs text-radar-muted list-disc pl-5 space-y-1 mb-4">
+            <li>Pending status, first seen &gt;30 days: {{ retention_preview.pending_30d }}</li>
+            <li>Candidate rows purged after pending-archive step, first seen &gt;12 months: {{ retention_preview.candidate_12m }}</li>
+            <li>Seen-key metrics, first seen &gt;12 months: {{ retention_preview.seen_12m }}</li>
+            <li>Machine events, created &gt;12 months ago: {{ retention_preview.machine_event_12m }}</li>
+            <li>Terminal run logs, finished &gt;60 days ago: {{ retention_preview.run_60d }}</li>
+            <li>Terminal runs missing finished time (not auto-purged): {{ retention_preview.run_missing_finished }}</li>
+        </ul>
+        {% if retention_execution_enabled %}
+            <form method="post" action="{{ settings.admin_url_prefix }}/opportunity-discovery/retention/apply" class="space-y-3">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                <label class="flex items-start gap-2 text-xs text-radar-muted"><input type="checkbox" name="confirm_backup_and_apply" value="1" required class="mt-0.5 accent-radar-accent" />I completed a backup and validation and approve this irreversible retention action.</label>
+                <button {% if control.global_enabled or source.enabled or not control.retention_policy_confirmed %}disabled{% endif %} class="min-h-[44px] px-4 border border-red-400/40 text-red-200 rounded-md disabled:opacity-40">Apply retention cleanup</button>
+            </form>
+        {% else %}
+            <p class="text-xs text-green-300">Execution is disabled unless running in production with the separate post-cutover retention switch enabled. Retained QA data is left untouched.</p>
+        {% endif %}
+    </article>
+    <article class="border border-radar-border rounded-lg p-5 bg-radar-panel">
+        <h2 class="font-semibold mb-3">Recent runs</h2>
+        {% if runs %}
+            <div class="space-y-2">
+                {% for run in runs %}
+                    <div class="border border-radar-border rounded-md p-3 text-xs">
+                        <div class="flex flex-wrap justify-between gap-2"><strong>Request #{{ run.id }} · {{ run.status.replace("_", " ") }}</strong><span class="text-radar-muted">Requested {{ run.requested_at.strftime("%Y-%m-%d %H:%M UTC") }}</span></div>
+                        <p class="text-radar-muted mt-1">Requester {{ run.requested_by }} · server-set cap {{ run.requested_limit }} · expires {{ run.expires_at.strftime("%Y-%m-%d %H:%M UTC") }}{% if run.started_at %} · claimed {{ run.started_at.strftime("%Y-%m-%d %H:%M UTC") }}{% endif %}{% if run.finished_at %} · finished {{ run.finished_at.strftime("%Y-%m-%d %H:%M UTC") }}{% endif %}</p>
+                        {% if run.status == "queued" %}
+                            <form method="post" action="{{ settings.admin_url_prefix }}/opportunity-discovery/runs/{{ run.id }}/cancel" class="mt-2">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                                <button class="min-h-[40px] px-3 border border-amber-400/40 text-amber-200 rounded-md text-xs hover:bg-amber-400/10">Cancel queued request</button>
+                            </form>
+                        {% endif %}
+                        {% if run.error_code %}<p class="text-amber-200 mt-1">Code: {{ run.error_code }}{% if run.http_status %} · HTTP {{ run.http_status }}{% endif %} · failure streak {{ run.failure_streak }}</p>{% endif %}
+                        <p class="text-radar-muted mt-1">Fetched {{ run.counters.get("total_fetched", 0) }} · unique parseable {{ run.counters.get("cumulative_unique_parseable", run.counters.get("unique_parseable", 0)) }} · explicit non-U.S. {{ run.counters.get("cumulative_explicit_non_us", run.counters.get("explicit_non_us", 0)) }} · individuals {{ run.counters.get("individual_eligible", 0) }} · ambiguous/unknown {{ run.counters.get("ambiguous_unknown", 0) }} · duplicates {{ run.counters.get("duplicate", 0) }} · admitted {{ run.counters.get("admitted", 0) }} · changed {{ run.counters.get("changed", 0) }}</p>
+                        <p class="text-radar-muted">Cursor {{ run.cursor_before }} → {{ run.cursor_after if run.cursor_after is not none else "—" }} · parser {{ run.parser_version }}</p>
+                    </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <p class="text-sm text-radar-muted">No pilot runs have been requested.</p>
+        {% endif %}
+    </article>
+</section>
+{% endblock %}

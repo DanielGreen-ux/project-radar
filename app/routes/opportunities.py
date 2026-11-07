@@ -6,6 +6,7 @@ from sqlalchemy.orm import selectinload
 
 from app.database import get_session
 from app.models import Opportunity, Category, OpportunityStatus, ReportModeration, ReportType
+from app.models.opportunity_discovery import OpportunityDiscoveryCandidate
 from app.templates_config import templates
 from app.services.report_types import (
     REPORT_TYPE_FILTERS,
@@ -14,6 +15,7 @@ from app.services.report_types import (
     normalized_report_type,
 )
 from app.services.times import relative_time
+from app.services.opportunity_visibility import public_opportunity_clause
 
 router = APIRouter(prefix="/opportunities", tags=["opportunities"])
 
@@ -53,8 +55,13 @@ async def list_opportunities(
     page: int = Query(1, ge=1),
 ):
     # --- Build the base query ---
-    query = select(Opportunity).options(selectinload(Opportunity.category))
-    count_query = select(func.count(Opportunity.id))
+    public_clause = public_opportunity_clause(Opportunity.id)
+    query = (
+        select(Opportunity)
+        .options(selectinload(Opportunity.category))
+        .where(public_clause)
+    )
+    count_query = select(func.count(Opportunity.id)).where(public_clause)
 
     # Category filter
     if category:
@@ -146,6 +153,17 @@ async def list_opportunities(
             .group_by(RiskIndicator.opportunity_id)
         )
         risk_counts = {row[0]: row[1] for row in count_result.all()}
+
+    discovery_candidates: dict[int, OpportunityDiscoveryCandidate] = {}
+    if opp_ids:
+        discovery_result = await session.execute(
+            select(OpportunityDiscoveryCandidate)
+            .where(OpportunityDiscoveryCandidate.linked_opportunity_id.in_(opp_ids))
+            .order_by(OpportunityDiscoveryCandidate.id.desc())
+        )
+        for candidate in discovery_result.scalars().all():
+            if candidate.linked_opportunity_id not in discovery_candidates:
+                discovery_candidates[candidate.linked_opportunity_id] = candidate
     return templates.TemplateResponse(
         "opportunities/list.html",
         {
@@ -167,6 +185,7 @@ async def list_opportunities(
             "risk_levels": risk_levels,
             "opp_times": opp_times,
             "risk_counts": risk_counts,
+            "discovery_candidates": discovery_candidates,
         },
     )
 
@@ -187,11 +206,21 @@ async def opportunity_detail(
             selectinload(Opportunity.analysis_runs),
         )
         .where(Opportunity.slug == slug)
+        .where(public_opportunity_clause(Opportunity.id))
     )
     opportunity = result.scalars().first()
 
     if not opportunity:
         raise HTTPException(status_code=404, detail="Opportunity not found")
+
+    discovery_candidate = (
+        await session.execute(
+            select(OpportunityDiscoveryCandidate)
+            .where(OpportunityDiscoveryCandidate.linked_opportunity_id == opportunity.id)
+            .order_by(OpportunityDiscoveryCandidate.id.desc())
+            .limit(1)
+        )
+    ).scalars().first()
 
     # Only show approved community reports publicly
     approved_reports = [
@@ -243,6 +272,7 @@ async def opportunity_detail(
             "latest_run": latest_run,
             "analysis_checked_at": analysis_checked_at,
             "official_checked_at": official_checked_at,
+            "discovery_candidate": discovery_candidate,
         },
     )
 
@@ -258,6 +288,7 @@ async def opportunity_reports(
         select(Opportunity)
         .options(selectinload(Opportunity.reports))
         .where(Opportunity.slug == slug)
+        .where(public_opportunity_clause(Opportunity.id))
     )
     opportunity = result.scalars().first()
 

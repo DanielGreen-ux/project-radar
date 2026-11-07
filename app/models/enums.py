@@ -54,6 +54,12 @@ class ModerationSubjectType(str, Enum):
     PLATFORM_CORRECTION_REQUEST = "platform_correction_request"
     COMMUNITY_REPORT_FLAG = "community_report_flag"
     COMMUNITY_REPORT_VOTE_ACCOUNT = "community_report_vote_account"
+    OPPORTUNITY_DISCOVERY_CANDIDATE = "opportunity_discovery_candidate"
+    OPPORTUNITY_DISCOVERY_RUN = "opportunity_discovery_run"
+    OPPORTUNITY_DISCOVERY_SOURCE = "opportunity_discovery_source"
+    OPPORTUNITY_DISCOVERY_CONTROL = "opportunity_discovery_control"
+    OPPORTUNITY_INTAKE_CANDIDATE = "opportunity_intake_candidate"
+    OPPORTUNITY_INTAKE_SOURCE = "opportunity_intake_source"
 
 
 class RiskSeverity(str, Enum):

@@ -23,6 +23,8 @@ from app.models import (
     ModerationSubjectType,
     OpportunityStatus,
     VerificationStatus,
+    Source,
+    SourceType,
     Submission,
     SubmissionKind,
     SubmissionStatus,
@@ -30,6 +32,8 @@ from app.models import (
     SubmissionAttachment,
     AttachmentStatus,
 )
+from app.models.opportunity_discovery import OpportunityDiscoveryCandidate
+from app.models.opportunity_intake_candidate import OpportunityIntakeCandidate
 from app.services.csrf import validate_csrf_token, CSRF_FORM_FIELD
 from app.services.auth import (
     verify_password,
@@ -40,7 +44,14 @@ from app.services.auth import (
 )
 from app.services.slugs import slugify
 from app.services.image_store import StorageError, delete_image, get_image
+from app.services.discovery.publication import (
+    candidate_for_opportunity,
+    record_human_publication,
+    require_candidate_publication_ready,
+)
+from app.services.discovery.review import candidate_audit_snapshot
 from app.services.moderation_audit import (
+    append_moderation_audit_event,
     MAX_MODERATION_REASON_LENGTH,
     PLATFORM_CORRECTION_STATUS_TO_SUBMISSION_STATUS,
     platform_correction_status_for_submission,
@@ -63,6 +74,62 @@ from app.templates_config import templates
 
 
 router = APIRouter(prefix=settings.admin_url_prefix, tags=["admin"])
+
+
+def _parse_manual_source_fields(
+    source_name: str,
+    official_url: str,
+    source_last_checked_date: str,
+) -> tuple[str | None, str | None, datetime | None, str | None]:
+    """Validate the optional, human-entered official-source provenance fields.
+
+    A date-only check is stored at noon UTC as a date marker; it is not a
+    timestamp of the exact time the source was reviewed.
+    """
+    clean_name = source_name.strip()
+    clean_url = official_url.strip()
+    clean_date = source_last_checked_date.strip()
+    if not clean_name and not clean_date:
+        return None, None, None, None
+    if not clean_name or not clean_url or not clean_date:
+        return None, None, None, "Provide the official source name, URL, and last-checked date together."
+    if len(clean_name) > 200:
+        return None, None, None, "Official source name must be 200 characters or fewer."
+    try:
+        checked_at = datetime.strptime(clean_date, "%Y-%m-%d").replace(
+            hour=12, tzinfo=timezone.utc
+        )
+    except ValueError:
+        return None, None, None, "Enter a valid last-checked date."
+    if checked_at.date() > datetime.now(timezone.utc).date():
+        return None, None, None, "Last-checked date cannot be in the future."
+    return clean_name, clean_url, checked_at, None
+
+
+async def _manual_official_source(session: AsyncSession, opportunity_id: int) -> Source | None:
+    result = await session.execute(
+        select(Source)
+        .where(
+            Source.opportunity_id == opportunity_id,
+            Source.source_type == SourceType.OFFICIAL,
+        )
+        .order_by(Source.id.asc())
+    )
+    return result.scalars().first()
+
+
+async def _intake_candidate_for_opportunity(
+    session: AsyncSession, opportunity_id: int, *, lock: bool = False
+) -> OpportunityIntakeCandidate | None:
+    query = (
+        select(OpportunityIntakeCandidate)
+        .where(OpportunityIntakeCandidate.linked_opportunity_id == opportunity_id)
+        .order_by(OpportunityIntakeCandidate.id.desc())
+        .limit(1)
+    )
+    if lock:
+        query = query.with_for_update()
+    return (await session.execute(query)).scalars().first()
 
 
 # ---------------------------------------------------------------------------
@@ -701,6 +768,7 @@ async def opportunity_new_page(
             "verifications": list(VerificationStatus),
             "error": None,
             "form_data": form_data,
+            "manual_source": None,
             "source_submission": source_submission,
             "source_submission_id": source_submission.id if source_submission else None,
         },
@@ -715,6 +783,9 @@ async def opportunity_new_submit(
     name: str = Form(...),
     description: str = Form(...),
     official_url: str = Form(""),
+    source_name: str = Form(""),
+    source_last_checked_date: str = Form(""),
+    fetch_favicon_on_save: str = Form(""),
     how_it_works: str = Form(""),
     requirements: str = Form(""),
     reward_info: str = Form(""),
@@ -747,6 +818,12 @@ async def opportunity_new_submit(
             source_submission_id = None
         elif source_submission.related_opportunity_id:
             raise HTTPException(status_code=409, detail="A draft already exists for this suggestion.")
+
+    source_name_clean, source_url_clean, source_checked_at, source_error = _parse_manual_source_fields(
+        source_name, official_url, source_last_checked_date
+    )
+    if source_error:
+        errors.append(source_error)
 
     if not name.strip():
         errors.append("Name is required.")
@@ -811,10 +888,14 @@ async def opportunity_new_submit(
                 "statuses": list(OpportunityStatus),
                 "verifications": list(VerificationStatus),
                 "error": " ".join(errors),
+                "manual_source": None,
                 "form_data": {
                     "name": name,
                     "description": description,
                     "official_url": official_url,
+                    "source_name": source_name,
+                    "source_last_checked_date": source_last_checked_date,
+                    "fetch_favicon_on_save": fetch_favicon_on_save == "1",
                     "how_it_works": how_it_works,
                     "requirements": requirements,
                     "reward_info": reward_info,
@@ -834,7 +915,7 @@ async def opportunity_new_submit(
 
     icon_url_value = None
     clean_official = official_url.strip()
-    if clean_official:
+    if clean_official and fetch_favicon_on_save == "1" and not icon_url.strip():
         try:
             icon_url_value = await fetch_favicon(clean_official)
         except Exception:
@@ -864,6 +945,20 @@ async def opportunity_new_submit(
     )
     session.add(opp)
     await session.flush()
+
+    if source_name_clean and source_url_clean and source_checked_at:
+        session.add(
+            Source(
+                opportunity_id=opp.id,
+                source_type=SourceType.OFFICIAL,
+                url=source_url_clean,
+                title=source_name_clean,
+                notes=None,
+                is_verified=True,
+                last_checked_at=source_checked_at,
+                created_at=datetime.now(timezone.utc),
+            )
+        )
 
     if source_submission:
         source_submission.related_opportunity_id = opp.id
@@ -899,9 +994,12 @@ async def opportunity_edit_page(
     opp = result.scalars().first()
     if not opp:
         raise HTTPException(status_code=404, detail="Opportunity not found")
+    manual_source = await _manual_official_source(session, opp.id)
 
     cats = await session.execute(select(Category).order_by(Category.name))
     categories = cats.scalars().all()
+    discovery_candidate = await candidate_for_opportunity(session, opp.id)
+    intake_candidate = await _intake_candidate_for_opportunity(session, opp.id)
 
     return templates.TemplateResponse(
         "admin/opportunity_form.html",
@@ -910,10 +1008,14 @@ async def opportunity_edit_page(
             "admin": admin,
             "categories": categories,
             "opportunity": opp,
+            "manual_source": manual_source,
+            "form_data": {},
             "statuses": list(OpportunityStatus),
             "verifications": list(VerificationStatus),
             "error": None,
             "created": created == "1",
+            "discovery_candidate": discovery_candidate,
+            "intake_candidate": intake_candidate,
         },
     )
 
@@ -928,6 +1030,9 @@ async def opportunity_edit_submit(
     slug: str = Form(...),
     description: str = Form(...),
     official_url: str = Form(""),
+    source_name: str = Form(""),
+    source_last_checked_date: str = Form(""),
+    fetch_favicon_on_save: str = Form(""),
     how_it_works: str = Form(""),
     requirements: str = Form(""),
     reward_info: str = Form(""),
@@ -947,6 +1052,10 @@ async def opportunity_edit_submit(
     opp = result.scalars().first()
     if not opp:
         raise HTTPException(status_code=404, detail="Opportunity not found")
+    previous_opportunity_status = opp.status
+    manual_source = await _manual_official_source(session, opp.id)
+    discovery_candidate = await candidate_for_opportunity(session, opp.id)
+    intake_candidate = await _intake_candidate_for_opportunity(session, opp.id, lock=True)
 
     # Slug must be non-empty; auto-generate if blank
     clean_slug = slugify(slug) if slug.strip() else slugify(name)
@@ -966,6 +1075,30 @@ async def opportunity_edit_submit(
                 "admin": admin,
                 "categories": cats.scalars().all(),
                 "opportunity": opp,
+                "manual_source": manual_source,
+                "form_data": {
+                    "name": name,
+                    "slug": slug,
+                    "description": description,
+                    "official_url": official_url,
+                    "source_name": source_name,
+                    "source_last_checked_date": source_last_checked_date,
+                    "fetch_favicon_on_save": fetch_favicon_on_save == "1",
+                    "how_it_works": how_it_works,
+                    "requirements": requirements,
+                    "reward_info": reward_info,
+                    "category_id": category_id,
+                    "status": status,
+                    "verification_status": verification_status,
+                    "risk_score": risk_score,
+                    "is_free": bool(is_free),
+                    "requires_deposit": bool(requires_deposit),
+                    "requires_kyc": bool(requires_kyc),
+                    "icon_url": icon_url,
+                },
+                "discovery_candidate": discovery_candidate,
+                "intake_candidate": intake_candidate,
+                "created": False,
                 "statuses": list(OpportunityStatus),
                 "verifications": list(VerificationStatus),
                 "error": f"Slug '{clean_slug}' is already used.",
@@ -998,22 +1131,88 @@ async def opportunity_edit_submit(
         except ValueError:
             cat_id_int = None
 
-    # Auto-fetch icon only when:
-    #   - official_url changed, OR
-    #   - icon_url is currently empty AND official_url is set
-    clean_official = official_url.strip()
-    old_official = opp.official_url or ""
-    url_changed = clean_official != old_official
+    source_name_clean, source_url_clean, source_checked_at, source_error = _parse_manual_source_fields(
+        source_name, official_url, source_last_checked_date
+    )
+    if source_error:
+        cats = await session.execute(select(Category).order_by(Category.name))
+        return templates.TemplateResponse(
+            "admin/opportunity_form.html",
+            {
+                "request": request,
+                "admin": admin,
+                "categories": cats.scalars().all(),
+                "opportunity": opp,
+                "manual_source": manual_source,
+                "form_data": {
+                    "name": name,
+                    "slug": slug,
+                    "description": description,
+                    "official_url": official_url,
+                    "source_name": source_name,
+                    "source_last_checked_date": source_last_checked_date,
+                    "fetch_favicon_on_save": fetch_favicon_on_save == "1",
+                    "how_it_works": how_it_works,
+                    "requirements": requirements,
+                    "reward_info": reward_info,
+                    "category_id": category_id,
+                    "status": status,
+                    "verification_status": verification_status,
+                    "risk_score": risk_score,
+                    "is_free": bool(is_free),
+                    "requires_deposit": bool(requires_deposit),
+                    "requires_kyc": bool(requires_kyc),
+                    "icon_url": icon_url,
+                },
+                "statuses": list(OpportunityStatus),
+                "verifications": list(VerificationStatus),
+                "error": source_error,
+                "created": False,
+                "discovery_candidate": discovery_candidate,
+                "intake_candidate": intake_candidate,
+            },
+            status_code=400,
+        )
 
-    if clean_official and (url_changed or not opp.icon_url):
+    # A favicon request occurs only after explicit opt-in, and a manually
+    # supplied icon URL takes precedence without any fetch.
+    clean_official = official_url.strip()
+    if intake_candidate:
+        allowed_destinations = {intake_candidate.destination_url}
+        if intake_candidate.approved_destination_url:
+            allowed_destinations.add(intake_candidate.approved_destination_url)
+        if clean_official not in allowed_destinations:
+            raise HTTPException(
+                status_code=409,
+                detail="A generic intake draft must use either its current candidate destination or its previously approved destination.",
+            )
+        if source_name_clean and (
+            source_name_clean != intake_candidate.source_name
+            or source_url_clean != intake_candidate.source_url
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail="A generic intake draft must retain its staged official-source attribution.",
+            )
+        if status_enum == OpportunityStatus.ACTIVE and opp.status != OpportunityStatus.ACTIVE:
+            raise HTTPException(
+                status_code=409,
+                detail="Use the explicit generic intake review approval action before making this draft Active.",
+            )
+    if (
+        fetch_favicon_on_save == "1"
+        and clean_official
+        and not icon_url.strip()
+        and not discovery_candidate
+        and not intake_candidate
+    ):
         try:
             fetched = await fetch_favicon(clean_official)
             if fetched:
                 opp.icon_url = fetched
         except Exception:
-            pass  # keep existing icon_url on failure
+            pass  # keep the existing icon_url on failure
 
-        # Manual override: if the admin pasted an icon URL, use it
     if icon_url.strip():
         opp.icon_url = icon_url.strip()
     opp.name = name.strip()
@@ -1041,6 +1240,94 @@ async def opportunity_edit_submit(
     opp.requires_kyc = bool(requires_kyc) if requires_kyc else None
     opp.updated_at = datetime.now(timezone.utc)
 
+    if source_name_clean and source_url_clean and source_checked_at:
+        if manual_source:
+            manual_source.title = source_name_clean
+            manual_source.url = source_url_clean
+            manual_source.last_checked_at = source_checked_at
+            manual_source.is_verified = True
+            session.add(manual_source)
+        else:
+            session.add(
+                Source(
+                    opportunity_id=opp.id,
+                    source_type=SourceType.OFFICIAL,
+                    url=source_url_clean,
+                    title=source_name_clean,
+                    notes=None,
+                    is_verified=True,
+                    last_checked_at=source_checked_at,
+                    created_at=datetime.now(timezone.utc),
+                )
+            )
+
+    if (
+        intake_candidate
+        and intake_candidate.public_approved_at is not None
+        and previous_opportunity_status == OpportunityStatus.ACTIVE
+        and status_enum != OpportunityStatus.ACTIVE
+        and intake_candidate.status == "listed"
+    ):
+        previous_candidate_status = intake_candidate.status
+        intake_candidate.status = "needs_re_review"
+        intake_candidate.reviewed_by = admin.username
+        intake_candidate.reviewed_at = datetime.now(timezone.utc)
+        intake_candidate.review_reason_code = "admin_status_change_requires_reapproval"
+        intake_candidate.review_reason = f"Opportunity status changed to {status_enum.value}; recheck before reactivation."
+        intake_candidate.updated_at = datetime.now(timezone.utc)
+        session.add(intake_candidate)
+        append_moderation_audit_event(
+            session,
+            subject_type=ModerationSubjectType.OPPORTUNITY_INTAKE_CANDIDATE,
+            subject_id=intake_candidate.id,
+            previous_status=previous_candidate_status,
+            new_status="needs_re_review",
+            actor=f"admin:{admin.username}",
+            reason="admin_status_change_requires_current_source_review",
+            subject_text_snapshot=(
+                f"Candidate ID: {intake_candidate.id}\n"
+                f"Source: {intake_candidate.source_name} ({intake_candidate.source_key})\n"
+                f"Fingerprint: {intake_candidate.fingerprint}\n"
+                f"Content hash: {intake_candidate.content_hash}\n"
+                f"Linked Opportunity ID: {opp.id}"
+            ),
+            require_reason=False,
+        )
+
+    if discovery_candidate:
+        current_candidate_status = discovery_candidate.status
+        if clean_official != discovery_candidate.source_url:
+            if status_enum == OpportunityStatus.ACTIVE:
+                raise HTTPException(
+                    status_code=409,
+                    detail="A Grants.gov pilot listing must keep its official Grants.gov source URL. Review the candidate before activating it.",
+                )
+            target_candidate_status = (
+                "draft_needs_review"
+                if current_candidate_status in {"draft_created", "draft_needs_review"}
+                else "needs_re_review"
+            )
+            if current_candidate_status != target_candidate_status:
+                discovery_candidate.status = target_candidate_status
+                session.add(discovery_candidate)
+                append_moderation_audit_event(
+                    session,
+                    subject_type=ModerationSubjectType.OPPORTUNITY_DISCOVERY_CANDIDATE,
+                    subject_id=discovery_candidate.id,
+                    previous_status=current_candidate_status,
+                    new_status=target_candidate_status,
+                    actor=f"admin:{admin.username}",
+                    reason="admin_destination_changed",
+                    subject_text_snapshot=candidate_audit_snapshot(discovery_candidate),
+                    require_reason=False,
+                )
+        if status_enum == OpportunityStatus.ACTIVE:
+            try:
+                require_candidate_publication_ready(opp, discovery_candidate)
+            except ValueError as exc:
+                raise HTTPException(status_code=409, detail=str(exc)) from exc
+            record_human_publication(session, opp, discovery_candidate, admin)
+
     session.add(opp)
     await session.commit()
 
@@ -1066,10 +1353,58 @@ async def opportunity_status_change(
         raise HTTPException(status_code=404, detail="Opportunity not found")
 
     try:
-        opp.status = OpportunityStatus(new_status)
+        next_status = OpportunityStatus(new_status)
     except ValueError:
         raise HTTPException(status_code=400, detail="Invalid status")
 
+    intake_candidate = await _intake_candidate_for_opportunity(session, opp.id, lock=True)
+    if intake_candidate and next_status == OpportunityStatus.ACTIVE and opp.status != OpportunityStatus.ACTIVE:
+        raise HTTPException(
+            status_code=409,
+            detail="Use the explicit generic intake review approval action before making this draft Active.",
+        )
+
+    discovery_candidate = await candidate_for_opportunity(session, opp.id)
+    if discovery_candidate and next_status == OpportunityStatus.ACTIVE:
+        try:
+            require_candidate_publication_ready(opp, discovery_candidate)
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        record_human_publication(session, opp, discovery_candidate, admin)
+    if (
+        intake_candidate
+        and intake_candidate.public_approved_at is not None
+        and opp.status == OpportunityStatus.ACTIVE
+        and next_status != OpportunityStatus.ACTIVE
+        and intake_candidate.status == "listed"
+    ):
+        previous_candidate_status = intake_candidate.status
+        intake_candidate.status = "needs_re_review"
+        intake_candidate.reviewed_by = admin.username
+        intake_candidate.reviewed_at = datetime.now(timezone.utc)
+        intake_candidate.review_reason_code = "admin_status_change_requires_reapproval"
+        intake_candidate.review_reason = f"Opportunity status changed to {next_status.value}; recheck before reactivation."
+        intake_candidate.updated_at = datetime.now(timezone.utc)
+        session.add(intake_candidate)
+        append_moderation_audit_event(
+            session,
+            subject_type=ModerationSubjectType.OPPORTUNITY_INTAKE_CANDIDATE,
+            subject_id=intake_candidate.id,
+            previous_status=previous_candidate_status,
+            new_status="needs_re_review",
+            actor=f"admin:{admin.username}",
+            reason="admin_status_change_requires_current_source_review",
+            subject_text_snapshot=(
+                f"Candidate ID: {intake_candidate.id}\n"
+                f"Source: {intake_candidate.source_name} ({intake_candidate.source_key})\n"
+                f"Fingerprint: {intake_candidate.fingerprint}\n"
+                f"Content hash: {intake_candidate.content_hash}\n"
+                f"Linked Opportunity ID: {opp.id}"
+            ),
+            require_reason=False,
+        )
+
+    opp.status = next_status
     opp.updated_at = datetime.now(timezone.utc)
     session.add(opp)
     await session.commit()
@@ -1111,6 +1446,53 @@ async def opportunity_delete(
         )[-1000:]
         item.handled_by = admin.username
         session.add(item)
+
+    discovery_candidate = await candidate_for_opportunity(session, opp.id)
+    if discovery_candidate:
+        previous_status = discovery_candidate.status
+        discovery_candidate.linked_opportunity_id = None
+        discovery_candidate.status = "archived"
+        session.add(discovery_candidate)
+        append_moderation_audit_event(
+            session,
+            subject_type=ModerationSubjectType.OPPORTUNITY_DISCOVERY_CANDIDATE,
+            subject_id=discovery_candidate.id,
+            previous_status=previous_status,
+            new_status="archived",
+            actor=f"admin:{admin.username}",
+            reason="linked_listing_deleted",
+            subject_text_snapshot=candidate_audit_snapshot(discovery_candidate),
+            require_reason=False,
+        )
+
+    intake_candidate = await _intake_candidate_for_opportunity(session, opp.id, lock=True)
+    if intake_candidate:
+        previous_status = intake_candidate.status
+        intake_candidate.linked_opportunity_id = None
+        intake_candidate.status = "rejected"
+        intake_candidate.reviewed_by = admin.username
+        intake_candidate.reviewed_at = datetime.now(timezone.utc)
+        intake_candidate.review_reason_code = "admin_deleted_linked_opportunity"
+        intake_candidate.review_reason = "Linked Opportunity deleted by administrator."
+        intake_candidate.updated_at = datetime.now(timezone.utc)
+        session.add(intake_candidate)
+        append_moderation_audit_event(
+            session,
+            subject_type=ModerationSubjectType.OPPORTUNITY_INTAKE_CANDIDATE,
+            subject_id=intake_candidate.id,
+            previous_status=previous_status,
+            new_status="rejected",
+            actor=f"admin:{admin.username}",
+            reason="linked_opportunity_deleted_by_admin",
+            subject_text_snapshot=(
+                f"Candidate ID: {intake_candidate.id}\n"
+                f"Source: {intake_candidate.source_name} ({intake_candidate.source_key})\n"
+                f"Fingerprint: {intake_candidate.fingerprint}\n"
+                f"Content hash: {intake_candidate.content_hash}\n"
+                f"Linked Opportunity ID before delete: {opp.id}"
+            ),
+            require_reason=True,
+        )
 
     await session.delete(opp)
     await session.commit()

@@ -15,6 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.templates_config import templates
+from app.services.opportunity_visibility import public_opportunity_clause
 from app.config import settings
 from app.database import get_session
 from app.models import (
@@ -109,8 +110,21 @@ async def _read_optional_image(form) -> ProcessedImage | None:
 
 
 async def _opportunity_choices(session: AsyncSession) -> list[Opportunity]:
-    result = await session.execute(select(Opportunity).order_by(Opportunity.name))
+    result = await session.execute(
+        select(Opportunity)
+        .where(public_opportunity_clause(Opportunity.id))
+        .order_by(Opportunity.name)
+    )
     return result.scalars().all()
+
+
+async def _public_opportunity_by_id(session: AsyncSession, opportunity_id: int) -> Opportunity | None:
+    result = await session.execute(
+        select(Opportunity)
+        .where(Opportunity.id == opportunity_id)
+        .where(public_opportunity_clause(Opportunity.id))
+    )
+    return result.scalars().first()
 
 
 def _render(request: Request, kind: SubmissionKind, status_code: int = 200, **extra):
@@ -166,7 +180,7 @@ async def feedback_form(
 
         opportunities = await _opportunity_choices(session)
         if related_opportunity_id is not None:
-            selected_opportunity = await session.get(Opportunity, related_opportunity_id)
+            selected_opportunity = await _public_opportunity_by_id(session, related_opportunity_id)
             if selected_opportunity is None:
                 raise HTTPException(status_code=404, detail="Opportunity not found")
             if not opportunity_url:
@@ -333,7 +347,7 @@ async def feedback_submit(
 
             if related_opportunity_id is None:
                 raise SubmissionError("Choose the Radar listing this request is about.")
-            selected_opportunity = await session.get(Opportunity, related_opportunity_id)
+            selected_opportunity = await _public_opportunity_by_id(session, related_opportunity_id)
             if selected_opportunity is None:
                 raise SubmissionError("That Radar listing could not be found. Please choose it again.")
 

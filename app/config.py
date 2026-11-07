@@ -22,6 +22,24 @@ class Settings(BaseSettings):
     # Voting is unavailable unless ordinary accounts are also enabled.
     community_votes_enabled: bool = False
 
+    # Phase 6 one-source discovery pilot. Both the environment kill switch and
+    # the database control row must be enabled; the collector never falls back
+    # to DATABASE_URL.
+    opportunity_discovery_enabled: bool = False
+    discovery_database_url: str = ""
+    discovery_fingerprint_key: str = ""
+    discovery_contact_url: str = ""
+    # Separate, default-off safeguard for the irreversible retention action.
+    # Enable only after deployment cutover, backup, and validation.
+    discovery_retention_enabled: bool = False
+
+    # Generic fetch-to-review staging is separate from the parked Grants.gov
+    # pilot. Default off; enabling the queue does not start a live source runner.
+    generic_intake_queue_enabled: bool = False
+    # Local-only synthetic Web3.Career-shaped fixture route. Registered only
+    # when APP_ENV=development and this explicit flag is true.
+    web3career_synthetic_demo_enabled: bool = False
+
     # SMTP is provider-neutral. Production account recovery requires a verified
     # sender and a stable public URL when ordinary-user accounts are enabled.
     smtp_host: str = ""
@@ -34,7 +52,7 @@ class Settings(BaseSettings):
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
-    @field_validator("database_url")
+    @field_validator("database_url", "discovery_database_url")
     @classmethod
     def _normalise_database_url(cls, value: str) -> str:
         """
@@ -67,6 +85,57 @@ class Settings(BaseSettings):
         SECRET_KEY signs admin/user sessions and CSRF tokens and salts stored IP
         hashes. Falling back to a known default would let anyone forge sessions.
         """
+        if self.opportunity_discovery_enabled:
+            missing_discovery = [
+                name for name, value in (
+                    ("DISCOVERY_DATABASE_URL", self.discovery_database_url),
+                    ("DISCOVERY_FINGERPRINT_KEY", self.discovery_fingerprint_key),
+                    ("DISCOVERY_CONTACT_URL", self.discovery_contact_url),
+                ) if not value.strip()
+            ]
+            if missing_discovery:
+                raise RuntimeError(
+                    "OPPORTUNITY_DISCOVERY_ENABLED requires the isolated collector "
+                    "database URL, a persistent fingerprint key, and a public HTTPS "
+                    "contact URL: " + ", ".join(missing_discovery)
+                )
+            if len(self.discovery_fingerprint_key.strip()) < 32:
+                raise RuntimeError(
+                    "DISCOVERY_FINGERPRINT_KEY must contain at least 32 characters. "
+                    "Use a dedicated persistent secret; do not reuse SECRET_KEY."
+                )
+            contact = urlsplit(self.discovery_contact_url.strip())
+            try:
+                contact.port
+            except ValueError as exc:
+                raise RuntimeError("DISCOVERY_CONTACT_URL has an invalid port.") from exc
+            if (
+                contact.scheme.lower() != "https"
+                or not contact.hostname
+                or contact.username
+                or contact.password
+                or contact.query
+                or contact.fragment
+                or contact.hostname.lower() in {"localhost", "127.0.0.1", "::1"}
+            ):
+                raise RuntimeError(
+                    "DISCOVERY_CONTACT_URL must be a stable public HTTPS page without "
+                    "credentials, query, or fragment."
+                )
+            if self.is_production:
+                if not self.discovery_database_url.startswith("postgresql+asyncpg://"):
+                    raise RuntimeError(
+                        "Production discovery requires a dedicated PostgreSQL collector "
+                        "URL in DISCOVERY_DATABASE_URL."
+                    )
+                main_user = urlsplit(self.database_url).username
+                collector_user = urlsplit(self.discovery_database_url).username
+                if not collector_user or collector_user == main_user:
+                    raise RuntimeError(
+                        "DISCOVERY_DATABASE_URL must use a separate, least-privileged "
+                        "database role, not the application DATABASE_URL credentials."
+                    )
+
         if self.community_votes_enabled and not self.accounts_enabled:
             raise RuntimeError(
                 "COMMUNITY_VOTES_ENABLED requires ACCOUNTS_ENABLED=true. "

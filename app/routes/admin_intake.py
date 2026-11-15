@@ -3,9 +3,11 @@
 No route in this module fetches a source or starts a worker. Approve is the
 only transition to a publicly visible generic-intake Opportunity.
 """
+import logging
+
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
-from sqlalchemy import select
+from sqlalchemy import inspect as sa_inspect, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
@@ -21,6 +23,7 @@ from app.models import (
 from app.models.types import utcnow
 from app.services.auth import current_admin
 from app.services.csrf import CSRF_FORM_FIELD, validate_csrf_token
+from app.services.failure_report import format_failure
 from app.services.discovery.preliminary_review_flags import preliminary_review_flags
 from app.services.moderation_audit import MAX_MODERATION_REASON_LENGTH
 from app.services.opportunity_intake import (
@@ -35,6 +38,8 @@ from app.templates_config import templates
 
 
 router = APIRouter(prefix=settings.admin_url_prefix, tags=["admin-intake"])
+
+logger = logging.getLogger(__name__)
 
 
 def _require_queue_enabled() -> None:
@@ -74,9 +79,29 @@ async def _render_queue(
     *,
     error: str | None = None,
     message: str | None = None,
+    diagnostics: str | None = None,
     status_code: int = 200,
 ):
     _require_queue_enabled()
+    # A rollback expires every ORM instance in this session, and current_admin
+    # shares it. Rendering the layout reads admin.username from synchronous
+    # template code, which would then trigger a lazy load that async SQLAlchemy
+    # cannot perform (MissingGreenlet) - so the page died instead of showing the
+    # refusal reason. Reload the row before rendering anything.
+    try:
+        admin_state = sa_inspect(admin, raiseerr=False)
+        admin_identity = admin_state.identity if admin_state is not None else None
+    except Exception:
+        admin_identity = None
+    if admin_identity:
+        try:
+            refreshed_admin = await session.get(
+                AdminUser, admin_identity[0], populate_existing=True
+            )
+        except Exception:
+            refreshed_admin = None
+        if refreshed_admin is not None:
+            admin = refreshed_admin
     candidates = (
         await session.execute(
             select(OpportunityIntakeCandidate)
@@ -137,6 +162,7 @@ async def _render_queue(
             ),
             "error": error,
             "message": message,
+            "diagnostics": diagnostics,
             "today": utcnow().date().isoformat(),
             "reason_max_length": MAX_MODERATION_REASON_LENGTH,
         },
@@ -211,6 +237,80 @@ async def create_intake_draft(
     )
 
 
+async def _render_refusal(
+    request: Request,
+    admin: AdminUser,
+    session: AsyncSession,
+    exc: BaseException,
+    candidate_id: int,
+    *,
+    status_code: int,
+) -> HTMLResponse:
+    """Show a policy refusal on the queue page, with a fallback if that fails.
+
+    The transaction is already rolled back by the caller, so nothing was
+    written. If the queue page cannot render at all, the standalone detail
+    page still carries the reason to whoever can act on it.
+    """
+    message = str(exc)
+    try:
+        return await _render_queue(
+            request, admin, session, error=message, status_code=status_code
+        )
+    except Exception:
+        logger.exception("Intake queue could not be re-rendered after a refusal.")
+        return HTMLResponse(
+            status_code=status_code,
+            content=templates.env.get_template("admin/intake_failure.html").render(
+                request=request,
+                admin=admin,
+                error=f"Approval refused for candidate #{candidate_id}: {message}",
+                diagnostics=format_failure(exc),
+            ),
+        )
+
+
+async def _render_approval_failure(
+    request: Request,
+    admin: AdminUser,
+    session: AsyncSession,
+    exc: BaseException,
+    candidate_id: int,
+) -> HTMLResponse:
+    """Show a failed approval instead of an empty 500 page.
+
+    Nothing was published: the caller rolls the transaction back before this
+    runs. If the queue itself cannot be re-rendered, a minimal standalone
+    page still carries the detail to whoever can act on it.
+    """
+    diagnostics = format_failure(exc)
+    message = (
+        f"Approval failed for candidate #{candidate_id}: {type(exc).__name__}. "
+        "Nothing was published and the database change was rolled back. "
+        "The technical detail below is admin-only."
+    )
+    try:
+        return await _render_queue(
+            request,
+            admin,
+            session,
+            error=message,
+            diagnostics=diagnostics,
+            status_code=500,
+        )
+    except Exception:  # The fallback must not raise as well.
+        logger.exception("Intake queue could not be re-rendered after a failed approval.")
+        return HTMLResponse(
+            status_code=500,
+            content=templates.env.get_template("admin/intake_failure.html").render(
+                request=request,
+                admin=admin,
+                error=message,
+                diagnostics=diagnostics,
+            ),
+        )
+
+
 @router.post("/fetch-review/{candidate_id}/approve")
 async def approve_intake_candidate(
     candidate_id: int,
@@ -250,10 +350,13 @@ async def approve_intake_candidate(
         await session.commit()
     except IntakePolicyError as exc:
         await session.rollback()
-        return await _render_queue(request, admin, session, error=str(exc), status_code=409)
-    except Exception:
+        return await _render_refusal(
+            request, admin, session, exc, candidate_id, status_code=409
+        )
+    except Exception as exc:  # Admin-only diagnostic surface; nothing is published.
         await session.rollback()
-        raise
+        logger.exception("Intake approval failed for candidate %s", candidate_id)
+        return await _render_approval_failure(request, admin, session, exc, candidate_id)
     return RedirectResponse(
         url=f"{settings.admin_url_prefix}/fetch-review?done=1",
         status_code=303,

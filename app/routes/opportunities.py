@@ -8,6 +8,7 @@ from app.database import get_session
 from app.models import Opportunity, Category, OpportunityStatus, ReportModeration, ReportType
 from app.models.opportunity_discovery import OpportunityDiscoveryCandidate
 from app.templates_config import templates
+from app.services.link_policy import destination_rel, source_requires_followed_destination
 from app.services.report_types import (
     REPORT_TYPE_FILTERS,
     REPORT_TYPE_LABELS,
@@ -258,6 +259,12 @@ async def opportunity_detail(
         default=None,
     )
 
+    # Tiered link policy: a followed apply link is required only by sources whose
+    # published terms demand it (currently Web3.Career). See app/services/link_policy.py.
+    destination_follow_required = source_requires_followed_destination(
+        [s.url for s in opportunity.sources]
+    )
+
     return templates.TemplateResponse(
         "opportunities/detail.html",
         {
@@ -273,6 +280,8 @@ async def opportunity_detail(
             "analysis_checked_at": analysis_checked_at,
             "official_checked_at": official_checked_at,
             "discovery_candidate": discovery_candidate,
+            "destination_follow_required": destination_follow_required,
+            "destination_rel": destination_rel(follow_required=destination_follow_required),
         },
     )
 

@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Approval failed — Radar Console</title>
+    <style>
+        :root { color-scheme: dark; }
+        body {
+            margin: 0;
+            background: #0b0f14;
+            color: #e6edf3;
+            font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+            line-height: 1.55;
+        }
+        main { max-width: 62rem; margin: 0 auto; padding: 2.5rem 1.25rem 4rem; }
+        .eyebrow {
+            margin: 0 0 .5rem;
+            font-size: .75rem;
+            letter-spacing: .18em;
+            text-transform: uppercase;
+            color: #22d3ee;
+        }
+        h1 { margin: 0 0 .75rem; font-size: 1.6rem; }
+        h2 { margin: 2rem 0 .5rem; font-size: .95rem; text-transform: uppercase; letter-spacing: .12em; color: #93a4b8; }
+        .lede {
+            margin: 0;
+            padding: .9rem 1rem;
+            border: 1px solid rgba(248, 113, 113, .35);
+            border-radius: .6rem;
+            background: rgba(248, 113, 113, .1);
+            color: #fecaca;
+            font-size: .95rem;
+        }
+        pre {
+            margin: 0;
+            padding: 1rem;
+            border: 1px solid #1f2a37;
+            border-radius: .6rem;
+            background: #070b10;
+            color: #cbd5e1;
+            font-size: .8rem;
+            line-height: 1.5;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+            max-height: 32rem;
+            overflow: auto;
+        }
+        .hint { margin-top: 1.25rem; font-size: .85rem; color: #93a4b8; }
+        a { color: #22d3ee; }
+    </style>
+</head>
+<body>
+    <main>
+        <p class="eyebrow">Radar Console</p>
+        <h1>Approval failed</h1>
+        <p class="lede">{{ error }}</p>
+
+        <h2>Technical detail (admin only)</h2>
+        <pre>{{ diagnostics }}</pre>
+
+        <p class="hint">
+            Nothing was published and the database change was rolled back. The review queue itself
+            could not be re-rendered, so this minimal page is shown instead. Copy the block above
+            when reporting the failure, then
+            <a href="{{ request.url.path }}">reload the queue</a>.
+        </p>
+    </main>
+</body>
+</html>

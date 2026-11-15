@@ -11,6 +11,9 @@ requests or publication.
 """
 from __future__ import annotations
 
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
+from html import unescape as _unescape_entities
 from html.parser import HTMLParser
 import json
 import re
@@ -19,6 +22,10 @@ from typing import Any
 from app.services.opportunity_intake import FetchedOpportunityInput, validate_public_https_url
 
 WEB3_CAREER_SOURCE_KEY = "web3career.jobs"
+# Verified 7 Nov 2026: /-/{id} answers 302 to the canonical slugged listing for a
+# real id, and 404 for an id that does not exist. It addresses the record without
+# this adapter having to reproduce the provider's slug algorithm.
+WEB3_CAREER_LISTING_STUB = "https://web3.career/-/{record_id}"
 MAX_RECORDS_PER_PAYLOAD = 20
 MAX_DESCRIPTION_CHARS = 50_000
 MAX_TITLE_CHARS = 300
@@ -195,6 +202,61 @@ def _bounded_description(description: str, metadata: list[str]) -> str:
     return bounded
 
 
+def _display_text(value: str | None) -> str | None:
+    """Decode HTML entities in a short display field.
+
+    The live API returns titles such as "Chief Trust &amp; Treasury Officer".
+    Left undecoded, Jinja escapes the ampersand again and the page shows
+    "&amp;" to the reader. Descriptions are handled separately by _plain_text,
+    which already decodes character references.
+    """
+    if value is None:
+        return None
+    decoded = _unescape_entities(value)
+    return decoded if decoded.strip() else None
+
+
+def _canonical_listing_url(job: dict[str, Any]) -> str | None:
+    """Resolve the canonical Web3.Career listing URL.
+
+    A live response (7 Nov 2026) carries no `url` field at all: the only link is
+    `apply_url`, which redirects back to the listing page with tracking parameters.
+    When the record has a numeric id, the documented short form is used; otherwise
+    an explicit url field is required, as before.
+    """
+    explicit = _first_text(job, "url", "job_url", "web3career_url")
+    if explicit:
+        return explicit
+    record_id = _first_text(job, "id", "job_id", "jobId")
+    if record_id and record_id.isdigit() and len(record_id) <= 20:
+        return WEB3_CAREER_LISTING_STUB.format(record_id=record_id)
+    return None
+
+
+def _format_posting_date(value: str) -> str:
+    """Turn an RFC 2822 timestamp into an ISO date; leave other text as stated."""
+    try:
+        parsed = parsedate_to_datetime(value)
+    except (TypeError, ValueError):
+        return value
+    if parsed is None:
+        return value
+    try:
+        return parsed.date().isoformat()
+    except (AttributeError, ValueError):
+        return value
+
+
+def _epoch_posting_date(value: Any) -> str | None:
+    """Fallback for the `date_epoch` integer the live API also sends."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        return None
+    try:
+        return datetime.fromtimestamp(value, tz=timezone.utc).date().isoformat()
+    except (OverflowError, OSError, ValueError):
+        return None
+
+
 def normalize_job(
     job: dict[str, Any],
     *,
@@ -205,11 +267,13 @@ def normalize_job(
     if not isinstance(job, dict):
         raise Web3CareerAdapterError("Each job record must be an object.")
 
-    title_raw = _first_text(job, "title", "job_title")
-    company_raw = _first_text(job, "company", "company_name", "hiringOrganization")
+    title_raw = _display_text(_first_text(job, "title", "job_title"))
+    company_raw = _display_text(
+        _first_text(job, "company", "company_name", "hiringOrganization")
+    )
     title = _redact_contact_details(title_raw or "")
     company = _redact_contact_details(company_raw or "") or None
-    raw_source_url = _first_text(job, "url", "job_url", "web3career_url")
+    raw_source_url = _canonical_listing_url(job)
     raw_apply_value = job.get("apply_url")
     raw_apply_url = raw_apply_value if isinstance(raw_apply_value, str) else None
     if not title:
@@ -238,21 +302,29 @@ def normalize_job(
     raw_description = _first_text(job, "description", "description_html") or ""
     description = _plain_text(raw_description)
     metadata: list[str] = []
-    location_raw = _first_text(job, "location", "job_location", "jobLocation")
+    location_raw = _display_text(_first_text(job, "location", "job_location", "jobLocation"))
     location = _redact_contact_details(location_raw) if location_raw else None
     remote = job.get("remote")
+    if remote is None:
+        # The live API names this field is_remote; older documentation used remote.
+        remote = job.get("is_remote")
     if isinstance(remote, bool):
         remote_text = "Yes" if remote else "No"
     elif isinstance(remote, str) and remote.strip().lower() in {"yes", "no", "true", "false"}:
         remote_text = "Yes" if remote.strip().lower() in {"yes", "true"} else "No"
     else:
         remote_text = None
-    employment_type_raw = _first_text(job, "employment_type", "employmentType", "type")
+    employment_type_raw = _display_text(
+        _first_text(job, "employment_type", "employmentType", "type")
+    )
     employment_type = _redact_contact_details(employment_type_raw) if employment_type_raw else None
-    salary_raw = _first_text(job, "salary", "compensation")
+    salary_raw = _display_text(_first_text(job, "salary", "compensation"))
     salary = _redact_contact_details(salary_raw) if salary_raw else None
-    posted_raw = _first_text(job, "date_posted", "datePosted", "posted")
-    posted = _redact_contact_details(posted_raw) if posted_raw else None
+    posted_raw = _first_text(job, "date_posted", "datePosted", "posted", "date")
+    if posted_raw:
+        posted = _redact_contact_details(_format_posting_date(posted_raw))
+    else:
+        posted = _epoch_posting_date(job.get("date_epoch"))
     employer_site = _first_text(job, "company_website", "company_url", "employer_url")
     if employer_site:
         try:

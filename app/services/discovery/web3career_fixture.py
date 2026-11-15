@@ -90,3 +90,86 @@ def build_synthetic_payload() -> list[Any]:
     }
     records = [remote_role, restricted_role, unstated_role, nigeria_role, dict(remote_role)]
     return ["SYNTHETIC FIXTURE METADATA — not retrieved from Web3.Career", records]
+
+
+def build_live_shape_payload() -> list[Any]:
+    """Records whose *shape* is copied from a real API response (7 Nov 2026).
+
+    The key names, value types and mixed-type root array come from an actual
+    `GET https://web3.career/api/v1?limit=3` response, which is what makes these
+    useful: the invented fixture above tests the adapter's defences, while this one
+    tests that the adapter matches the provider as it actually answers.
+
+    Two deliberate differences from the live response: descriptions are replaced
+    with short text (the originals were 4-8 KB each), and no real employer copy is
+    reproduced. Ids, titles, companies and the apply_url tokens are as received.
+    """
+    return [
+        "Web3 Jobs API https://web3.career",
+        "\nURL params:\nremote=true (show only remote jobs),\nlimit=100 ",
+        [
+            {
+                "id": 156020,
+                "title": "Events Coordinator",
+                "company": "Rain",
+                "apply_url": "https://web3.career/r/wIDM2UTM__ZyLkVz",
+                "description": "<p>Coordinate community events. Contact events@example.com or +1 555 0100.</p>",
+                "location": "New York, NY, USA",
+                "city": "New York",
+                "country": "United States",
+                "is_remote": False,
+                "date": "Sat, 7 Nov 2026 08:30:54 +0000",
+                "date_epoch": 1794049854,
+                "tags": ["events-manager", "non-tech", "crypto", "solana"],
+                "estimated_avg_salary": 95000,
+                "estimated_min_salary": 80000,
+                "estimated_max_salary": 110000,
+                "salary_currency": None,
+                "salary_min_value": None,
+                "salary_max_value": None,
+                "salary_unit": None,
+            },
+            {
+                "id": 156019,
+                "title": "Security Operations Engineer",
+                "company": "Alchemy",
+                "apply_url": "https://web3.career/r/5EDM2UTM__ZyLkVz",
+                "description": "<p>Run detection and response for a platform team.</p>",
+                "location": "San Francisco, CA, USA",
+                "city": "San Francisco",
+                "country": "United States",
+                "is_remote": True,
+                "date": "Sat, 7 Nov 2026 08:30:40 +0000",
+                "date_epoch": 1794049840,
+                "tags": ["engineer", "operations", "security", "aws", "blockchain", "defi"],
+                "estimated_avg_salary": 180000,
+                "estimated_min_salary": 150000,
+                "estimated_max_salary": 210000,
+                "salary_currency": None,
+                "salary_min_value": None,
+                "salary_max_value": None,
+                "salary_unit": None,
+            },
+            {
+                "id": 156017,
+                "title": "Senior Backend Engineer (Go / Blockchain) – Fintech",
+                "company": "Augmented",
+                "apply_url": "https://web3.career/r/3EDM2UTM__ZyLkVz",
+                "description": "<p>Own Go services bridging on-chain and fiat rails.</p>",
+                "location": "FL Miami US",
+                "city": "Miami",
+                "country": "United States",
+                "is_remote": False,
+                "date": "Sat, 7 Nov 2026 05:12:01 +0000",
+                "date_epoch": 1794037921,
+                "tags": ["backend", "engineer", "fintech", "finance", "golang", "senior"],
+                "estimated_avg_salary": 165000,
+                "estimated_min_salary": 140000,
+                "estimated_max_salary": 190000,
+                "salary_currency": None,
+                "salary_min_value": None,
+                "salary_max_value": None,
+                "salary_unit": None,
+            },
+        ],
+    ]

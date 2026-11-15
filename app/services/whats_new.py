@@ -18,7 +18,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 # Bump when the entries below change materially.
-LAST_UPDATED = "5 November 2026"
+LAST_UPDATED = "7 November 2026"
 
 
 @dataclass(frozen=True)

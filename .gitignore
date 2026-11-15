@@ -57,3 +57,6 @@ tmp/
 
 # Local upload storage (IMAGE_STORAGE_BACKEND=local)
 var/uploads/
+categories_export.txt
+.venv312/
+*.bak-*

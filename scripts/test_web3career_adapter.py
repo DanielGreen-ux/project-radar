@@ -9,6 +9,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.services.discovery.preliminary_review_flags import preliminary_review_flags
+from app.services.discovery.web3career_fixture import build_live_shape_payload
 from app.services.discovery.web3career_adapter import (
     MAX_DESCRIPTION_CHARS,
     MAX_RECORDS_PER_PAYLOAD,
@@ -231,6 +232,84 @@ class Web3CareerAdapterTests(unittest.TestCase):
         self.assertEqual(normalize_payload(parse_json_payload("[]")), [])
         with self.assertRaises(Web3CareerAdapterError):
             normalize_payload(parse_json_payload("{broken"))
+
+
+class LiveResponseShapeTests(unittest.TestCase):
+    """The shape the API actually returned on 7 Nov 2026, not the documented one.
+
+    These are the tests that would have caught the first live fetch failing: the
+    response has no `url` field, names the remote flag `is_remote`, dates are
+    RFC 2822, and apply_url points back at Web3.Career itself.
+    """
+
+    def setUp(self):
+        self.records = normalize_payload(build_live_shape_payload())
+
+    def test_every_live_record_normalizes(self):
+        self.assertEqual(len(self.records), 3)
+
+    def test_canonical_listing_url_is_derived_from_the_numeric_id(self):
+        self.assertEqual(self.records[0].source_url, "https://web3.career/-/156020")
+        self.assertEqual(self.records[1].source_url, "https://web3.career/-/156019")
+
+    def test_apply_url_is_untouched_including_its_token(self):
+        self.assertEqual(self.records[0].destination_url, "https://web3.career/r/wIDM2UTM__ZyLkVz")
+        self.assertEqual(self.records[2].destination_url, "https://web3.career/r/3EDM2UTM__ZyLkVz")
+
+    def test_is_remote_is_read_as_the_remote_flag(self):
+        self.assertIn("Remote status as listed by Web3.Career: No", self.records[0].description)
+        self.assertIn("Remote status as listed by Web3.Career: Yes", self.records[1].description)
+
+    def test_rfc2822_date_becomes_an_iso_date(self):
+        self.assertIn("Posting date as listed by Web3.Career: 2026-11-07", self.records[0].description)
+
+    def test_date_epoch_is_used_when_the_text_date_is_absent(self):
+        payload = build_live_shape_payload()
+        job = payload[2][0]
+        job.pop("date")
+        record = normalize_payload(payload)[0]
+        self.assertIn("Posting date as listed by Web3.Career: 2026-11-07", record.description)
+
+    def test_numeric_id_becomes_the_record_id(self):
+        self.assertEqual(self.records[0].source_record_id, "156020")
+
+    def test_title_gains_the_company_without_duplicating_it(self):
+        self.assertEqual(self.records[0].title, "Events Coordinator — Rain")
+
+    def test_status_is_not_inferred_from_presence(self):
+        for record in self.records:
+            self.assertEqual(record.source_status_state, "unknown")
+
+    def test_non_numeric_id_without_url_still_fails_closed(self):
+        payload = build_live_shape_payload()
+        payload[2][0]["id"] = "not-a-number"
+        with self.assertRaisesRegex(Web3CareerAdapterError, "canonical"):
+            normalize_payload(payload)
+
+    def test_escaped_ampersand_in_a_title_is_decoded_once(self):
+        """The live API sends "Chief Trust &amp; Treasury Officer"."""
+        payload = build_live_shape_payload()
+        payload[2][0]["title"] = "Chief Trust &amp; Treasury Officer"
+        record = normalize_payload(payload)[0]
+        self.assertEqual(record.title, "Chief Trust &amp; Treasury Officer".replace("&amp;", "&") + " — Rain")
+        self.assertNotIn("&amp;", record.title)
+        self.assertIn("&", record.title)
+
+    def test_escaped_entities_in_company_and_location_are_decoded(self):
+        payload = build_live_shape_payload()
+        payload[2][0]["company"] = "Marks &amp; Spencer"
+        payload[2][0]["location"] = "Brighton &amp; Hove, UK"
+        record = normalize_payload(payload)[0]
+        self.assertIn("Marks & Spencer", record.title)
+        self.assertIn("Brighton & Hove, UK", record.description)
+
+    def test_contact_details_are_removed_from_the_live_description(self):
+        self.assertNotIn("events@example.com", self.records[0].description)
+        self.assertNotIn("555 0100", self.records[0].description)
+
+    def test_no_record_claims_a_status_or_eligibility_scope(self):
+        for record in self.records:
+            self.assertEqual(record.eligibility_scope, "unknown")
 
 
 if __name__ == "__main__":

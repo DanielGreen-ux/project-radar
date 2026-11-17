@@ -809,8 +809,14 @@ async def approve_candidate_for_listing(
     confirm_source_current: bool,
     confirm_draft_reviewed: bool,
     now: datetime | None = None,
+    category_id: int | None = None,
 ) -> Opportunity:
-    """Explicit, audited admin publication; never sets legitimacy verification."""
+    """Explicit, audited admin publication; never sets legitimacy verification.
+
+    ``category_id`` is the admin's choice from the approval form. Supplying it
+    here means the category is set inside the same locked transaction as the
+    approval, instead of a separate detour through the draft editor.
+    """
     if not settings.generic_intake_queue_enabled:
         raise IntakePolicyError("Generic intake review is disabled.")
     if confirm_source_current is not True or confirm_draft_reviewed is not True:
@@ -853,6 +859,10 @@ async def approve_candidate_for_listing(
         raise IntakePolicyError("The linked draft destination differs from the candidate; reconcile it before approval.")
     if not opportunity.name.strip() or not opportunity.description.strip():
         raise IntakePolicyError("The linked draft needs a title and description before approval.")
+    if category_id is not None:
+        if await session.get(Category, category_id) is None:
+            raise IntakePolicyError("The selected category does not exist.")
+        opportunity.category_id = category_id
     if opportunity.category_id is None:
         raise IntakePolicyError("Choose a category for the linked draft before approval.")
     if await session.get(Category, opportunity.category_id) is None:

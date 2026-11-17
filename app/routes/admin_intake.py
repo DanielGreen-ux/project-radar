@@ -320,6 +320,7 @@ async def approve_intake_candidate(
     source_last_checked_date: str = Form(""),
     confirm_source_current: str = Form(""),
     confirm_draft_reviewed: str = Form(""),
+    category_id: str = Form(""),
     _csrf: None = Depends(verify_csrf),
 ):
     _require_queue_enabled()
@@ -337,6 +338,18 @@ async def approve_intake_candidate(
             error="Check both explicit confirmations before approving this item.",
             status_code=400,
         )
+    chosen_category_id: int | None = None
+    if category_id.strip():
+        try:
+            chosen_category_id = int(category_id.strip())
+        except ValueError:
+            return await _render_queue(
+                request,
+                admin,
+                session,
+                error="The chosen category is not a valid selection.",
+                status_code=400,
+            )
     try:
         checked_at = parse_review_date(source_last_checked_date)
         await approve_candidate_for_listing(
@@ -346,6 +359,7 @@ async def approve_intake_candidate(
             checked_at=checked_at,
             confirm_source_current=True,
             confirm_draft_reviewed=True,
+            category_id=chosen_category_id,
         )
         await session.commit()
     except IntakePolicyError as exc:

@@ -373,6 +373,57 @@ async def main() -> None:
                 assert listed_opportunity.status == OpportunityStatus.ACTIVE
                 assert listed_opportunity.verification_status == VerificationStatus.UNVERIFIED
                 assert listed_opportunity.verified_at is None
+                # Approval runs on the draft's existing category.
+                assert listed_opportunity.category_id == category_id
+
+            # A category chosen in the approval form is applied in the same
+            # transaction, so approving a draft that has none is possible
+            # without a detour through the draft editor.
+            async with sessions() as session:
+                draft = await stage_fetched_candidate(
+                    session,
+                    fixture_payload(
+                        None,
+                        source_record_id="fixture-record-002",
+                        title="Second Private Fixture",
+                        description="A second synthetic opportunity for approval.",
+                        source_url="https://source.example.test.invalid/program/fixture-002",
+                        destination_url="https://apply.example.test.invalid/program/fixture-002",
+                    ),
+                )
+                await session.commit()
+                second_id = draft.id
+                second_opportunity_id = draft.linked_opportunity_id
+            assert second_opportunity_id is not None
+
+            no_category = await client.post(
+                f"{settings.admin_url_prefix}/fetch-review/{second_id}/approve",
+                data={
+                    "csrf_token": csrf_token,
+                    "source_last_checked_date": checked_date,
+                    "confirm_source_current": "yes",
+                    "confirm_draft_reviewed": "yes",
+                },
+            )
+            assert no_category.status_code == 409, no_category.text
+            assert "Choose a category" in no_category.text, no_category.text
+
+            with_category = await client.post(
+                f"{settings.admin_url_prefix}/fetch-review/{second_id}/approve",
+                data={
+                    "csrf_token": csrf_token,
+                    "source_last_checked_date": checked_date,
+                    "confirm_source_current": "yes",
+                    "confirm_draft_reviewed": "yes",
+                    "category_id": str(category_id),
+                },
+            )
+            assert with_category.status_code == 303, with_category.text
+            async with sessions() as session:
+                approved_draft = await session.get(Opportunity, second_opportunity_id)
+                assert approved_draft.category_id == category_id
+                assert approved_draft.status == OpportunityStatus.ACTIVE
+                assert approved_draft.verification_status == VerificationStatus.UNVERIFIED
                 official_source = (
                     await session.execute(
                         select(Source).where(

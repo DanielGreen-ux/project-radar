@@ -176,6 +176,12 @@
                             <input type="checkbox" name="confirm_source_current" value="yes" required class="mt-1">
                             I opened the permitted official source on the date above, confirmed this opportunity is currently open, and checked the source attribution and destination.
                         </label>
+                        <label class="block text-xs text-radar-muted">Proposed category
+                            <select name="category_id" class="mt-1 min-h-[42px] w-full rounded-lg border border-radar-border bg-radar-bg px-3 text-sm text-radar-text">
+                                <option value="">Keep the draft's current category</option>
+                                {% for category in categories %}<option value="{{ category.id }}" {% if opportunity.category_id == category.id %}selected{% endif %}>{{ category.name }}</option>{% endfor %}
+                            </select>
+                        </label>
                         <label class="flex items-start gap-2 text-xs leading-5 text-radar-text">
                             <input type="checkbox" name="confirm_draft_reviewed" value="yes" required class="mt-1">
                             I reviewed the linked Opportunity draft, its category, text, and application URL for public display.

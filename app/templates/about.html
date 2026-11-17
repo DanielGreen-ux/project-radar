@@ -74,6 +74,18 @@
                     </p>
                 </div>
             </div>
+                <div class="border border-radar-border rounded-lg p-4 bg-radar-panel">
+                    <h3 class="text-sm font-semibold text-radar-text mb-1">Where links go</h3>
+                    <p class="text-xs text-radar-muted">
+                        Every listing names the source it came from, and that link is a normal
+                        followed link. The apply button points at the employer or organiser, and by
+                        default we mark it nofollow: we have not vetted those destinations, so we do
+                        not pass search ranking to them. Where a source's published terms require us
+                        to follow its apply link, we do — currently Web3.Career, whose API terms
+                        require a followed apply_url and forbid modifying it. We never add tracking
+                        parameters to an apply link, and never alter the destination a source gives us.
+                    </p>
+                </div>
 
             <div class="mt-4 rounded-lg border border-yellow-400/30 bg-yellow-400/5 p-4">
                 <h3 class="text-sm font-semibold text-yellow-400/90 mb-2">What Radar does not do</h3>

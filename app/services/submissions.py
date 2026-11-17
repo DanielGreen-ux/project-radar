@@ -13,6 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Opportunity, Submission, SubmissionKind
+from app.services.opportunity_visibility import public_opportunity_clause
 
 MIN_BODY = 10
 MAX_BODY = 2000
@@ -121,7 +122,9 @@ async def find_listing_by_url(session: AsyncSession, url: str) -> Opportunity | 
 
     opportunities = (
         await session.execute(
-            select(Opportunity).where(Opportunity.official_url.is_not(None))
+            select(Opportunity)
+            .where(Opportunity.official_url.is_not(None))
+            .where(public_opportunity_clause(Opportunity.id))
         )
     ).scalars().all()
     for opportunity in opportunities:

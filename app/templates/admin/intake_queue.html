@@ -1,0 +1,226 @@
+{% extends "admin_base.html" %}
+
+{% block title %}Generic intake review · Radar Console{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+    <section class="rounded-xl border border-radar-border bg-radar-panel p-6">
+        <div class="flex flex-wrap items-start justify-between gap-4">
+            <div>
+                <p class="text-xs uppercase tracking-[0.18em] text-radar-accent">Default-off workflow</p>
+                <h1 class="mt-2 text-2xl font-semibold text-radar-text">Generic intake review</h1>
+                <p class="mt-2 max-w-3xl text-sm text-radar-muted">
+                    Candidates and linked drafts stay private until an administrator rechecks the permitted official source
+                    and explicitly approves listing. This queue does not fetch sources, run a scanner, or publish on a timer.
+                </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <a href="{{ settings.admin_url_prefix }}/opportunities" class="inline-flex min-h-[42px] items-center rounded-lg border border-radar-border px-4 text-sm hover:bg-radar-bg">All opportunities</a>
+                {% if demo_fixture_enabled %}
+                    <form method="post" action="{{ settings.admin_url_prefix }}/dev-fixtures/web3career">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="inline-flex min-h-[42px] items-center rounded-lg border border-cyan-300/50 bg-cyan-300/10 px-4 text-sm font-semibold text-cyan-100 hover:bg-cyan-300/20">Stage local synthetic fixtures</button>
+                    </form>
+                {% endif %}
+            </div>
+        </div>
+        {% if error %}
+            <div role="alert" class="mt-5 rounded-lg border border-red-400/30 bg-red-400/10 px-4 py-3 text-sm text-red-200">{{ error }}</div>
+        {% endif %}
+        {% if diagnostics %}
+            <div class="mt-4 rounded-lg border border-red-400/30 bg-red-400/5 p-4">
+                <p class="text-xs uppercase tracking-[0.18em] text-red-200">Technical detail (admin only)</p>
+                <pre class="mt-2 max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-radar-bg p-3 text-xs leading-5 text-radar-muted">{{ diagnostics }}</pre>
+                <p class="mt-2 text-xs text-radar-muted">Nothing was published. Copy this block when reporting the failure.</p>
+            </div>
+        {% endif %}
+        {% if message %}
+            <div role="status" class="mt-5 rounded-lg border border-green-400/30 bg-green-400/10 px-4 py-3 text-sm text-green-200">{{ message }}</div>
+        {% endif %}
+        <div class="mt-5 grid gap-3 text-xs text-radar-muted md:grid-cols-3">
+            <p class="rounded-lg bg-radar-bg p-3"><strong class="text-radar-text">Private by default</strong><br>Unapproved records are excluded from public queries and direct routes.</p>
+            <p class="rounded-lg bg-radar-bg p-3"><strong class="text-radar-text">Source recheck required</strong><br>Stored fetch text is not proof that an offer remains open.</p>
+            <p class="rounded-lg bg-radar-bg p-3"><strong class="text-radar-text">Verification stays separate</strong><br>Listing approval leaves the Opportunity marked Unverified.</p>
+        </div>
+        {% if demo_fixture_enabled %}
+            <p class="mt-4 rounded-lg border border-cyan-300/30 bg-cyan-300/5 p-3 text-xs leading-5 text-cyan-100"><strong>Development-only synthetic test mode.</strong> The button above stages invented fixtures into this database through the normal private intake service. No API traffic occurs. Use only with a disposable local database; this fixture marker is not provider permission.</p>
+        {% endif %}
+    </section>
+
+    {% if not candidates %}
+        <section class="rounded-xl border border-radar-border bg-radar-panel p-8 text-center">
+            <h2 class="text-lg font-medium text-radar-text">No candidates awaiting review</h2>
+            <p class="mt-2 text-sm text-radar-muted">The queue is empty. No source is contacted by this page.</p>
+        </section>
+    {% endif %}
+
+    {% for candidate in candidates %}
+        {% set opportunity = opportunities.get(candidate.linked_opportunity_id) %}
+        <article class="overflow-hidden rounded-xl border border-radar-border bg-radar-panel">
+            <div class="border-b border-radar-border px-5 py-4 md:px-6">
+                <div class="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="rounded-full border border-yellow-400/30 bg-yellow-400/10 px-2.5 py-1 text-xs text-yellow-200">{{ candidate.status|replace('_', ' ')|title }}</span>
+                            <span class="text-xs text-radar-muted">Candidate #{{ candidate.id }}</span>
+                            {% if candidate.source_status_state == "closed" %}
+                                <span class="rounded-full border border-red-400/30 bg-red-400/10 px-2.5 py-1 text-xs text-red-200">Source marked closed</span>
+                            {% elif candidate.source_closed_at %}
+                                <span class="rounded-full border border-amber-400/30 bg-amber-400/10 px-2.5 py-1 text-xs text-amber-200">Withdrawn after prior source closure</span>
+                            {% endif %}
+                        </div>
+                        <h2 class="mt-3 text-xl font-semibold text-radar-text">{{ candidate.title or "Source title missing — draft needs human completion" }}</h2>
+                        <p class="mt-1 text-sm text-radar-muted">{{ candidate.source_name }} · key <code>{{ candidate.source_key }}</code></p>
+                    </div>
+                    <div class="text-right text-xs text-radar-muted">
+                        <p>First seen {{ candidate.first_seen_at }}</p>
+                        <p class="mt-1">Last checked by adapter {{ candidate.last_checked_at }}</p>
+                    </div>
+                </div>
+            </div>
+
+            {% set review_flags = candidate_review_flags.get(candidate.id, ()) %}
+            {% if review_flags %}
+                <aside role="note" aria-label="Preliminary review cues" class="mx-5 mt-4 rounded-lg border border-amber-300/40 bg-amber-300/10 p-4 md:mx-6">
+                    <h3 class="text-sm font-semibold text-amber-100">Preliminary review cues — not a fraud finding</h3>
+                    <ul class="mt-2 list-disc space-y-1 pl-5 text-xs leading-5 text-amber-50">
+                        {% for flag in review_flags %}<li>{{ flag }}</li>{% endfor %}
+                    </ul>
+                </aside>
+            {% endif %}
+
+            <div class="grid gap-6 p-5 md:grid-cols-2 md:p-6">
+                <div class="space-y-4">
+                    <div>
+                        <h3 class="text-xs font-semibold uppercase tracking-wider text-radar-muted">Normalized source text</h3>
+                        <p class="mt-2 whitespace-pre-line text-sm leading-6 text-radar-text">{{ candidate.description or "Source description missing. Supply a reviewable description before creating a draft." }}</p>
+                        {% if candidate.how_it_works %}<p class="mt-3 whitespace-pre-line text-sm leading-6 text-radar-muted"><strong class="text-radar-text">How it works:</strong> {{ candidate.how_it_works }}</p>{% endif %}
+                        {% if candidate.requirements %}<p class="mt-3 whitespace-pre-line text-sm leading-6 text-radar-muted"><strong class="text-radar-text">Requirements:</strong> {{ candidate.requirements }}</p>{% endif %}
+                        {% if candidate.eligibility_text %}<p class="mt-3 whitespace-pre-line text-sm leading-6 text-radar-muted"><strong class="text-radar-text">Source-stated eligibility:</strong> {{ candidate.eligibility_text }}</p>{% endif %}
+                    </div>
+                    <dl class="grid grid-cols-1 gap-2 rounded-lg bg-radar-bg p-4 text-xs sm:grid-cols-2">
+                        <div><dt class="text-radar-muted">Eligibility classification</dt><dd class="mt-1 text-radar-text">{{ candidate.eligibility_scope|replace('_', ' ')|title }}</dd></div>
+                        <div><dt class="text-radar-muted">Source-stated status</dt><dd class="mt-1 text-radar-text">{{ candidate.source_status or "Not supplied" }} <span class="text-radar-muted">({{ candidate.source_status_state }})</span></dd></div>
+                        <div><dt class="text-radar-muted">Deadline text</dt><dd class="mt-1 text-radar-text">{{ candidate.deadline_text or "Not supplied" }}{% if candidate.deadline_timezone %} · {{ candidate.deadline_timezone }}{% endif %}</dd></div>
+                        <div><dt class="text-radar-muted">Reward</dt><dd class="mt-1 text-radar-text">{{ candidate.reward_info or "Not supplied" }}</dd></div>
+                        <div><dt class="text-radar-muted">Source record ID</dt><dd class="mt-1 break-all text-radar-text">{{ candidate.source_record_id or "Not supplied" }}</dd></div>
+                        <div><dt class="text-radar-muted">Content fingerprint</dt><dd class="mt-1 break-all font-mono text-radar-text">{{ candidate.fingerprint }}</dd></div>
+                    </dl>
+                </div>
+
+                <div class="space-y-4">
+                    <div class="rounded-lg border border-radar-border p-4">
+                        <h3 class="text-xs font-semibold uppercase tracking-wider text-radar-muted">Source and destination</h3>
+                        {% if candidate.source_key == "web3career.synthetic_local" %}
+                            <p class="mt-3 text-xs text-cyan-100">Synthetic source URL (reserved example host; not fetched)</p>
+                            <code class="mt-1 block break-all text-sm text-radar-text">{{ candidate.source_url }}</code>
+                            <p class="mt-3 text-xs text-cyan-100">Synthetic application URL (reserved example host; not fetched)</p>
+                            <code class="mt-1 block break-all text-sm text-radar-text">{{ candidate.destination_url }}</code>
+                            <p class="mt-4 text-xs leading-5 text-cyan-100">Fixture marker: {{ candidate.permission_reference }}. No provider permission or terms review is represented.</p>
+                        {% else %}
+                            <p class="mt-3 text-xs text-radar-muted">Permitted official source</p>
+                            <a href="{{ candidate.source_url }}" target="_blank" rel="noopener noreferrer" class="mt-1 block break-all text-sm text-radar-accent underline">{{ candidate.source_url }}</a>
+                            <p class="mt-3 text-xs text-radar-muted">Application / destination link</p>
+                            <a href="{{ candidate.destination_url }}" target="_blank" rel="noopener noreferrer" class="mt-1 block break-all text-sm text-radar-accent underline">{{ candidate.destination_url }}</a>
+                            <p class="mt-4 text-xs text-radar-muted">Permission reference: <span class="break-all text-radar-text">{{ candidate.permission_reference }}</span></p>
+                            <p class="mt-1 text-xs text-radar-muted">Terms reviewed by {{ candidate.terms_reviewed_by }} at {{ candidate.terms_reviewed_at }}</p>
+                        {% endif %}
+                    </div>
+
+                    {% if opportunity %}
+                        <div class="rounded-lg border border-radar-border bg-radar-bg p-4">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <div>
+                                    <h3 class="text-sm font-semibold text-radar-text">Linked private Opportunity draft</h3>
+                                    <p class="mt-1 text-xs text-radar-muted">{{ opportunity.name }} · {{ opportunity.status.value }} · {{ opportunity.verification_status.value }}</p>
+                                </div>
+                                <a href="{{ settings.admin_url_prefix }}/opportunities/{{ opportunity.id }}/edit" class="inline-flex min-h-[40px] items-center rounded-lg border border-radar-border px-3 text-xs hover:bg-radar-panel">Open draft editor</a>
+                            </div>
+                            <p class="mt-3 text-xs text-radar-muted">Editing the draft does not publish it. Keep its destination URL aligned with the candidate before approval.</p>
+                        </div>
+                    {% else %}
+                        <form method="post" action="{{ settings.admin_url_prefix }}/fetch-review/{{ candidate.id }}/create-draft" class="space-y-3 rounded-lg border border-amber-400/30 bg-amber-400/5 p-4">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <h3 class="text-sm font-semibold text-radar-text">Complete the minimum fields to create a private draft</h3>
+                            <label class="block text-xs text-radar-muted">Draft title
+                                <input name="title" maxlength="300" required value="{{ candidate.title }}" class="mt-1 min-h-[42px] w-full rounded-lg border border-radar-border bg-radar-bg px-3 text-sm text-radar-text">
+                            </label>
+                            <label class="block text-xs text-radar-muted">Draft description
+                                <textarea name="description" maxlength="50000" rows="4" required class="mt-1 w-full rounded-lg border border-radar-border bg-radar-bg px-3 py-2 text-sm text-radar-text">{{ candidate.description }}</textarea>
+                            </label>
+                            <label class="block text-xs text-radar-muted">Proposed category
+                                <select name="category_id" class="mt-1 min-h-[42px] w-full rounded-lg border border-radar-border bg-radar-bg px-3 text-sm text-radar-text">
+                                    <option value="">Choose during draft review</option>
+                                    {% for category in categories %}<option value="{{ category.id }}" {% if candidate.category_id == category.id %}selected{% endif %}>{{ category.name }}</option>{% endfor %}
+                                </select>
+                            </label>
+                            <button type="submit" class="inline-flex min-h-[42px] items-center rounded-lg bg-radar-accent px-4 text-sm font-semibold text-radar-bg">Create private draft</button>
+                        </form>
+                    {% endif %}
+                </div>
+            </div>
+
+            {% if candidate.source_key == "web3career.synthetic_local" %}
+                <div class="border-t border-cyan-300/20 bg-cyan-300/5 p-5 md:p-6">
+                    <p class="rounded-lg border border-cyan-300/30 p-4 text-sm leading-6 text-cyan-100"><strong>Local fixture only — publication controls disabled.</strong> This record exists only to exercise the private review UI. It cannot be approved, rejected, or published from this test queue.</p>
+                </div>
+            {% elif opportunity %}
+                <div class="grid gap-4 border-t border-radar-border bg-radar-bg/50 p-5 md:grid-cols-2 md:p-6">
+                    <form method="post" action="{{ settings.admin_url_prefix }}/fetch-review/{{ candidate.id }}/approve" class="space-y-3 rounded-lg border border-green-400/30 bg-green-400/5 p-4">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <h3 class="text-sm font-semibold text-radar-text">Explicit approval to list</h3>
+                        <label class="block text-xs text-radar-muted">Date you rechecked the permitted official source
+                            <input type="date" name="source_last_checked_date" value="{{ today }}" required max="{{ today }}" class="mt-1 min-h-[42px] w-full rounded-lg border border-radar-border bg-radar-bg px-3 text-sm text-radar-text">
+                        </label>
+                        <label class="flex items-start gap-2 text-xs leading-5 text-radar-text">
+                            <input type="checkbox" name="confirm_source_current" value="yes" required class="mt-1">
+                            I opened the permitted official source on the date above, confirmed this opportunity is currently open, and checked the source attribution and destination.
+                        </label>
+                        <label class="flex items-start gap-2 text-xs leading-5 text-radar-text">
+                            <input type="checkbox" name="confirm_draft_reviewed" value="yes" required class="mt-1">
+                            I reviewed the linked Opportunity draft, its category, text, and application URL for public display.
+                        </label>
+                        <button type="submit" class="inline-flex min-h-[42px] items-center rounded-lg bg-green-400 px-4 text-sm font-semibold text-slate-950">Approve and list</button>
+                        <p class="text-[11px] leading-4 text-radar-muted">Approval makes the listing Active but leaves verification status Unverified. No timer can approve it.</p>
+                    </form>
+
+                    <form method="post" action="{{ settings.admin_url_prefix }}/fetch-review/{{ candidate.id }}/decision" class="space-y-3 rounded-lg border border-radar-border p-4">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <h3 class="text-sm font-semibold text-radar-text">Reject, duplicate, stale, or expired</h3>
+                        <label class="block text-xs text-radar-muted">Decision
+                            <select name="decision" required class="mt-1 min-h-[42px] w-full rounded-lg border border-radar-border bg-radar-bg px-3 text-sm text-radar-text">
+                                <option value="">Choose a decision</option>
+                                <option value="rejected">Reject</option>
+                                <option value="duplicate">Mark duplicate</option>
+                                <option value="stale">Mark stale</option>
+                                <option value="expired">Mark expired</option>
+                            </select>
+                        </label>
+                        <label class="block text-xs text-radar-muted">Reason (required)
+                            <textarea name="reason" maxlength="{{ reason_max_length }}" rows="3" required class="mt-1 w-full rounded-lg border border-radar-border bg-radar-bg px-3 py-2 text-sm text-radar-text"></textarea>
+                        </label>
+                        <label class="block text-xs text-radar-muted">Duplicate target candidate ID (duplicate decision only)
+                            <input type="number" name="duplicate_of_candidate_id" min="1" class="mt-1 min-h-[42px] w-full rounded-lg border border-radar-border bg-radar-bg px-3 text-sm text-radar-text">
+                        </label>
+                        <button type="submit" class="inline-flex min-h-[42px] items-center rounded-lg border border-radar-border px-4 text-sm font-semibold text-radar-text hover:bg-radar-bg">Save reasoned decision</button>
+                    </form>
+                </div>
+            {% endif %}
+
+            {% if audit_history.get(candidate.id) %}
+                <details class="border-t border-radar-border px-5 py-4 md:px-6">
+                    <summary class="cursor-pointer text-xs font-semibold text-radar-muted">Audit history ({{ audit_history.get(candidate.id)|length }})</summary>
+                    <ol class="mt-3 space-y-2">
+                        {% for event in audit_history.get(candidate.id) %}
+                            <li class="rounded-lg bg-radar-bg p-3 text-xs">
+                                <p class="text-radar-text"><strong>{{ event.previous_status or "new" }}</strong> → <strong>{{ event.new_status }}</strong> · {{ event.actor }} · {{ event.created_at }}</p>
+                                {% if event.reason %}<p class="mt-1 text-radar-muted">{{ event.reason }}</p>{% endif %}
+                            </li>
+                        {% endfor %}
+                    </ol>
+                </details>
+            {% endif %}
+        </article>
+    {% endfor %}
+</div>
+{% endblock %}

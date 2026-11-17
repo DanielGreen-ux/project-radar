@@ -3,31 +3,37 @@
 {% block title %}{{ "Edit" if opportunity else "New" }} Opportunity — Radar Console{% endblock %}
 
 {% block content %}
+{% set fd = form_data or {} %}
 {% if opportunity %}
     {% set action = settings.admin_url_prefix ~ "/opportunities/" ~ opportunity.id ~ "/edit" %}
-    {% set v_name = opportunity.name %}
-    {% set v_slug = opportunity.slug %}
-    {% set v_icon_url = opportunity.icon_url or "" %}
-    {% set v_description = opportunity.description %}
-    {% set v_official_url = opportunity.official_url or "" %}
-    {% set v_how_it_works = opportunity.how_it_works or "" %}
-    {% set v_requirements = opportunity.requirements or "" %}
-    {% set v_reward_info = opportunity.reward_info or "" %}
-    {% set v_category_id = opportunity.category_id %}
-    {% set v_status = opportunity.status.value %}
-    {% set v_verification = opportunity.verification_status.value %}
-    {% set v_risk = opportunity.risk_score if opportunity.risk_score is not none else "" %}
-    {% set v_is_free = opportunity.is_free %}
-    {% set v_requires_deposit = opportunity.requires_deposit %}
-    {% set v_requires_kyc = opportunity.requires_kyc %}
+    {% set v_name = fd.get("name", opportunity.name) %}
+    {% set v_slug = fd.get("slug", opportunity.slug) %}
+    {% set v_icon_url = fd.get("icon_url", opportunity.icon_url or "") %}
+    {% set v_description = fd.get("description", opportunity.description) %}
+    {% set v_official_url = fd.get("official_url", opportunity.official_url or "") %}
+    {% set v_source_name = fd.get("source_name", manual_source.title if manual_source else "") %}
+    {% set v_source_last_checked_date = fd.get("source_last_checked_date", manual_source.last_checked_at.strftime("%Y-%m-%d") if manual_source and manual_source.last_checked_at else "") %}
+    {% set v_fetch_favicon = fd.get("fetch_favicon_on_save", false) %}
+    {% set v_how_it_works = fd.get("how_it_works", opportunity.how_it_works or "") %}
+    {% set v_requirements = fd.get("requirements", opportunity.requirements or "") %}
+    {% set v_reward_info = fd.get("reward_info", opportunity.reward_info or "") %}
+    {% set v_category_id = fd.get("category_id", opportunity.category_id) %}
+    {% set v_status = fd.get("status", opportunity.status.value) %}
+    {% set v_verification = fd.get("verification_status", opportunity.verification_status.value) %}
+    {% set v_risk = fd.get("risk_score", opportunity.risk_score if opportunity.risk_score is not none else "") %}
+    {% set v_is_free = fd.get("is_free", opportunity.is_free) %}
+    {% set v_requires_deposit = fd.get("requires_deposit", opportunity.requires_deposit) %}
+    {% set v_requires_kyc = fd.get("requires_kyc", opportunity.requires_kyc) %}
 {% else %}
     {% set action = settings.admin_url_prefix ~ "/opportunities/new" %}
-    {% set fd = form_data or {} %}
     {% set v_name = fd.get("name", "") %}
     {% set v_slug = "" %}
     {% set v_icon_url = fd.get("icon_url", "") %}
     {% set v_description = fd.get("description", "") %}
     {% set v_official_url = fd.get("official_url", "") %}
+    {% set v_source_name = fd.get("source_name", "") %}
+    {% set v_source_last_checked_date = fd.get("source_last_checked_date", "") %}
+    {% set v_fetch_favicon = fd.get("fetch_favicon_on_save", false) %}
     {% set v_how_it_works = fd.get("how_it_works", "") %}
     {% set v_requirements = fd.get("requirements", "") %}
     {% set v_reward_info = fd.get("reward_info", "") %}
@@ -51,10 +57,20 @@
     {% if opportunity %}
         <p class="text-radar-muted text-sm">
             Slug: <span class="text-radar-text">{{ opportunity.slug }}</span>
-            · <a href="/opportunities/{{ opportunity.slug }}" target="_blank" class="text-radar-accent hover:underline">View public page ↗</a>
+            {% if intake_candidate and not intake_candidate.public_approved_at %}
+                · <span class="text-radar-muted">Private intake draft — not public</span>
+            {% else %}
+                · <a href="/opportunities/{{ opportunity.slug }}" target="_blank" class="text-radar-accent hover:underline">View public page ↗</a>
+            {% endif %}
         </p>
     {% endif %}
 </header>
+
+{% if request.query_params.get("intake") and intake_candidate %}
+    <div class="text-xs text-amber-200 bg-amber-400/5 border border-amber-400/30 rounded-md p-3 mb-4">
+        A linked private draft was created from the intake queue. It is still unlisted and requires explicit source review and approval.
+    </div>
+{% endif %}
 
 {% if created %}
     <div class="text-xs text-green-400 bg-green-400/5 border border-green-400/30 rounded-md p-3 mb-4">
@@ -79,6 +95,22 @@
         <strong>From opportunity suggestion #{{ source_submission_id }}.</strong>
         This saves as <em>needs verification</em> and <em>unverified</em>. It will not be published
         until you review it and change its status in the editor.
+    </div>
+{% endif %}
+{% if discovery_candidate %}
+    <div class="text-sm text-blue-200 bg-blue-400/5 border border-blue-400/30 rounded-md p-4 mb-4">
+        <strong>Grants.gov discovery candidate · {{ discovery_candidate.status.replace("_", " ") }}.</strong>
+        This record is not auto-published. Review the source wording in the Discovery pilot queue.
+        The outbound URL must remain the Grants.gov source link. Setting the status to Active is an explicit publication decision;
+        changed candidates require re-review before activation.
+        <div class="mt-2"><a href="{{ settings.admin_url_prefix }}/opportunity-discovery" class="text-radar-accent underline">Open Discovery pilot queue →</a></div>
+    </div>
+{% endif %}
+{% if intake_candidate %}
+    <div class="text-sm text-amber-100 bg-amber-400/5 border border-amber-400/30 rounded-md p-4 mb-4">
+        <strong>Generic intake candidate · {{ intake_candidate.status.replace("_", " ") }}.</strong>
+        This Opportunity remains private until the intake review flow records an explicit approval. Its destination and staged source attribution are guarded; source changes never overwrite this draft automatically.
+        {% if settings.generic_intake_queue_enabled %}<div class="mt-2"><a href="{{ settings.admin_url_prefix }}/fetch-review" class="text-radar-accent underline">Open generic intake review →</a></div>{% else %}<div class="mt-2">Generic intake review is currently disabled. This draft will stay private.</div>{% endif %}
     </div>
 {% endif %}
 
@@ -110,18 +142,39 @@
         </div>
 
         <div>
-            <label class="block text-xs text-radar-muted mb-1">Official URL</label>
-            <input type="url" name="official_url" value="{{ v_official_url }}" placeholder="https://example.com"
+            <label class="block text-xs text-radar-muted mb-1">{% if intake_candidate %}Application / destination URL{% else %}Official URL{% endif %}</label>
+            <input type="url" name="official_url" value="{{ v_official_url }}" placeholder="https://example.com" {% if intake_candidate %}readonly{% endif %}
                    class="w-full min-h-[44px] bg-radar-bg border border-radar-border rounded-md px-3 py-2 text-sm font-mono focus:border-radar-accent outline-none" />
             <p class="text-xs text-radar-muted mt-1">
-                Radar will try to fetch the site's icon automatically when you save.
+                {% if intake_candidate %}This is the candidate's validated destination URL. It is read-only here; reconcile a changed destination through explicit intake review.{% elif discovery_candidate %}For the parked Grants.gov pilot, keep this as the source listing URL; no favicon is fetched for discovery drafts.{% else %}This is the official listing/source URL. A favicon request is made only if you explicitly opt in below.{% endif %}
             </p>
         </div>
 
+        {% if intake_candidate %}
+            <div class="rounded-md border border-radar-border bg-radar-bg p-3 text-xs text-radar-muted">
+                <strong class="text-radar-text">Staged official source:</strong> {{ intake_candidate.source_name }}<br>
+                <a href="{{ intake_candidate.source_url }}" target="_blank" rel="noopener noreferrer" class="mt-1 inline-block break-all text-radar-accent underline">{{ intake_candidate.source_url }}</a><br>
+                Its source-check date is recorded only when an administrator explicitly approves from the intake review queue.
+            </div>
+        {% elif not discovery_candidate %}
+            <div>
+                <label class="block text-xs text-radar-muted mb-1">Official source name</label>
+                <input type="text" name="source_name" value="{{ v_source_name }}" maxlength="200" placeholder="Ministry, agency, or official programme portal"
+                       class="w-full min-h-[44px] bg-radar-bg border border-radar-border rounded-md px-3 py-2 text-sm focus:border-radar-accent outline-none" />
+                <label class="block text-xs text-radar-muted mt-3 mb-1">Source last checked</label>
+                <input type="date" name="source_last_checked_date" value="{{ v_source_last_checked_date }}"
+                       class="w-full min-h-[44px] bg-radar-bg border border-radar-border rounded-md px-3 py-2 text-sm focus:border-radar-accent outline-none" />
+                <p class="text-xs text-radar-muted mt-2">Enter all three provenance fields together: source name, official URL above, and date. This records that source link as checked; it does not verify an opportunity’s legitimacy or eligibility.</p>
+            </div>
+        {% endif %}
+
         <div>
             <label class="block text-xs text-radar-muted mb-1">Icon URL (optional override)</label>
-            <input type="url" name="icon_url" value="{{ v_icon_url or '' }}" placeholder="Leave blank to auto-detect"
+            <input type="url" name="icon_url" value="{{ v_icon_url or '' }}" placeholder="Optional manually supplied icon URL"
                    class="w-full min-h-[44px] bg-radar-bg border border-radar-border rounded-md px-3 py-2 text-sm font-mono focus:border-radar-accent outline-none" />
+            {% if not discovery_candidate and not intake_candidate %}
+                <label class="flex items-start gap-2 mt-3 text-xs text-radar-muted"><input type="checkbox" name="fetch_favicon_on_save" value="1" {% if v_fetch_favicon %}checked{% endif %} class="mt-0.5 accent-radar-accent" />Fetch a favicon from the official URL now (one external request). Off unless selected.</label>
+            {% endif %}
             {% if opportunity and opportunity.icon_url %}
                 <div class="flex items-center gap-2 mt-2">
                     <img src="{{ opportunity.icon_url }}" alt="" class="w-8 h-8 rounded-md object-cover border border-radar-border" />
@@ -177,6 +230,9 @@
                 {% if source_submission_id %}
                     <input type="hidden" name="status" value="needs_verification" />
                     <div class="w-full min-h-[44px] bg-radar-bg border border-radar-border rounded-md px-3 py-2 text-sm">Needs verification <span class="text-radar-muted">· draft</span></div>
+                {% elif intake_candidate and (intake_candidate.status != "listed" or not intake_candidate.public_approved_at) %}
+                    <input type="hidden" name="status" value="{{ opportunity.status.value }}" />
+                    <div class="w-full min-h-[44px] bg-radar-bg border border-radar-border rounded-md px-3 py-2 text-sm">{{ opportunity.status.value.replace("_", " ") }} <span class="text-radar-muted">· controlled by intake review</span></div>
                 {% else %}
                     <select id="status" name="status" class="w-full min-h-[44px] bg-radar-bg border border-radar-border rounded-md px-3 py-2 text-sm focus:border-radar-accent outline-none">
                         {% for s in statuses %}
@@ -190,7 +246,7 @@
 
             <div>
                 <label class="block text-xs text-radar-muted mb-1">Verification status</label>
-                {% if source_submission_id %}
+                {% if source_submission_id or (intake_candidate and not intake_candidate.public_approved_at) %}
                     <input type="hidden" name="verification_status" value="unverified" />
                     <div class="w-full min-h-[44px] bg-radar-bg border border-radar-border rounded-md px-3 py-2 text-sm">Unverified <span class="text-radar-muted">· review required</span></div>
                 {% else %}

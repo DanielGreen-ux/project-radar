@@ -47,6 +47,7 @@ from app.services.report_votes import allow_and_record_vote_add, user_can_vote
 from app.services.report_types import normalized_report_type
 from app.models.types import utcnow
 from app.templates_config import templates
+from app.services.opportunity_visibility import public_opportunity_clause
 
 
 router = APIRouter(prefix="/api/reports", tags=["reports"])
@@ -82,7 +83,9 @@ async def submit_report(
 
     # --- 3. Validate opportunity exists ---
     opp_result = await session.execute(
-        select(Opportunity).where(Opportunity.id == payload.opportunity_id)
+        select(Opportunity)
+        .where(Opportunity.id == payload.opportunity_id)
+        .where(public_opportunity_clause(Opportunity.id))
     )
     opportunity = opp_result.scalars().first()
     if not opportunity:
@@ -166,6 +169,14 @@ async def submit_report_flag(
     report = await session.get(CommunityReport, report_id)
     if not report or report.moderation_state != ReportModeration.APPROVED:
         raise HTTPException(status_code=404, detail="Report not found")
+    if report.opportunity_id is not None:
+        visible_opportunity = await session.execute(
+            select(Opportunity.id)
+            .where(Opportunity.id == report.opportunity_id)
+            .where(public_opportunity_clause(Opportunity.id))
+        )
+        if visible_opportunity.scalar_one_or_none() is None:
+            raise HTTPException(status_code=404, detail="Report not found")
     opportunity = await session.get(Opportunity, report.opportunity_id)
 
     reason = str(form.get("reason") or "").strip()
@@ -364,6 +375,14 @@ async def vote_on_community_report(
     report = await session.get(CommunityReport, report_id)
     if not report or report.moderation_state != ReportModeration.APPROVED:
         raise HTTPException(status_code=404, detail="Published report not found.")
+    if report.opportunity_id is not None:
+        visible_opportunity = await session.execute(
+            select(Opportunity.id)
+            .where(Opportunity.id == report.opportunity_id)
+            .where(public_opportunity_clause(Opportunity.id))
+        )
+        if visible_opportunity.scalar_one_or_none() is None:
+            raise HTTPException(status_code=404, detail="Published report not found.")
     if report.user_id == user.id:
         raise HTTPException(status_code=403, detail="You cannot vote on your own report.")
     if not user_can_vote(user, now=utcnow()):

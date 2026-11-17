@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import AnalysisRun, Opportunity, Source
 from app.models.enums import SourceType
+from app.services.opportunity_visibility import public_opportunity_clause
 
 
 def host_of(url: Optional[str]) -> Optional[str]:
@@ -55,7 +56,9 @@ async def link_run_to_opportunity(
 
     rows = (
         await session.execute(
-            select(Opportunity).where(Opportunity.official_url.is_not(None))
+            select(Opportunity)
+            .where(Opportunity.official_url.is_not(None))
+            .where(public_opportunity_clause(Opportunity.id))
         )
     ).scalars().all()
 

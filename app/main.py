@@ -4,7 +4,7 @@ import logging
 
 from fastapi import FastAPI, Request, Depends
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy import select, func
+from sqlalchemy import select, func, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -20,6 +20,7 @@ from app.models import (
 )
 from app.services.user_auth import USER_COOKIE_NAME, read_user_session_token
 from app.services.account_dependencies import ACCOUNTS_DISABLED_DETAIL
+from app.services.opportunity_visibility import public_opportunity_clause
 from app.services.csrf import (
     CSRF_COOKIE_NAME,
     CSRF_MAX_AGE_SECONDS,
@@ -32,6 +33,8 @@ from app.routes import checker as checker_routes
 from app.routes import reports as reports_routes
 from app.routes import tools as tools_routes
 from app.routes import admin as admin_routes
+from app.routes import admin_discovery as admin_discovery_routes
+from app.routes import admin_intake as admin_intake_routes
 from app.routes import admin_vote_integrity as admin_vote_integrity_routes
 from app.templates_config import templates
 from app.routes import community as community_routes
@@ -178,6 +181,15 @@ app.include_router(checker_routes.router)
 app.include_router(reports_routes.router)
 app.include_router(tools_routes.router)
 app.include_router(admin_routes.router)
+app.include_router(admin_discovery_routes.router)
+app.include_router(admin_intake_routes.router)
+# The synthetic Web3.Career-shaped fixture route is absent unless both the
+# explicit demo flag and development environment are set. It is never mounted
+# in production, even if an operator accidentally sets the flag there.
+if settings.app_env.lower() == "development" and settings.web3career_synthetic_demo_enabled:
+    from app.routes import dev_fixtures as dev_fixture_routes
+
+    app.include_router(dev_fixture_routes.router)
 app.include_router(media_routes.router)
 app.include_router(about_routes.router)
 app.include_router(admin_vote_integrity_routes.router)
@@ -202,6 +214,7 @@ async def homepage(
         select(Opportunity)
         .options(selectinload(Opportunity.category))
         .where(Opportunity.status == OpportunityStatus.ACTIVE)
+        .where(public_opportunity_clause(Opportunity.id))
         .order_by(Opportunity.created_at.desc())
         .limit(4)
     )
@@ -209,12 +222,18 @@ async def homepage(
 
     # Stats counts
     opp_count = (await session.execute(
-        select(func.count(Opportunity.id))
+        select(func.count(Opportunity.id)).where(public_opportunity_clause(Opportunity.id))
     )).scalar_one()
 
     report_count = (await session.execute(
         select(func.count(CommunityReport.id))
         .where(CommunityReport.moderation_state == ReportModeration.APPROVED)
+        .where(
+            or_(
+                CommunityReport.opportunity_id.is_(None),
+                public_opportunity_clause(CommunityReport.opportunity_id),
+            )
+        )
     )).scalar_one()
 
     analysis_count = (await session.execute(

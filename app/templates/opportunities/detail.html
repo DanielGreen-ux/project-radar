@@ -19,6 +19,7 @@
 {% if opp.official_url %}
     {% set domain = opp.official_url.replace('https://','').replace('http://','').split('/')[0] %}
 {% endif %}
+{% set discovery_link_ready = discovery_candidate and discovery_candidate.status == 'listed' and discovery_candidate.source_status and discovery_candidate.source_status|lower == 'posted' and discovery_candidate.approved_content_hash == discovery_candidate.content_hash and discovery_candidate.approved_destination_url == discovery_candidate.source_url and discovery_candidate.approved_destination_host == 'www.grants.gov' and discovery_candidate.approved_effective_host == 'www.grants.gov' and (opp.official_url or '') == discovery_candidate.approved_destination_url %}
 
 <section>
     <!-- Back link -->
@@ -96,7 +97,51 @@
                             <span class="text-yellow-400 text-xs">Yes</span>
                         </div>
                     {% endif %}
-                    {% if opp.official_url %}
+                    {% if discovery_candidate and (discovery_candidate.status == 'needs_re_review' or discovery_candidate.source_status|default('', true)|lower != 'posted') %}
+                        <div class="border border-amber-400/40 bg-amber-400/10 rounded-lg p-3 text-xs" role="status">
+                            <strong class="text-amber-300">Changed since review — awaiting re-review.</strong>
+                            <p class="text-radar-muted mt-1">The Grants.gov source record changed{% if discovery_candidate.source_status and discovery_candidate.source_status|lower != 'posted' %} and is now marked {{ discovery_candidate.source_status }}{% endif %}. The outbound link is disabled until a human reviews the update. This is not a safety verdict.</p>
+                        </div>
+                    {% endif %}
+                    {% if discovery_candidate %}
+                        <div class="border border-radar-border bg-radar-bg/60 rounded-lg p-3 text-xs space-y-2">
+                            <div class="flex flex-wrap items-center gap-2">
+                                {% if discovery_link_ready %}
+                                    <span class="px-2 py-1 rounded border border-green-400/30 text-green-300">Listed after review</span>
+                                {% else %}
+                                    <span class="px-2 py-1 rounded border border-yellow-400/30 text-yellow-300">Source review required</span>
+                                {% endif %}
+                                <span class="text-radar-muted">Source: Grants.gov</span>
+                            </div>
+                            <div class="text-radar-muted">Date found: <span class="text-radar-text">{{ timestamp(discovery_candidate.first_seen_at) }}</span> · Last checked: <span class="text-radar-text">{{ timestamp(discovery_candidate.last_checked_at) }}</span></div>
+                            <div>
+                                <span class="text-radar-muted">Official source link:</span>
+                                {% if discovery_link_ready %}
+                                    <a href="{{ discovery_candidate.approved_destination_url }}" target="_blank" rel="noopener noreferrer nofollow" data-link-role="destination"
+                                {% else %}
+                                    <span class="text-radar-text break-all">{{ discovery_candidate.source_url }}</span>
+                                    <span class="block text-[10px] text-radar-muted">Outbound link disabled pending human review.</span>
+                                {% endif %}
+                            </div>
+                            {% if discovery_candidate.applicant_types %}
+                                <div>
+                                    <div class="text-radar-muted mb-1">Applicant types as listed by the source:</div>
+                                    <ul class="list-disc pl-5 text-radar-text">
+                                        {% for applicant_type in discovery_candidate.applicant_types %}
+                                            <li>{{ applicant_type.description or ('Source code ' ~ applicant_type.id) }}</li>
+                                        {% endfor %}
+                                    </ul>
+                                </div>
+                            {% endif %}
+                            {% if discovery_candidate.eligibility_text %}
+                                <div><div class="text-radar-muted mb-1">Eligibility wording from Grants.gov (formatting removed):</div><p class="text-radar-text whitespace-pre-line">{{ discovery_candidate.eligibility_text }}</p></div>
+                            {% endif %}
+                            {% if discovery_candidate.deadline_text %}
+                                <div class="text-radar-muted">Source deadline: <span class="text-radar-text">{{ discovery_candidate.deadline_text }}</span>{% if not discovery_candidate.deadline_timezone %}<span class="text-amber-300"> · timezone not supplied; instant unknown</span>{% endif %}</div>
+                            {% endif %}
+                            <p class="text-radar-text font-medium">This product uses the Grants.gov API but is not endorsed or certified by the U.S. Department of Health and Human Services.</p>
+                        </div>
+                    {% elif opp.official_url %}
                         <div class="flex items-start gap-2.5 min-w-0">
                             <span class="w-5 h-5 rounded-full bg-radar-accent/10 border border-radar-accent/30 flex items-center justify-center text-radar-accent shrink-0 mt-0.5">
                                 {{ icon_external(class="w-2.5 h-2.5") }}
@@ -104,7 +149,7 @@
                             <div class="min-w-0">
                                 <div class="flex flex-wrap items-center gap-1.5">
                                     <span class="text-radar-muted">Link provided:</span>
-                                    <a href="{{ opp.official_url }}" target="_blank" rel="noopener noreferrer nofollow"
+                                    <a href="{{ opp.official_url }}" target="_blank" rel="{{ destination_rel or 'noopener noreferrer nofollow' }}" data-link-role="destination"{% if destination_follow_required %} data-follow-required="true"{% endif %} data-link-role="destination"
                                        class="relative inline-flex items-center min-h-[44px] px-2 py-0.5 rounded-md bg-radar-bg border border-radar-border text-radar-accent hover:underline text-xs break-all">
                                         {{ opp.official_url }}
                                     </a>
@@ -335,10 +380,14 @@
                                 </div>
                                 <div class="text-sm text-radar-text">{{ source.title or "Untitled source" }}</div>
                                 {% if source.url %}
-                                    <a href="{{ source.url }}" target="_blank" rel="noopener noreferrer nofollow"
-                                       class="text-xs text-radar-accent hover:underline truncate block">
-                                        {{ source.url }}
-                                    </a>
+                                    {% if discovery_candidate and source.title == 'Grants.gov' and not discovery_link_ready %}
+                                        <span class="text-xs text-radar-muted break-all">{{ source.url }} · link disabled pending re-review</span>
+                                    {% else %}
+                                        <a href="{{ source.url }}" data-link-role="source" target="_blank" rel="noopener noreferrer"
+                                           class="text-xs text-radar-accent hover:underline truncate block">
+                                            {{ source.url }}
+                                        </a>
+                                    {% endif %}
                                 {% endif %}
                                 {% if source.notes %}
                                     <p class="text-xs text-radar-muted mt-1">{{ source.notes }}</p>
@@ -346,7 +395,7 @@
                                 <div class="flex flex-wrap items-center gap-x-3 gap-y-1 mt-2 text-[11px] text-radar-muted/80">
                                     <span>Added {{ timestamp(source.created_at) }}</span>
                                     {% if source.last_checked_at %}
-                                        <span>Checked {{ timestamp(source.last_checked_at) }}</span>
+                                        <span>Checked {{ source.last_checked_at.strftime("%b %d, %Y") }}</span>
                                     {% endif %}
                                 </div>
                             </div>
@@ -404,7 +453,7 @@
                             <div class="min-w-0">
                                 <div class="text-radar-muted">Official source</div>
                                 <div class="text-[10px] text-radar-muted/70 mt-0.5">
-                                    {% if official_checked_at %}link checked {{ timestamp(official_checked_at) }}
+                                    {% if official_checked_at %}link checked {{ official_checked_at.strftime("%b %d, %Y") }}
                                     {% else %}on file · check date not recorded{% endif %}
                                 </div>
                             </div>

@@ -865,11 +865,20 @@ async def approve_candidate_for_listing(
         if await session.get(Category, category_id) is None:
             raise IntakePolicyError("The selected category does not exist.")
         opportunity.category_id = category_id
+    if how_it_works is None:
+        # The source does not supply this field for most jobs. Fall back to
+        # the staged candidate's own value rather than leaving the public
+        # page with an empty section the reader has to interpret.
+        how_it_works = (candidate.how_it_works or "").strip() or None
     if how_it_works is not None:
         cleaned_how_it_works = how_it_works.strip()
         if len(cleaned_how_it_works) > 20000:
             raise IntakePolicyError("How it works must be 20,000 characters or fewer.")
         opportunity.how_it_works = cleaned_how_it_works or None
+    if requirements is None and candidate.requirements:
+        # Same reasoning as how_it_works: the source's own words beat a
+        # section that reads as unfinished.
+        requirements = candidate.requirements
     if requirements is not None:
         cleaned_requirements = requirements.strip()
         if len(cleaned_requirements) > 20000:

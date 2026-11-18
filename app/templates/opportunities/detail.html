@@ -214,14 +214,18 @@
                 class="radar-tab inline-flex items-center min-h-[44px] px-3 py-2.5 text-sm font-medium border-b-2 border-radar-accent text-radar-accent transition rounded-t">
             Overview
         </button>
+        {% if opp.how_it_works %}
         <button role="tab" data-tab="how-it-works" aria-selected="false" aria-controls="panel-how-it-works" onclick="radarTab('how-it-works'); return false;"
                 class="radar-tab inline-flex items-center min-h-[44px] px-3 py-2.5 text-sm font-medium border-b-2 border-transparent text-radar-muted hover:text-radar-text transition rounded-t">
             How it works
         </button>
+        {% endif %}
+        {% if opp.requirements %}
         <button role="tab" data-tab="requirements" aria-selected="false" aria-controls="panel-requirements" onclick="radarTab('requirements'); return false;"
                 class="radar-tab inline-flex items-center min-h-[44px] px-3 py-2.5 text-sm font-medium border-b-2 border-transparent text-radar-muted hover:text-radar-text transition rounded-t">
             Requirements
         </button>
+        {% endif %}
         <button role="tab" data-tab="reports" aria-selected="false" aria-controls="panel-reports" onclick="radarTab('reports'); return false;"
                 class="radar-tab inline-flex items-center min-h-[44px] px-3 py-2.5 text-sm font-medium border-b-2 border-transparent text-radar-muted hover:text-radar-text transition rounded-t">
             Reports ({{ total_approved }})
@@ -237,6 +241,14 @@
         <div class="md:col-span-2">
             <!-- Overview panel -->
             <div role="tabpanel" id="panel-overview" data-panel="overview">
+                {% if not opp.how_it_works and not opp.requirements and opp.description %}
+                {# No structured sections: the description is the listing. Showing it
+                   in full beats a page of empty tabs. #}
+                <div class="mb-6">
+                    <h3 class="text-sm font-semibold text-radar-text mb-2">About this opportunity</h3>
+                    <p class="text-sm text-radar-muted whitespace-pre-line leading-6">{{ opp.description }}</p>
+                </div>
+                {% endif %}
                 {# The description already appears in the page header; repeating it here
                    pushed the useful content (Key points) below a duplicate paragraph. #}
                 <div class="space-y-2 text-sm">
@@ -270,6 +282,7 @@
             </div>
 
             <!-- How it works -->
+            {% if opp.how_it_works %}
             <div role="tabpanel" id="panel-how-it-works" data-panel="how-it-works" class="hidden">
                 {% if opp.how_it_works %}
                     <p class="text-sm text-radar-muted whitespace-pre-line">{{ opp.how_it_works }}</p>
@@ -277,8 +290,10 @@
                     <p class="text-sm text-radar-muted">How it works has not been documented yet.</p>
                 {% endif %}
             </div>
+            {% endif %}
 
             <!-- Requirements -->
+            {% if opp.requirements %}
             <div role="tabpanel" id="panel-requirements" data-panel="requirements" class="hidden">
                 {% if opp.requirements %}
                     <p class="text-sm text-radar-muted whitespace-pre-line">{{ opp.requirements }}</p>
@@ -286,6 +301,7 @@
                     <p class="text-sm text-radar-muted">Requirements have not been documented yet.</p>
                 {% endif %}
             </div>
+            {% endif %}
 
             <!-- Reports -->
             <div role="tabpanel" id="panel-reports" data-panel="reports" class="hidden">

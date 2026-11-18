@@ -8,6 +8,7 @@ from app.database import get_session
 from app.models import Opportunity, Category, OpportunityStatus, ReportModeration, ReportType
 from app.models.opportunity_discovery import OpportunityDiscoveryCandidate
 from app.templates_config import templates
+from app.services.listing_prose import split_description_facts
 from app.services.link_policy import destination_rel, source_requires_followed_destination
 from app.services.report_types import (
     REPORT_TYPE_FILTERS,
@@ -282,6 +283,7 @@ async def opportunity_detail(
             "discovery_candidate": discovery_candidate,
             "destination_follow_required": destination_follow_required,
             "destination_rel": destination_rel(follow_required=destination_follow_required),
+            "split_description_facts": split_description_facts,
         },
     )
 

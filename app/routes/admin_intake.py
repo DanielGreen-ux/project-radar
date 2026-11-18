@@ -321,6 +321,8 @@ async def approve_intake_candidate(
     confirm_source_current: str = Form(""),
     confirm_draft_reviewed: str = Form(""),
     category_id: str = Form(""),
+    how_it_works: str = Form(""),
+    requirements: str = Form(""),
     _csrf: None = Depends(verify_csrf),
 ):
     _require_queue_enabled()
@@ -360,6 +362,8 @@ async def approve_intake_candidate(
             confirm_source_current=True,
             confirm_draft_reviewed=True,
             category_id=chosen_category_id,
+            how_it_works=how_it_works,
+            requirements=requirements,
         )
         await session.commit()
     except IntakePolicyError as exc:

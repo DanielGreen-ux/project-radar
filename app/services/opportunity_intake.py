@@ -810,6 +810,8 @@ async def approve_candidate_for_listing(
     confirm_draft_reviewed: bool,
     now: datetime | None = None,
     category_id: int | None = None,
+    how_it_works: str | None = None,
+    requirements: str | None = None,
 ) -> Opportunity:
     """Explicit, audited admin publication; never sets legitimacy verification.
 
@@ -863,6 +865,16 @@ async def approve_candidate_for_listing(
         if await session.get(Category, category_id) is None:
             raise IntakePolicyError("The selected category does not exist.")
         opportunity.category_id = category_id
+    if how_it_works is not None:
+        cleaned_how_it_works = how_it_works.strip()
+        if len(cleaned_how_it_works) > 20000:
+            raise IntakePolicyError("How it works must be 20,000 characters or fewer.")
+        opportunity.how_it_works = cleaned_how_it_works or None
+    if requirements is not None:
+        cleaned_requirements = requirements.strip()
+        if len(cleaned_requirements) > 20000:
+            raise IntakePolicyError("Requirements must be 20,000 characters or fewer.")
+        opportunity.requirements = cleaned_requirements or None
     if opportunity.category_id is None:
         raise IntakePolicyError("Choose a category for the linked draft before approval.")
     if await session.get(Category, opportunity.category_id) is None:

@@ -172,6 +172,12 @@
                         <label class="block text-xs text-radar-muted">Date you rechecked the permitted official source
                             <input type="date" name="source_last_checked_date" value="{{ today }}" required max="{{ today }}" class="mt-1 min-h-[42px] w-full rounded-lg border border-radar-border bg-radar-bg px-3 text-sm text-radar-text">
                         </label>
+                        <label class="block text-xs text-radar-muted">How it works (optional, shown on the public page)
+                            <textarea name="how_it_works" rows="3" maxlength="20000" placeholder="What the applicant actually does, in plain words. Leave blank to keep the draft unchanged." class="mt-1 w-full rounded-lg border border-radar-border bg-radar-bg px-3 py-2 text-sm text-radar-text">{{ opportunity.how_it_works or '' }}</textarea>
+                        </label>
+                        <label class="block text-xs text-radar-muted">Requirements (optional, shown on the public page)
+                            <textarea name="requirements" rows="2" maxlength="20000" placeholder="Experience, location or paperwork the source states. Leave blank to keep the draft unchanged." class="mt-1 w-full rounded-lg border border-radar-border bg-radar-bg px-3 py-2 text-sm text-radar-text">{{ opportunity.requirements or '' }}</textarea>
+                        </label>
                         <label class="flex items-start gap-2 text-xs leading-5 text-radar-text">
                             <input type="checkbox" name="confirm_source_current" value="yes" required class="mt-1">
                             I opened the permitted official source on the date above, confirmed this opportunity is currently open, and checked the source attribution and destination.

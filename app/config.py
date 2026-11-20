@@ -48,6 +48,9 @@ class Settings(BaseSettings):
     smtp_password: str = ""
     smtp_starttls: bool = True
     email_from: str = ""
+    # Replies to automated account mail should reach a human. The sender
+    # stays on the verified domain; this is where an answer lands.
+    email_reply_to: str = "radar.complaints@gmail.com"
     public_base_url: str = ""
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")

@@ -15,6 +15,8 @@ def _send_smtp(to_address: str, subject: str, text_body: str) -> None:
     message["Subject"] = subject
     message["From"] = settings.email_from
     message["To"] = to_address
+    if settings.email_reply_to.strip():
+        message["Reply-To"] = settings.email_reply_to.strip()
     message.set_content(text_body)
 
     with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=15) as server:

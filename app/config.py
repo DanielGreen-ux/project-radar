@@ -48,6 +48,11 @@ class Settings(BaseSettings):
     smtp_password: str = ""
     smtp_starttls: bool = True
     email_from: str = ""
+    # Transport for account email. "smtp" keeps the original behaviour;
+    # "brevo" posts to Brevo's HTTPS API on port 443, which works where
+    # outbound SMTP is blocked or throttled by the host.
+    email_provider: str = "smtp"
+    brevo_api_key: str = ""
     # Replies to automated account mail should reach a human. The sender
     # stays on the verified domain; this is where an answer lands.
     email_reply_to: str = "radar.complaints@gmail.com"

@@ -15,7 +15,25 @@ logger = logging.getLogger(__name__)
 # Import all models so SQLModel.metadata is available to Alembic autogenerate.
 import app.models  # noqa: F401
 
-engine = create_async_engine(settings.database_url, echo=False, future=True)
+if settings.database_url.startswith("sqlite"):
+    # Local file database: no server to time connections out, and the
+    # SQLite test suite relies on this exact form.
+    engine = create_async_engine(settings.database_url, echo=False, future=True)
+else:
+    # A long-running container keeps this pool alive for days. The database
+    # server closes connections it considers idle, so verify one is still
+    # usable before handing it to a request, and retire old ones first.
+    # Without both settings the first request after an idle spell fails with
+    # "connection is closed" before it reaches a single query.
+    engine = create_async_engine(
+        settings.database_url,
+        echo=False,
+        future=True,
+        pool_pre_ping=True,
+        pool_recycle=300,
+        pool_size=5,
+        max_overflow=5,
+    )
 
 if settings.database_url.startswith("sqlite"):
     @event.listens_for(engine.sync_engine, "connect")

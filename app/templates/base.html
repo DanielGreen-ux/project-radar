@@ -50,7 +50,106 @@
         @media (prefers-reduced-motion: reduce) {
             .radar-menu-panel { transition: none; }
         }
-    </style>
+            /* ---- Account menu -------------------------------------------- */
+        /* Custom classes, not Tailwind utilities: app.css is a committed
+           build, so a new utility class would render as nothing until it is
+           rebuilt. These live in the same inline block as the menu rules. */
+        .radar-account-wrap { position: relative; }
+        .radar-avatar {
+            width: 2rem; height: 2rem; border-radius: 999px; flex: 0 0 auto;
+            display: inline-flex; align-items: center; justify-content: center;
+            background: rgba(34, 197, 94, .15);
+            border: 1px solid #1c2b26;
+            color: #22c55e; font-size: .8125rem; font-weight: 650;
+        }
+        .radar-account-btn {
+            display: inline-flex; align-items: center; gap: .3125rem;
+            min-height: 44px; padding: 0 .25rem;
+            background: none; border: 0; border-radius: 8px;
+            color: #9db3aa; cursor: pointer;
+        }
+        .radar-account-btn:hover, .radar-account-btn[data-open="true"] { color: #e5f2ec; }
+        .radar-caret { font-size: .5625rem; line-height: 1; color: #9db3aa; }
+        .radar-sheet {
+            display: none; position: absolute; top: calc(100% - .125rem); right: .25rem;
+            width: min(16.5rem, calc(100vw - 1.5rem));
+            background: #0f1a16; border: 1px solid #1c2b26; border-radius: 14px;
+            box-shadow: 0 20px 45px rgba(0, 0, 0, .55); overflow: hidden;
+            z-index: 60; text-align: left;
+        }
+        .radar-sheet[data-open="true"] { display: block; }
+        .radar-sheet-who { padding: .8125rem .875rem .6875rem; border-bottom: 1px solid #1c2b26; }
+        .radar-sheet-name { font-weight: 600; color: #e5f2ec; font-size: .875rem; }
+        .radar-sheet-email {
+            color: #9db3aa; font-size: .71875rem;
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        }
+        .radar-sheet-item {
+            display: flex; align-items: center; gap: .625rem; width: 100%;
+            min-height: 44px; padding: .5rem .875rem;
+            background: none; border: 0; cursor: pointer; text-align: left;
+            color: #e5f2ec; font-size: .84375rem; text-decoration: none;
+        }
+        .radar-sheet-item:hover { background: rgba(34, 197, 94, .08); }
+        .radar-sheet-sep { height: 1px; background: #1c2b26; }
+        .radar-sheet-item.is-danger { color: #ff6b6b; }
+
+        /* ---- Full-height drawer (below md only) ---------------------- */
+        @media (max-width: 767.98px) {
+            #mobile-menu-panel {
+                position: fixed; inset: 0; z-index: 70;
+                display: none; flex-direction: column;
+                background: #0a0f0d; border: 0; overflow: hidden;
+            }
+            #mobile-menu-panel[data-open="true"] { display: flex; }
+            body.radar-scroll-locked { overflow: hidden; }
+        }
+        .radar-drawer-bar {
+            display: flex; align-items: center; justify-content: space-between;
+            padding: .5rem .5rem .5rem 1rem;
+            border-bottom: 1px solid #1c2b26; flex: 0 0 auto;
+        }
+        .radar-drawer-brand {
+            display: inline-flex; align-items: center; gap: .5rem;
+            font-weight: 600; color: #e5f2ec; letter-spacing: -.01em;
+        }
+        .radar-drawer-brand::before {
+            content: ""; width: 16px; height: 16px; border-radius: 999px;
+            border: 1.6px solid #22c55e; box-shadow: inset 0 0 0 3px #0a0f0d, inset 0 0 0 4.2px #22c55e;
+        }
+        .radar-drawer-close {
+            display: inline-flex; align-items: center; justify-content: center;
+            width: 44px; height: 44px; border: 0; border-radius: 8px;
+            background: none; color: #9db3aa; cursor: pointer;
+        }
+        .radar-drawer-close:hover { color: #e5f2ec; }
+        .radar-drawer-body {
+            flex: 1 1 auto; overflow-y: auto;
+            padding: .5rem .75rem calc(1rem + env(safe-area-inset-bottom));
+        }
+        .radar-drawer-group {
+            font-size: .625rem; letter-spacing: .09em; text-transform: uppercase;
+            color: #6f8286; font-weight: 600; padding: 1rem .5rem .4375rem;
+        }
+        .radar-drawer-item {
+            display: flex; align-items: center; gap: .75rem; min-height: 48px;
+            padding: 0 .625rem; border-radius: 9px;
+            color: #e5f2ec; font-size: .875rem; text-decoration: none;
+        }
+        .radar-drawer-item:hover { background: rgba(34, 197, 94, .08); }
+        .radar-drawer-item[aria-current="page"] {
+            background: rgba(34, 197, 94, .10); color: #22c55e;
+            box-shadow: inset 2px 0 0 #22c55e;
+        }
+        .radar-drawer-grow { flex: 1; }
+        .radar-drawer-arrow { color: #5d6f73; font-size: .9375rem; }
+        .radar-drawer-dot { width: 6px; height: 6px; border-radius: 999px; background: #22c55e; }
+
+        /* ---- Avatar menu also on desktop ----------------------------- */
+        @media (min-width: 768px) {
+            .radar-sheet { right: -.5rem; }
+        }
+</style>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link
         href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
@@ -72,21 +171,34 @@
                 <a href="/community" class="hover:text-radar-text">Community</a>
             </div>
             {# Account area: avatar and sign out when signed in; sign in and sign up when signed out. #}
-            <div class="flex items-center gap-2 text-xs sm:text-sm">
+            <div class="radar-account-wrap flex items-center gap-2 text-xs sm:text-sm">
                 {% if current_user %}
                     {#- Avatar first: it survives at 390px where a display name does not.
                         The initial comes from data the page already holds, so this
                         needs no upload and no storage. -#}
                     {%- set _name = (current_user.display_name or current_user.email or "?") | trim -%}
                     {%- set _initial = (_name[:1] or "?") | upper -%}
-                    <a href="/account" class="inline-flex items-center gap-2 min-h-[44px] px-1 text-radar-muted hover:text-radar-text" aria-label="Your account">
-                        <span class="inline-flex items-center justify-center w-8 h-8 rounded-full bg-radar-accent/15 border border-radar-border text-radar-accent text-sm font-semibold shrink-0" aria-hidden="true">{{ _initial }}</span>
-                        <span class="hidden sm:inline max-w-[10rem] truncate">{{ current_user.display_name or "My account" }}</span>
-                    </a>
-                    <form method="post" action="/account/logout" class="m-0">
-                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-                        <button type="submit" class="inline-flex items-center min-h-[44px] px-2 text-radar-muted hover:text-radar-text">Sign out</button>
-                    </form>
+                    <button id="account-menu-toggle" type="button" data-open="false"
+                            aria-expanded="false" aria-controls="account-menu-panel"
+                            aria-label="Account menu" class="radar-account-btn">
+                        <span class="radar-avatar" aria-hidden="true">{{ _initial }}</span>
+                        <span class="radar-caret" aria-hidden="true">&#9662;</span>
+                    </button>
+                    <div id="account-menu-panel" class="radar-sheet" data-open="false">
+                        <div class="radar-sheet-who">
+                            <div class="radar-sheet-name">{{ current_user.display_name or "Your account" }}</div>
+                            {% if current_user.email %}
+                                <div class="radar-sheet-email" title="{{ current_user.email }}">{{ current_user.email }}</div>
+                            {% endif %}
+                        </div>
+                        <a class="radar-sheet-item" href="/account">Your account</a>
+                        <div class="radar-sheet-sep" aria-hidden="true"></div>
+                        {# Sign out stays a POST form: a prefetch must not be able to fire it. #}
+                        <form method="post" action="/account/logout" class="m-0">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                            <button type="submit" class="radar-sheet-item is-danger">Sign out</button>
+                        </form>
+                    </div>
                 {% elif settings.accounts_enabled %}
                     <a href="/account/login" class="inline-flex items-center min-h-[44px] px-2 text-radar-muted hover:text-radar-text whitespace-nowrap">Sign in</a>
                     <a href="/account/register" class="inline-flex items-center min-h-[44px] px-3 rounded-md bg-radar-accent text-black font-medium hover:bg-radar-accentSoft whitespace-nowrap">Sign up</a>
@@ -116,23 +228,51 @@
 
     {% set _on_about = request.url.path.startswith('/about') %}
     <div id="mobile-menu-panel" class="radar-menu-panel md:hidden border-b border-radar-border bg-radar-panel"
-         data-open="false">
-        <nav aria-label="Mobile" class="max-w-7xl mx-auto px-4 sm:px-6 py-3">
-            <p class="px-1 mb-2 text-[10px] uppercase tracking-wider text-radar-muted">Navigation</p>
+         data-open="false" role="dialog" aria-modal="true" aria-label="Menu">
+        <div class="radar-drawer-bar">
+            <span class="radar-drawer-brand">Radar</span>
+            <button id="mobile-menu-close" type="button" class="radar-drawer-close" aria-label="Close menu">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                     stroke-linecap="round" class="w-6 h-6">
+                    <path d="M6 6l12 12" /><path d="M18 6L6 18" />
+                </svg>
+            </button>
+        </div>
+        <nav aria-label="Mobile" class="radar-drawer-body">
+            <p class="radar-drawer-group">About</p>
             <a href="/about"
                {% if _on_about %}aria-current="page"{% endif %}
-               class="flex items-center gap-3 min-h-[48px] px-3 rounded-md border transition
-                      {% if _on_about %}border-radar-accent/30 bg-radar-accent/10 text-radar-accent{% else %}border-transparent text-radar-text hover:bg-radar-bg{% endif %}">
-                <span class="{% if _on_about %}text-radar-accent{% else %}text-radar-muted{% endif %}">
-                    {{ icon_radar(class="w-5 h-5") }}
-                </span>
-                <span class="flex-1 text-sm font-medium">About Radar</span>
+               class="radar-drawer-item">
+                <span class="radar-drawer-grow">About Radar</span>
                 {% if has_upcoming_update %}
-                    <span class="inline-block w-1.5 h-1.5 rounded-full bg-radar-accent shrink-0"
-                          title="Update coming" aria-hidden="true"></span>
+                    <span class="radar-drawer-dot" aria-hidden="true"></span>
                     <span class="sr-only">Update coming</span>
                 {% endif %}
-                <span class="text-xs text-radar-muted" aria-hidden="true">&rsaquo;</span>
+                <span class="radar-drawer-arrow" aria-hidden="true">&rsaquo;</span>
+            </a>
+
+            <p class="radar-drawer-group">Trust &amp; policies</p>
+            <a href="/terms" class="radar-drawer-item">
+                <span class="radar-drawer-grow">Terms of Use</span>
+                <span class="radar-drawer-arrow" aria-hidden="true">&rsaquo;</span>
+            </a>
+            <a href="/privacy" class="radar-drawer-item">
+                <span class="radar-drawer-grow">Privacy</span>
+                <span class="radar-drawer-arrow" aria-hidden="true">&rsaquo;</span>
+            </a>
+            <a href="/dispute" class="radar-drawer-item">
+                <span class="radar-drawer-grow">Corrections &amp; disputes</span>
+                <span class="radar-drawer-arrow" aria-hidden="true">&rsaquo;</span>
+            </a>
+
+            <p class="radar-drawer-group">Community</p>
+            <a href="/community/reports" class="radar-drawer-item">
+                <span class="radar-drawer-grow">Community reports</span>
+                <span class="radar-drawer-arrow" aria-hidden="true">&rsaquo;</span>
+            </a>
+            <a href="/feedback" class="radar-drawer-item">
+                <span class="radar-drawer-grow">Report a problem</span>
+                <span class="radar-drawer-arrow" aria-hidden="true">&rsaquo;</span>
             </a>
         </nav>
     </div>
@@ -201,41 +341,64 @@
     </nav>
 
     <script>
-        // Mobile menu: tap to open, tap the same control (now an X), tap outside,
-        // or press Escape to close. Selecting the destination closes it too.
+        // One controller, used twice: the avatar menu and the mobile drawer.
+        // Opening either closes the other, so they cannot both be open.
         (function () {
-            var btn = document.getElementById("mobile-menu-toggle");
-            var panel = document.getElementById("mobile-menu-panel");
-            if (!btn || !panel) return;
+            var body = document.body;
+            var controllers = [];
 
-            function setOpen(open) {
-                panel.setAttribute("data-open", open ? "true" : "false");
-                btn.setAttribute("data-open", open ? "true" : "false");
-                btn.setAttribute("aria-expanded", open ? "true" : "false");
-                btn.setAttribute("aria-label", open ? "Close menu" : "Open menu");
-            }
+            function makeController(toggleId, panelId, extraClosers, locksScroll) {
+                var btn = document.getElementById(toggleId);
+                var panel = document.getElementById(panelId);
+                if (!btn || !panel) return null;
 
-            btn.addEventListener("click", function (event) {
-                event.stopPropagation();
-                setOpen(panel.getAttribute("data-open") !== "true");
-            });
+                function setOpen(open) {
+                    panel.setAttribute("data-open", open ? "true" : "false");
+                    btn.setAttribute("data-open", open ? "true" : "false");
+                    btn.setAttribute("aria-expanded", open ? "true" : "false");
+                    if (locksScroll) body.classList.toggle("radar-scroll-locked", open);
+                    if (open) {
+                        controllers.forEach(function (other) {
+                            if (other && other !== api) other.close();
+                        });
+                    }
+                }
 
-            document.addEventListener("click", function (event) {
-                if (panel.getAttribute("data-open") !== "true") return;
-                if (panel.contains(event.target) || btn.contains(event.target)) return;
-                setOpen(false);
-            });
+                (extraClosers || []).forEach(function (id) {
+                    var el = document.getElementById(id);
+                    if (el) el.addEventListener("click", function () { setOpen(false); btn.focus(); });
+                });
 
-            document.addEventListener("keydown", function (event) {
-                if (event.key === "Escape" && panel.getAttribute("data-open") === "true") {
+                btn.addEventListener("click", function (event) {
+                    event.stopPropagation();
+                    setOpen(panel.getAttribute("data-open") !== "true");
+                });
+
+                document.addEventListener("click", function (event) {
+                    if (panel.getAttribute("data-open") !== "true") return;
+                    if (panel.contains(event.target) || btn.contains(event.target)) return;
+                    setOpen(false);
+                });
+
+                document.addEventListener("keydown", function (event) {
+                    if (event.key !== "Escape") return;
+                    if (panel.getAttribute("data-open") !== "true") return;
                     setOpen(false);
                     btn.focus();
-                }
-            });
+                });
 
-            panel.addEventListener("click", function (event) {
-                if (event.target.closest("a")) setOpen(false);
-            });
+                panel.addEventListener("click", function (event) {
+                    if (event.target.closest("a")) setOpen(false);
+                });
+
+                var api = {
+                    close: function () { setOpen(false); },
+                };
+                return api;
+            }
+
+            controllers.push(makeController("account-menu-toggle", "account-menu-panel", [], false));
+            controllers.push(makeController("mobile-menu-toggle", "mobile-menu-panel", ["mobile-menu-close"], true));
         })();
     </script>
 

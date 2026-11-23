@@ -71,16 +71,25 @@
                 <a href="/tools" class="hover:text-radar-text">Tools</a>
                 <a href="/community" class="hover:text-radar-text">Community</a>
             </div>
-            {# Public sign-in/sign-up links are intentionally hidden; admin-console access remains separate. #}
+            {# Account area: avatar and sign out when signed in; sign in and sign up when signed out. #}
             <div class="flex items-center gap-2 text-xs sm:text-sm">
                 {% if current_user %}
-                    <a href="/account" class="inline-flex max-w-[7rem] sm:max-w-[12rem] truncate items-center min-h-[44px] px-2 text-radar-muted hover:text-radar-text">
-                        {{ current_user.display_name or "My account" }}
+                    {#- Avatar first: it survives at 390px where a display name does not.
+                        The initial comes from data the page already holds, so this
+                        needs no upload and no storage. -#}
+                    {%- set _name = (current_user.display_name or current_user.email or "?") | trim -%}
+                    {%- set _initial = (_name[:1] or "?") | upper -%}
+                    <a href="/account" class="inline-flex items-center gap-2 min-h-[44px] px-1 text-radar-muted hover:text-radar-text" aria-label="Your account">
+                        <span class="inline-flex items-center justify-center w-8 h-8 rounded-full bg-radar-accent/15 border border-radar-border text-radar-accent text-sm font-semibold shrink-0" aria-hidden="true">{{ _initial }}</span>
+                        <span class="hidden sm:inline max-w-[10rem] truncate">{{ current_user.display_name or "My account" }}</span>
                     </a>
                     <form method="post" action="/account/logout" class="m-0">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
                         <button type="submit" class="inline-flex items-center min-h-[44px] px-2 text-radar-muted hover:text-radar-text">Sign out</button>
                     </form>
+                {% elif settings.accounts_enabled %}
+                    <a href="/account/login" class="inline-flex items-center min-h-[44px] px-2 text-radar-muted hover:text-radar-text whitespace-nowrap">Sign in</a>
+                    <a href="/account/register" class="inline-flex items-center min-h-[44px] px-3 rounded-md bg-radar-accent text-black font-medium hover:bg-radar-accentSoft whitespace-nowrap">Sign up</a>
                 {% endif %}
                 {# Public mode has no sign-in, so the mobile bar needed a purpose. The
                    bottom bar is the main navigation; this menu is the one thing that

@@ -16,6 +16,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from sqlalchemy import select
 
+from app.config import settings
 from app.database import async_session
 from app.models.enums import OpportunityStatus
 from app.models.opportunity import Opportunity
@@ -52,7 +53,20 @@ _DISALLOW = (
 
 
 def _base_url(request: Request) -> str:
-    return str(request.base_url).rstrip("/")
+    """Absolute public base, with no trailing slash.
+
+    settings.public_base_url wins: behind a proxy, request.base_url reports the
+    internal host and the http scheme, which would put the wrong domain in the
+    sitemap and point crawlers at an insecure origin. The same setting already
+    builds the verification-email link, so both agree.
+    """
+    configured = str(getattr(settings, "public_base_url", "") or "").rstrip("/")
+    if configured:
+        return configured
+    base = str(request.base_url).rstrip("/")
+    if base.startswith("http://"):
+        base = "https://" + base[len("http://"):]
+    return base
 
 
 @router.get("/robots.txt", response_class=PlainTextResponse, include_in_schema=False)

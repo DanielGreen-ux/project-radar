@@ -29,6 +29,7 @@ from app.services.csrf import (
 )
 from app.routes import accounts as accounts_routes
 from app.routes import opportunities as opportunities_routes
+from app.routes import seo as seo_routes
 from app.routes import checker as checker_routes
 from app.routes import reports as reports_routes
 from app.routes import tools as tools_routes
@@ -176,6 +177,9 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException):
     return JSONResponse({"detail": exc.detail}, status_code=exc.status_code)
 
 # Routers
+# seo first: /robots.txt and /sitemap.xml must be declared before the
+# listing router, which serves GET /{slug} at the app root.
+app.include_router(seo_routes.router)
 app.include_router(opportunities_routes.router)
 app.include_router(checker_routes.router)
 app.include_router(reports_routes.router)

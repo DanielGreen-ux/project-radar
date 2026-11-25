@@ -169,6 +169,19 @@
         href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
         rel="stylesheet"
     />
+    <script type="application/ld+json">
+        {
+            "@context": "https://schema.org",
+            "@type": "Organization",
+            "name": "Radar",
+            "url": "https://radardiscover.online",
+            "description": "Radar helps people discover online opportunities and understand their risks before they participate.",
+            "sameAs": [
+                "https://t.me/radardiscover",
+                "https://x.com/RadarDiscover"
+            ]
+        }
+    </script>
 </head>
 <body class="bg-radar-bg text-radar-text font-sans min-h-screen flex flex-col overflow-x-clip pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-0">
     <header class="border-b border-radar-border">
@@ -288,6 +301,18 @@
                 <span class="radar-drawer-grow">Report a problem</span>
                 <span class="radar-drawer-arrow" aria-hidden="true">&rsaquo;</span>
             </a>
+
+            <p class="radar-drawer-group">Find Radar</p>
+            <a href="https://t.me/radardiscover" rel="me noopener" target="_blank"
+               class="radar-drawer-item">
+                <span class="radar-drawer-grow">Telegram</span>
+                <span class="radar-drawer-arrow" aria-hidden="true">&#8599;</span>
+            </a>
+            <a href="https://x.com/RadarDiscover" rel="me noopener" target="_blank"
+               class="radar-drawer-item">
+                <span class="radar-drawer-grow">X</span>
+                <span class="radar-drawer-arrow" aria-hidden="true">&#8599;</span>
+            </a>
         </nav>
     </div>
 
@@ -304,6 +329,23 @@
                 <a href="/privacy" class="inline-flex items-center min-h-[44px] md:min-h-[24px] hover:text-radar-text">Privacy</a>
                 <a href="/dispute" class="inline-flex items-center min-h-[44px] md:min-h-[24px] hover:text-radar-text">Corrections &amp; disputes</a>
             </nav>
+            <div class="flex items-center gap-1">
+                <a href="https://t.me/radardiscover" rel="me noopener" target="_blank"
+                   aria-label="Radar on Telegram"
+                   class="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-md text-radar-muted hover:text-radar-text">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+                         stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5" aria-hidden="true">
+                        <path d="M21 4L3 11l6 2.5L11.5 20Z" /><path d="M9 13.5L20 4.5" />
+                    </svg>
+                </a>
+                <a href="https://x.com/RadarDiscover" rel="me noopener" target="_blank"
+                   aria-label="Radar on X"
+                   class="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-md text-radar-muted hover:text-radar-text">
+                    <svg viewBox="0 0 24 24" fill="currentColor" class="w-4 h-4" aria-hidden="true">
+                        <path d="M17.5 3h3.2l-7 8 8.2 10h-6.4l-5-6.1-5.7 6.1H1.6l7.5-8.6L1.2 3h6.6l4.5 5.6L17.5 3zm-1.1 16.1h1.8L7.7 4.8H5.8l10.6 14.3z" />
+                    </svg>
+                </a>
+            </div>
         </div>
     </footer>
 

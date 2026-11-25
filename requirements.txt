@@ -24,3 +24,4 @@ bcrypt==4.0.1
 # the object-storage client used when IMAGE_STORAGE_BACKEND=vercel-blob.
 Pillow==11.0.0
 vercel-blob==0.5.1
+boto3==1.44.10

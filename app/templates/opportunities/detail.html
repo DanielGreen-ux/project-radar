@@ -307,6 +307,21 @@
                     <p class="mt-2 text-xs text-radar-muted">Opens {{ domain if domain else 'the source site' }} in a new tab.</p>
                 </div>
                 {% endif %}
+                {# Save sits with the action row, not in the header: the header's right
+                   side already carries the status pill and the metadata panel. #}
+                <div class="{% if opp.official_url %}mt-3{% else %}mt-6 pt-5 border-t border-radar-border{% endif %}">
+                    {# Saving is a bookmark, not a verdict. Outlined and muted, never the
+                       accent fill Apply uses, so it cannot read as a recommendation. #}
+                    <form method="post" action="/saved/{{ opp.id }}" class="flex flex-wrap items-center gap-x-3 gap-y-2">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                        <input type="hidden" name="next" value="/opportunities/{{ opp.slug }}" />
+                        <button type="submit"
+                                class="inline-flex items-center gap-2 min-h-[44px] px-4 rounded-lg border border-radar-border text-sm font-medium text-radar-muted hover:text-radar-text hover:border-radar-accent/40 transition">
+                            {% if is_saved %}<span aria-hidden="true">&#10003;</span> Saved{% else %}Save for later{% endif %}
+                        </button>
+                        <span class="text-xs text-radar-muted">A bookmark, not a judgement.</span>
+                    </form>
+                </div>
             </div>
 
             <!-- How it works -->

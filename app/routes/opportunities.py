@@ -5,7 +5,9 @@ from sqlalchemy import select, func, or_, and_
 from sqlalchemy.orm import selectinload
 
 from app.database import get_session
-from app.models import Opportunity, Category, OpportunityStatus, ReportModeration, ReportType
+from app.services.user_auth import get_request_user
+from app.config import settings
+from app.models import Opportunity, SavedOpportunity, Category, OpportunityStatus, ReportModeration, ReportType
 from app.models.opportunity_discovery import OpportunityDiscoveryCandidate
 from app.templates_config import templates
 from app.services.listing_prose import split_description_facts
@@ -214,6 +216,20 @@ async def opportunity_detail(
 
     if not opportunity:
         raise HTTPException(status_code=404, detail="Opportunity not found")
+
+    # Whether this visitor has saved the listing, for the button state. Skipped
+    # entirely when signed out, so anonymous traffic costs no query.
+    is_saved = False
+    _viewer = get_request_user(request)
+    if _viewer is not None and settings.accounts_enabled:
+        is_saved = (
+            await session.execute(
+                select(SavedOpportunity.id).where(
+                    SavedOpportunity.user_id == _viewer.id,
+                    SavedOpportunity.opportunity_id == opportunity.id,
+                )
+            )
+        ).scalar_one_or_none() is not None
 
     discovery_candidate = (
         await session.execute(

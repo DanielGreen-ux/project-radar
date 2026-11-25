@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Saved opportunities — {{ app_name }}{% endblock %}
+{% block description %}Opportunities you have kept for later.{% endblock %}
+
+{% block content %}
+<div class="max-w-3xl mx-auto">
+    <header class="mb-6">
+        <p class="text-xs uppercase tracking-wider text-radar-muted mb-1">Your account</p>
+        <h1 class="text-2xl font-semibold tracking-tight">Saved opportunities</h1>
+        <p class="text-sm text-radar-muted mt-2">
+            {% if count %}
+                {{ count }} kept for later. Saving is a bookmark, not a judgement:
+                Radar has not verified anything by listing it here.
+            {% else %}
+                Nothing saved yet. Open an opportunity and use Save to keep it here.
+            {% endif %}
+        </p>
+    </header>
+
+    {% if rows %}
+        <ul class="space-y-3">
+            {% for opportunity, saved_at in rows %}
+                <li>
+                    <a href="/opportunities/{{ opportunity.slug }}"
+                       class="block border border-radar-border rounded-lg p-4 bg-radar-panel hover:border-radar-accent/40 transition">
+                        <div class="flex items-start justify-between gap-3">
+                            <div class="min-w-0">
+                                <p class="font-medium truncate">{{ opportunity.name }}</p>
+                                {% if opportunity.category %}
+                                    <p class="text-xs text-radar-muted mt-1">{{ opportunity.category.name }}</p>
+                                {% endif %}
+                            </div>
+                            <span class="text-xs text-radar-muted shrink-0">{{ opportunity.status.value | replace('_', ' ') | capitalize }}</span>
+                        </div>
+                    </a>
+                </li>
+            {% endfor %}
+        </ul>
+    {% else %}
+        <div class="border border-dashed border-radar-border rounded-lg p-8 text-center">
+            <p class="text-sm text-radar-muted">No saved opportunities yet.</p>
+            <a href="/opportunities" class="inline-flex items-center min-h-[44px] mt-3 text-radar-accent text-sm font-medium">Browse opportunities &rsaquo;</a>
+        </div>
+    {% endif %}
+
+    <p class="text-xs text-radar-muted mt-8">
+        A listing you saved disappears from this page if Radar later unpublishes it,
+        marks it high risk, or withdraws its review approval.
+    </p>
+</div>
+{% endblock %}

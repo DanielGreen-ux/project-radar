@@ -77,3 +77,4 @@ __all__ = [
     "OpportunityIntakeSource",
     "OpportunityIntakeCandidate",
 ]
+from app.models.saved_opportunity import SavedOpportunity

@@ -309,6 +309,7 @@
                 {% endif %}
                 {# Save sits with the action row, not in the header: the header's right
                    side already carries the status pill and the metadata panel. #}
+                {% if settings.accounts_enabled %}
                 <div class="{% if opp.official_url %}mt-3{% else %}mt-6 pt-5 border-t border-radar-border{% endif %}">
                     {# Saving is a bookmark, not a verdict. Outlined and muted, never the
                        accent fill Apply uses, so it cannot read as a recommendation. #}
@@ -322,6 +323,7 @@
                         <span class="text-xs text-radar-muted">A bookmark, not a judgement.</span>
                     </form>
                 </div>
+                {% endif %}
             </div>
 
             <!-- How it works -->

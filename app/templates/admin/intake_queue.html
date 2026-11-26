@@ -56,7 +56,11 @@
             </div>
             {% if recent_runs %}
                 <div class="mt-4 border-t border-radar-border pt-3">
-                    <p class="text-xs uppercase tracking-wider text-radar-muted">Recent attempts</p>
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <p class="text-xs uppercase tracking-wider text-radar-muted">Recent attempts</p>
+                        <a href="{{ settings.admin_url_prefix }}/fetch-review/schedule"
+                           class="text-xs text-radar-accent hover:underline">Schedule a fetch &rsaquo;</a>
+                    </div>
                     <ul class="mt-2 space-y-1">
                         {% for run in recent_runs %}
                             <li class="text-xs text-radar-muted">

@@ -37,6 +37,7 @@ from app.routes import tools as tools_routes
 from app.routes import admin as admin_routes
 from app.routes import admin_discovery as admin_discovery_routes
 from app.routes import admin_intake as admin_intake_routes
+from app.routes import admin_fetch_schedule as admin_fetch_schedule_routes
 from app.routes import admin_vote_integrity as admin_vote_integrity_routes
 from app.templates_config import templates
 from app.routes import community as community_routes
@@ -189,6 +190,7 @@ app.include_router(tools_routes.router)
 app.include_router(admin_routes.router)
 app.include_router(admin_discovery_routes.router)
 app.include_router(admin_intake_routes.router)
+app.include_router(admin_fetch_schedule_routes.router)
 # The synthetic Web3.Career-shaped fixture route is absent unless both the
 # explicit demo flag and development environment are set. It is never mounted
 # in production, even if an operator accidentally sets the flag there.

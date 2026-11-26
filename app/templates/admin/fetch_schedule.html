@@ -1,0 +1,100 @@
+{% extends "admin_base.html" %}
+
+{% block title %}Fetch schedule · Radar Console{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+    <section class="rounded-xl border border-radar-border bg-radar-panel p-6">
+        <p class="text-xs uppercase tracking-[0.18em] text-radar-accent">Scheduling</p>
+        <h1 class="mt-2 text-2xl font-semibold text-radar-text">Scheduled fetch</h1>
+        <p class="mt-2 max-w-3xl text-sm text-radar-muted">
+            Runs the same fetch as the button, at a time you choose, whether or not anyone is signed in.
+            A scheduled fetch publishes nothing: every record still waits for approval in
+            <a href="{{ settings.admin_url_prefix }}/fetch-review" class="text-radar-accent hover:underline">intake review</a>.
+        </p>
+        <p class="mt-2 max-w-3xl text-xs text-radar-muted">
+            The time below is the time on your clock, in the timezone you name. The server stores the
+            equivalent instant in UTC.
+        </p>
+
+        {% if error %}
+            <div role="alert" class="mt-5 rounded-lg border border-red-400/30 bg-red-400/10 px-4 py-3 text-sm text-red-200">{{ error }}</div>
+        {% endif %}
+        {% if message %}
+            <div role="status" class="mt-5 rounded-lg border border-green-400/30 bg-green-400/10 px-4 py-3 text-sm text-green-200">{{ message }}</div>
+        {% endif %}
+
+        <form method="post" action="{{ settings.admin_url_prefix }}/fetch-review/schedule" class="mt-6 space-y-5">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+            <div class="flex flex-wrap items-end gap-4">
+                <div>
+                    <label for="amount" class="mb-1 block text-xs text-radar-muted">Records per run</label>
+                    <input id="amount" name="amount" type="number" min="1" max="{{ max_amount }}" required
+                           value="{{ schedule.amount if schedule else 10 }}"
+                           class="w-28 min-h-[42px] rounded-lg border border-radar-border bg-radar-bg px-3 text-sm text-radar-text">
+                    <p class="mt-1 text-xs text-radar-muted">1&ndash;{{ max_amount }}</p>
+                </div>
+                <div>
+                    <label for="run_at_local" class="mb-1 block text-xs text-radar-muted">Time of day</label>
+                    <input id="run_at_local" name="run_at_local" type="time" required
+                           value="{{ schedule.run_at_local if schedule else '08:00' }}"
+                           class="min-h-[42px] rounded-lg border border-radar-border bg-radar-bg px-3 text-sm text-radar-text">
+                </div>
+                <div class="min-w-[14rem]">
+                    <label for="timezone_name" class="mb-1 block text-xs text-radar-muted">Timezone</label>
+                    <input id="timezone_name" name="timezone_name" type="text" required
+                           value="{{ schedule.timezone if schedule else default_timezone }}"
+                           placeholder="{{ default_timezone }}"
+                           class="min-h-[42px] w-full rounded-lg border border-radar-border bg-radar-bg px-3 text-sm text-radar-text">
+                    <p class="mt-1 text-xs text-radar-muted">For example Africa/Lagos or Europe/London</p>
+                </div>
+            </div>
+
+            <label class="flex items-start gap-3 rounded-lg border border-radar-border bg-radar-bg p-4">
+                <input type="checkbox" name="enabled" value="1" {% if schedule and schedule.enabled %}checked{% endif %}
+                       class="mt-1 h-4 w-4">
+                <span class="text-sm text-radar-text">
+                    Fetch once a day at this time
+                    <span class="mt-1 block text-xs text-radar-muted">
+                        Leave this off and nothing is fetched on a timer. Turning it off later stops
+                        future runs; it does not undo anything already staged.
+                    </span>
+                </span>
+            </label>
+
+            <div class="flex flex-wrap items-center gap-3">
+                <button type="submit" class="inline-flex min-h-[42px] items-center rounded-lg bg-radar-accent px-4 text-sm font-semibold text-radar-bg hover:opacity-90">
+                    Save schedule
+                </button>
+                {% if next_run_preview %}
+                    <span class="text-xs text-radar-muted">Next run: {{ next_run_preview.strftime('%d %b %Y %H:%M') }} UTC</span>
+                {% elif schedule and not schedule.enabled %}
+                    <span class="text-xs text-radar-muted">Scheduling is off. Nothing will run on a timer.</span>
+                {% endif %}
+            </div>
+        </form>
+    </section>
+
+    <section class="rounded-xl border border-radar-border bg-radar-panel p-6">
+        <h2 class="text-lg font-medium text-radar-text">Recent runs</h2>
+        {% if runs %}
+            <ul class="mt-4 space-y-2">
+                {% for run in runs %}
+                    <li class="rounded-lg border border-radar-border bg-radar-bg p-3 text-sm">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <span class="text-radar-text">{{ run.created_at.strftime('%d %b %Y %H:%M') }} UTC</span>
+                            <span class="text-xs uppercase tracking-wider {% if run.status == 'ok' %}text-green-300{% elif run.status == 'no_new_items' %}text-radar-muted{% else %}text-amber-300{% endif %}">
+                                {{ run.trigger }} &middot; {{ run.status | replace('_', ' ') }}
+                            </span>
+                        </div>
+                        <p class="mt-1 text-xs text-radar-muted">{{ run.summary }}</p>
+                    </li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <p class="mt-3 text-sm text-radar-muted">No runs recorded yet.</p>
+        {% endif %}
+    </section>
+</div>
+{% endblock %}

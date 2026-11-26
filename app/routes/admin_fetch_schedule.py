@@ -1,0 +1,129 @@
+"""Console page for scheduling the Web3.Career fetch.
+
+A schedule is configuration, not permission: it still needs the same approval
+step as a manual fetch before any record becomes a listing.
+"""
+from fastapi import APIRouter, Depends, Form, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.config import settings
+from app.database import get_session
+from app.models import AdminUser
+from app.models.fetch_schedule import FetchRun, FetchSchedule
+from app.models.types import utcnow
+from app.routes.admin_intake import verify_csrf
+from app.services.auth import current_admin
+from app.services.discovery.web3career_staging import MAX_ITEMS_PER_RUN
+from app.services.discovery.web3career_staging import SOURCE_KEY as WEB3CAREER_SOURCE_KEY
+from app.services.fetch_schedule import (
+    DEFAULT_TIMEZONE,
+    SUPPORTED_CADENCES,
+    ScheduleValueError,
+    get_schedule,
+    next_run_at,
+    validate_timezone,
+)
+from app.templates_config import templates
+
+router = APIRouter(prefix=settings.admin_url_prefix, tags=["admin-fetch-schedule"])
+
+RECENT_RUN_LIMIT = 10
+
+
+async def _render(request, admin, session, *, error=None, message=None, status_code=200):
+    schedule = await get_schedule(session, WEB3CAREER_SOURCE_KEY)
+    runs = (
+        await session.execute(
+            select(FetchRun)
+            .where(FetchRun.source_key == WEB3CAREER_SOURCE_KEY)
+            .order_by(FetchRun.created_at.desc(), FetchRun.id.desc())
+            .limit(RECENT_RUN_LIMIT)
+        )
+    ).scalars().all()
+    return templates.TemplateResponse(
+        "admin/fetch_schedule.html",
+        {
+            "request": request,
+            "admin": admin,
+            "schedule": schedule,
+            "runs": runs,
+            "error": error,
+            "message": message,
+            "max_amount": MAX_ITEMS_PER_RUN,
+            "default_timezone": DEFAULT_TIMEZONE,
+            "supported_cadences": SUPPORTED_CADENCES,
+            "next_run_preview": (
+                next_run_at(schedule.run_at_local, schedule.timezone, utcnow())
+                if schedule is not None and schedule.enabled
+                else None
+            ),
+        },
+        status_code=status_code,
+    )
+
+
+@router.get("/fetch-review/schedule", response_class=HTMLResponse)
+async def fetch_schedule_page(
+    request: Request,
+    admin: AdminUser = Depends(current_admin),
+    session: AsyncSession = Depends(get_session),
+    saved: str | None = None,
+):
+    if not settings.generic_intake_queue_enabled:
+        from fastapi import HTTPException
+
+        raise HTTPException(status_code=404, detail="Not found")
+    return await _render(
+        request, admin, session, message="Schedule saved." if saved == "1" else None
+    )
+
+
+@router.post("/fetch-review/schedule")
+async def save_fetch_schedule(
+    request: Request,
+    admin: AdminUser = Depends(current_admin),
+    session: AsyncSession = Depends(get_session),
+    _csrf: None = Depends(verify_csrf),
+    amount: int = Form(10),
+    run_at_local: str = Form("08:00"),
+    timezone_name: str = Form(DEFAULT_TIMEZONE),
+    enabled: str = Form(""),
+):
+    if not settings.generic_intake_queue_enabled:
+        from fastapi import HTTPException
+
+        raise HTTPException(status_code=404, detail="Not found")
+
+    try:
+        if not 1 <= amount <= MAX_ITEMS_PER_RUN:
+            raise ScheduleValueError(f"Choose between 1 and {MAX_ITEMS_PER_RUN} records.")
+        zone = validate_timezone(timezone_name)
+        computed_next = next_run_at(run_at_local, zone, utcnow())
+    except ScheduleValueError as exc:
+        return await _render(request, admin, session, error=str(exc), status_code=422)
+
+    schedule = await get_schedule(session, WEB3CAREER_SOURCE_KEY)
+    if schedule is None:
+        schedule = FetchSchedule(
+            source_key=WEB3CAREER_SOURCE_KEY, created_by=admin.username
+        )
+        session.add(schedule)
+
+    is_enabled = (enabled or "").strip() in {"1", "on", "true", "yes"}
+    schedule.enabled = is_enabled
+    schedule.amount = amount
+    schedule.run_at_local = run_at_local.strip()
+    schedule.timezone = zone
+    schedule.cadence = "daily"
+    # Only recompute when enabling or changing the time. Leaving a disabled
+    # schedule's next_run_at in the past is harmless, but a stale future value
+    # would fire the moment someone re-enabled it.
+    schedule.next_run_at = computed_next if is_enabled else None
+    schedule.updated_at = utcnow()
+    await session.commit()
+
+    return RedirectResponse(
+        url=f"{settings.admin_url_prefix}/fetch-review/schedule?saved=1", status_code=303
+    )

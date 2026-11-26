@@ -11,7 +11,8 @@
                 <h1 class="mt-2 text-2xl font-semibold text-radar-text">Generic intake review</h1>
                 <p class="mt-2 max-w-3xl text-sm text-radar-muted">
                     Candidates and linked drafts stay private until an administrator rechecks the permitted official source
-                    and explicitly approves listing. This queue does not fetch sources, run a scanner, or publish on a timer.
+                    and explicitly approves listing. A fetch runs only when you press the button below - there is no timer
+                    and no background worker. Fetching never publishes: everything it returns waits here for a decision.
                 </p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
@@ -27,6 +28,43 @@
         {% if error %}
             <div role="alert" class="mt-5 rounded-lg border border-red-400/30 bg-red-400/10 px-4 py-3 text-sm text-red-200">{{ error }}</div>
         {% endif %}
+        <div class="mt-5 rounded-lg border border-radar-border bg-radar-bg p-4">
+            <div class="flex flex-wrap items-end justify-between gap-4">
+                <div>
+                    <h2 class="text-sm font-semibold text-radar-text">Fetch from Web3.Career</h2>
+                    <p class="mt-1 max-w-xl text-xs leading-5 text-radar-muted">
+                        Fetches one page and stages it here for review. Nothing becomes public without approval.
+                        Choose the number of records: 1&ndash;{{ fetch_max }}, and at most
+                        {{ fetch_used }}/{{ fetch_cap }} fetches have run today.
+                    </p>
+                </div>
+                <form method="post" action="{{ settings.admin_url_prefix }}/fetch-review/fetch" class="flex flex-wrap items-end gap-2">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <div>
+                        <label for="amount" class="mb-1 block text-xs text-radar-muted">Number to fetch</label>
+                        <input id="amount" name="amount" type="number" min="{{ fetch_min }}" max="{{ fetch_max }}"
+                               value="{{ fetch_default }}" required
+                               class="w-24 min-h-[42px] rounded-lg border border-radar-border bg-radar-panel px-3 text-sm text-radar-text">
+                    </div>
+                    <button type="submit" class="inline-flex min-h-[42px] items-center rounded-lg bg-radar-accent px-4 text-sm font-semibold text-radar-bg hover:opacity-90">
+                        Fetch now
+                    </button>
+                </form>
+            </div>
+            {% if recent_runs %}
+                <div class="mt-4 border-t border-radar-border pt-3">
+                    <p class="text-xs uppercase tracking-wider text-radar-muted">Recent attempts</p>
+                    <ul class="mt-2 space-y-1">
+                        {% for run in recent_runs %}
+                            <li class="text-xs text-radar-muted">
+                                <span class="text-radar-text">{{ run.created_at.strftime('%d %b %H:%M') }}</span>
+                                &middot; {{ run.reason | replace('web3career fetch ', '') }}
+                            </li>
+                        {% endfor %}
+                    </ul>
+                </div>
+            {% endif %}
+        </div>
         {% if diagnostics %}
             <div class="mt-4 rounded-lg border border-red-400/30 bg-red-400/5 p-4">
                 <p class="text-xs uppercase tracking-[0.18em] text-red-200">Technical detail (admin only)</p>

@@ -19,6 +19,8 @@ silently re-enabled or rewritten, because that is a human decision.
 """
 from __future__ import annotations
 
+import asyncio
+
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
@@ -186,7 +188,13 @@ async def run_web3career_staging(
 ) -> StageReport:
     """Fetch one page, then stage it. `dry_run` fetches and normalizes but writes nothing."""
     active_client = client or Web3CareerClient()
-    result = active_client.fetch(limit=limit, tag=tag, country=country, remote=remote)
+    # The client is synchronous - urllib with retries and backoff. Awaiting it
+    # directly would block the event loop for up to the timeout on every
+    # attempt, stalling every other request. A worker thread costs one line and
+    # keeps the caller responsive.
+    result = await asyncio.to_thread(
+        active_client.fetch, limit=limit, tag=tag, country=country, remote=remote
+    )
     records: list[FetchedOpportunityInput] = list(result.records)
 
     if dry_run:

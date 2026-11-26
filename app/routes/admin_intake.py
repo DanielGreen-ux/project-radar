@@ -1,7 +1,12 @@
 """Default-off admin review UI for the generic intake candidate queue.
 
-No route in this module fetches a source or starts a worker. Approve is the
-only transition to a publicly visible generic-intake Opportunity.
+Two things happen here, and nothing else: an administrator may fetch a page
+from Web3.Career on demand, and an administrator may approve a candidate into
+a publicly visible Opportunity.
+
+Fetching never publishes. Every fetched record lands in this queue as a
+candidate and waits for a human decision. There is no timer and no background
+worker - a fetch happens only when someone presses the button.
 """
 import logging
 
@@ -19,12 +24,23 @@ from app.models import (
     ModerationSubjectType,
     Opportunity,
     OpportunityIntakeCandidate,
+    OpportunityIntakeSource,
 )
 from app.models.types import utcnow
 from app.services.auth import current_admin
 from app.services.csrf import CSRF_FORM_FIELD, validate_csrf_token
 from app.services.failure_report import format_failure
 from app.services.discovery.preliminary_review_flags import preliminary_review_flags
+from app.services.discovery.web3career_client import (
+    TOKEN_ENV_VAR,
+    Web3CareerClientError,
+    Web3CareerConfigurationError,
+)
+from app.services.discovery.web3career_staging import (
+    MAX_ITEMS_PER_RUN,
+    SOURCE_KEY as WEB3CAREER_SOURCE_KEY,
+    run_web3career_staging,
+)
 from app.services.moderation_audit import MAX_MODERATION_REASON_LENGTH
 from app.services.opportunity_intake import (
     IntakePolicyError,
@@ -138,6 +154,15 @@ async def _render_queue(
         ).scalars().all()
         for event in events:
             audit_history[event.subject_id].append(event)
+    # The fetch panel needs the cap and the recent attempts on every render,
+    # including the error renders, so the numbers always match what happened.
+    source_row = (
+        await session.execute(
+            select(OpportunityIntakeSource).where(
+                OpportunityIntakeSource.source_key == WEB3CAREER_SOURCE_KEY
+            )
+        )
+    ).scalars().first()
     return templates.TemplateResponse(
         "admin/intake_queue.html",
         {
@@ -162,6 +187,12 @@ async def _render_queue(
             ),
             "error": error,
             "message": message,
+            "fetch_min": FETCH_MIN,
+            "fetch_max": FETCH_MAX,
+            "fetch_default": FETCH_DEFAULT,
+            "fetch_cap": source_row.max_runs_per_day if source_row is not None else 4,
+            "fetch_used": await _fetch_counts_today(session),
+            "recent_runs": await _recent_fetch_runs(session),
             "diagnostics": diagnostics,
             "today": utcnow().date().isoformat(),
             "reason_max_length": MAX_MODERATION_REASON_LENGTH,
@@ -418,5 +449,180 @@ async def decide_intake_candidate(
         return await _render_queue(request, admin, session, error=str(exc), status_code=400)
     return RedirectResponse(
         url=f"{settings.admin_url_prefix}/fetch-review?done=1",
+        status_code=303,
+    )
+
+
+# ----------------------------------------------------------------- fetching --
+# The amount a person may ask for in one go. Above MAX_ITEMS_PER_RUN the
+# staging layer would ask the provider for records it then refuses to keep,
+# which spends our allowance for nothing.
+FETCH_MIN = 1
+FETCH_MAX = MAX_ITEMS_PER_RUN
+FETCH_DEFAULT = 10
+# Run-log rows reuse the moderation audit table with this subject id, which no
+# candidate can have.
+RUN_LOG_SUBJECT_ID = 0
+RECENT_RUN_LIMIT = 5
+
+
+async def _fetch_counts_today(session: AsyncSession) -> int:
+    """How many fetches have already run today, from the run log itself."""
+    since = utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
+    events = (
+        await session.execute(
+            select(ModerationAuditEvent.id).where(
+                ModerationAuditEvent.subject_type
+                == ModerationSubjectType.OPPORTUNITY_INTAKE_CANDIDATE.value,
+                ModerationAuditEvent.subject_id == RUN_LOG_SUBJECT_ID,
+                ModerationAuditEvent.created_at >= since,
+            )
+        )
+    ).scalars().all()
+    return len(events)
+
+
+async def _recent_fetch_runs(session: AsyncSession, limit: int = RECENT_RUN_LIMIT):
+    return (
+        await session.execute(
+            select(ModerationAuditEvent)
+            .where(
+                ModerationAuditEvent.subject_type
+                == ModerationSubjectType.OPPORTUNITY_INTAKE_CANDIDATE.value,
+                ModerationAuditEvent.subject_id == RUN_LOG_SUBJECT_ID,
+            )
+            .order_by(
+                ModerationAuditEvent.created_at.desc(), ModerationAuditEvent.id.desc()
+            )
+            .limit(limit)
+        )
+    ).scalars().all()
+
+
+async def _log_fetch_run(
+    session: AsyncSession,
+    admin: AdminUser,
+    *,
+    status: str,
+    reason: str,
+    requested: int,
+) -> None:
+    """Write one run-log row.
+
+    ModerationAuditEvent requires new_status and subject_text_snapshot as NOT
+    NULL. Both get an honest, non-payload value here: a fetch has no previous
+    status to compare against and stages no text in this row.
+    """
+    session.add(
+        ModerationAuditEvent(
+            subject_type=ModerationSubjectType.OPPORTUNITY_INTAKE_CANDIDATE.value,
+            subject_id=RUN_LOG_SUBJECT_ID,
+            previous_status=None,
+            new_status=status,
+            actor=admin.username,
+            reason=f"requested={requested} {reason}"[:MAX_MODERATION_REASON_LENGTH],
+            # No payload text is stored: a provider can change what a field
+            # means, and the summary above already says what happened.
+            subject_text_snapshot="web3career fetch run",
+        )
+    )
+    await session.commit()
+
+
+@router.post("/fetch-review/fetch")
+async def fetch_web3career_now(
+    request: Request,
+    admin: AdminUser = Depends(current_admin),
+    session: AsyncSession = Depends(get_session),
+    _csrf: None = Depends(verify_csrf),
+    amount: int = Form(FETCH_DEFAULT),
+):
+    """Fetch one page from Web3.Career and stage it for review.
+
+    Nothing here publishes. The fetch is bounded by the provider's page limit,
+    by the staging cap, and by the daily run cap stored on the source row.
+    """
+    _require_queue_enabled()
+
+    if not (FETCH_MIN <= amount <= FETCH_MAX):
+        return await _render_queue(
+            request,
+            admin,
+            session,
+            error=f"Choose between {FETCH_MIN} and {FETCH_MAX}. The provider page limit is "
+            "higher, but Radar stages at most that many records per run.",
+        )
+
+    source = (
+        await session.execute(
+            select(OpportunityIntakeSource).where(
+                OpportunityIntakeSource.source_key == WEB3CAREER_SOURCE_KEY
+            )
+        )
+    ).scalars().first()
+
+    # The daily cap was stored on the source row from the beginning and never
+    # read by anything. A button makes that omission reachable, so enforce it.
+    daily_cap = source.max_runs_per_day if source is not None else 4
+    if await _fetch_counts_today(session) >= daily_cap:
+        return await _render_queue(
+            request,
+            admin,
+            session,
+            error=f"Today's limit of {daily_cap} fetches has been reached. "
+            "The limit is stored on the source row and exists to protect the "
+            "provider's API allowance.",
+        )
+
+    try:
+        report = await run_web3career_staging(limit=amount)
+    except Web3CareerConfigurationError:
+        await _log_fetch_run(
+            session,
+            admin,
+            status="configuration",
+            reason=f"{TOKEN_ENV_VAR} is not set",
+            requested=amount,
+        )
+        return await _render_queue(
+            request,
+            admin,
+            session,
+            error=f"The fetch could not run because {TOKEN_ENV_VAR} is not set "
+            "in this environment. Nothing was requested from Web3.Career.",
+        )
+    except Web3CareerClientError as exc:
+        # The exception text is built by the client and contains no token.
+        await _log_fetch_run(
+            session, admin, status="failed", reason=type(exc).__name__, requested=amount
+        )
+        return await _render_queue(
+            request,
+            admin,
+            session,
+            error=f"Web3.Career did not answer successfully ({type(exc).__name__}). "
+            "Nothing was staged. The cause is in the server log.",
+        )
+
+    summary = (
+        f"Fetched {report.fetched}: {report.staged} new, "
+        f"{report.refreshed} already known, {report.rejected} rejected."
+    )
+    if report.source_created:
+        summary += " The source permission row was created by this run."
+    if report.rejected:
+        # The reason, not the payload. Providers can change what a field means.
+        summary += " A rejection usually means a record failed the field allowlist."
+
+    await _log_fetch_run(
+        session,
+        admin,
+        status="ok" if report.staged or report.refreshed else "no_new_items",
+        reason=summary,
+        requested=amount,
+    )
+
+    return RedirectResponse(
+        url=f"{settings.admin_url_prefix}/fetch-review?fetched={report.fetched}&staged={report.staged}",
         status_code=303,
     )

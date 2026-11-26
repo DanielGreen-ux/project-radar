@@ -285,6 +285,7 @@ async def opportunity_detail(
     return templates.TemplateResponse(
         "opportunities/detail.html",
         {
+            "is_saved": is_saved,
             "request": request,
             "opp": opportunity,
             "status_meta": STATUS_META,

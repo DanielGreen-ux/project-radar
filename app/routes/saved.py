@@ -16,6 +16,8 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import delete, select
+from sqlalchemy.orm import selectinload
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
@@ -63,6 +65,7 @@ async def saved_page(
     result = await session.execute(
         select(Opportunity, SavedOpportunity.created_at)
         .join(SavedOpportunity, SavedOpportunity.opportunity_id == Opportunity.id)
+        .options(selectinload(Opportunity.category))
         .where(
             SavedOpportunity.user_id == user.id,
             public_opportunity_clause(Opportunity.id),

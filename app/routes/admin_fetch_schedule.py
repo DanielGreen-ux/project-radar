@@ -24,6 +24,7 @@ from app.services.fetch_schedule import (
     SUPPORTED_CADENCES,
     ScheduleValueError,
     get_schedule,
+    parse_run_at,
     next_run_at,
     validate_timezone,
 )
@@ -86,14 +87,22 @@ async def fetch_schedule_page(
     admin: AdminUser = Depends(current_admin),
     session: AsyncSession = Depends(get_session),
     saved: str | None = None,
+    rolled: str | None = None,
 ):
     if not settings.generic_intake_queue_enabled:
         from fastapi import HTTPException
 
         raise HTTPException(status_code=404, detail="Not found")
-    return await _render(
-        request, admin, session, message="Schedule saved." if saved == "1" else None
-    )
+    message = None
+    if saved == "1":
+        message = "Schedule saved."
+        if rolled == "1":
+            message = (
+                "Schedule saved, but that time has already passed today in this "
+                "timezone, so the next run is tomorrow at the same time. To test "
+                "sooner, pick a time a few minutes ahead."
+            )
+    return await _render(request, admin, session, message=message)
 
 
 @router.post("/fetch-review/schedule")
@@ -140,8 +149,14 @@ async def save_fetch_schedule(
     schedule.updated_at = utcnow()
     await session.commit()
 
+    # Did the time they typed already pass today in their own timezone? The
+    # arithmetic rolls to tomorrow either way, but silence about it reads as a
+    # bug. Say it plainly instead.
+    rolled = _rolled_to_tomorrow(run_at_local, zone)
+    suffix = "&rolled=1" if rolled else ""
     return RedirectResponse(
-        url=f"{settings.admin_url_prefix}/fetch-review/schedule?saved=1", status_code=303
+        url=f"{settings.admin_url_prefix}/fetch-review/schedule?saved=1{suffix}",
+        status_code=303,
     )
 
 
@@ -162,3 +177,13 @@ def _relative(target) -> str:
         return f"in {hours}h {rest}m" if rest else f"in {hours}h"
     days = hours // 24
     return f"in {days} day{'s' if days != 1 else ''}"
+
+
+def _rolled_to_tomorrow(run_at_local: str, zone_name: str) -> bool:
+    """True when today's occurrence of this local time has already passed."""
+    try:
+        hour, minute = parse_run_at(run_at_local)
+        local_now = utcnow().astimezone(ZoneInfo(zone_name))
+    except (ScheduleValueError, Exception):  # noqa: BLE001 - never block a save on this
+        return False
+    return (hour, minute) <= (local_now.hour, local_now.minute)

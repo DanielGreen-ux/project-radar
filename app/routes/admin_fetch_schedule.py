@@ -17,6 +17,8 @@ from app.routes.admin_intake import verify_csrf
 from app.services.auth import current_admin
 from app.services.discovery.web3career_staging import MAX_ITEMS_PER_RUN
 from app.services.discovery.web3career_staging import SOURCE_KEY as WEB3CAREER_SOURCE_KEY
+from zoneinfo import ZoneInfo
+
 from app.services.fetch_schedule import (
     DEFAULT_TIMEZONE,
     SUPPORTED_CADENCES,
@@ -56,6 +58,20 @@ async def _render(request, admin, session, *, error=None, message=None, status_c
             "supported_cadences": SUPPORTED_CADENCES,
             "next_run_preview": (
                 next_run_at(schedule.run_at_local, schedule.timezone, utcnow())
+                if schedule is not None and schedule.enabled
+                else None
+            ),
+            # The same instant in the clock the admin typed it in. A UTC-only
+            # display is arithmetically right and practically confusing.
+            "next_run_local": (
+                next_run_at(schedule.run_at_local, schedule.timezone, utcnow())
+                .astimezone(ZoneInfo(schedule.timezone))
+                .strftime("%d %b %Y %H:%M")
+                if schedule is not None and schedule.enabled
+                else None
+            ),
+            "next_run_relative": (
+                _relative(next_run_at(schedule.run_at_local, schedule.timezone, utcnow()))
                 if schedule is not None and schedule.enabled
                 else None
             ),
@@ -127,3 +143,22 @@ async def save_fetch_schedule(
     return RedirectResponse(
         url=f"{settings.admin_url_prefix}/fetch-review/schedule?saved=1", status_code=303
     )
+
+
+def _relative(target) -> str:
+    """A plain-language gap. Approximate is fine; the exact instant is adjacent."""
+    delta = target - utcnow()
+    seconds = int(delta.total_seconds())
+    # Under a minute counts as due: "in 0 minutes" is a nonsense thing to show
+    # a person, and a run this close is about to happen anyway.
+    if seconds < 60:
+        return "due now"
+    minutes = seconds // 60
+    if minutes < 60:
+        return f"in {minutes} minute{'s' if minutes != 1 else ''}"
+    hours = minutes // 60
+    if hours < 24:
+        rest = minutes % 60
+        return f"in {hours}h {rest}m" if rest else f"in {hours}h"
+    days = hours // 24
+    return f"in {days} day{'s' if days != 1 else ''}"

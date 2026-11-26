@@ -68,7 +68,11 @@
                     Save schedule
                 </button>
                 {% if next_run_preview %}
-                    <span class="text-xs text-radar-muted">Next run: {{ next_run_preview.strftime('%d %b %Y %H:%M') }} UTC</span>
+                    <span class="text-xs text-radar-muted">
+                        Next run: <strong class="text-radar-text">{{ next_run_local }}</strong>
+                        ({{ schedule.timezone }}) &middot; {{ next_run_preview.strftime('%H:%M') }} UTC
+                        &middot; {{ next_run_relative }}
+                    </span>
                 {% elif schedule and not schedule.enabled %}
                     <span class="text-xs text-radar-muted">Scheduling is off. Nothing will run on a timer.</span>
                 {% endif %}

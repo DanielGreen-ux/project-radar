@@ -10,6 +10,8 @@ worker - a fetch happens only when someone presses the button.
 """
 import logging
 
+import os
+
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import inspect as sa_inspect, select
@@ -33,8 +35,10 @@ from app.services.failure_report import format_failure
 from app.services.discovery.preliminary_review_flags import preliminary_review_flags
 from app.services.discovery.web3career_client import (
     TOKEN_ENV_VAR,
+    Web3CareerAuthError,
     Web3CareerClientError,
     Web3CareerConfigurationError,
+    Web3CareerTransportError,
 )
 from app.services.discovery.web3career_staging import (
     MAX_ITEMS_PER_RUN,
@@ -192,6 +196,7 @@ async def _render_queue(
             "fetch_default": FETCH_DEFAULT,
             "fetch_cap": source_row.max_runs_per_day if source_row is not None else 4,
             "fetch_used": await _fetch_counts_today(session),
+            "fetch_token_state": _token_presence(),
             "recent_runs": await _recent_fetch_runs(session),
             "diagnostics": diagnostics,
             "today": utcnow().date().isoformat(),
@@ -576,23 +581,56 @@ async def fetch_web3career_now(
 
     try:
         report = await run_web3career_staging(limit=amount)
-    except Web3CareerConfigurationError:
+    except Web3CareerAuthError:
+        # 401/403. The token was sent and refused. Never retried by the client.
         await _log_fetch_run(
-            session,
-            admin,
-            status="configuration",
-            reason=f"{TOKEN_ENV_VAR} is not set",
-            requested=amount,
+            session, admin, status="auth_rejected", reason="token rejected", requested=amount
         )
         return await _render_queue(
             request,
             admin,
             session,
-            error=f"The fetch could not run because {TOKEN_ENV_VAR} is not set "
-            "in this environment. Nothing was requested from Web3.Career.",
+            error="Web3.Career rejected the token (HTTP 401/403). The value Radar "
+            f"holds was sent and refused, so it is wrong, expired, or was not "
+            "pasted whole.",
+        )
+    except Web3CareerConfigurationError as exc:
+        # Raised for several reasons. Report which, rather than blaming the token.
+        reason = str(exc)
+        token_seen = _token_presence()
+        if TOKEN_ENV_VAR not in reason:
+            detail = f"Radar refused to send the request: {reason}"
+        elif not token_seen:
+            detail = (
+                f"This process cannot see {TOKEN_ENV_VAR}. It is not in the "
+                "environment that is serving this page, whatever other Railway "
+                "services may hold it."
+            )
+        else:
+            detail = (
+                f"{TOKEN_ENV_VAR} is visible to this process but reads as blank "
+                "after trimming. Check for a stray space or a quote."
+            )
+        await _log_fetch_run(
+            session, admin, status="configuration", reason=detail[:120], requested=amount
+        )
+        return await _render_queue(
+            request, admin, session, error=f"The fetch could not run. {detail}"
+        )
+    except Web3CareerTransportError:
+        await _log_fetch_run(
+            session, admin, status="transport", reason="transport failure", requested=amount
+        )
+        return await _render_queue(
+            request,
+            admin,
+            session,
+            error="Web3.Career could not be reached: the request failed at the "
+            "network layer or timed out. The token is not implicated and nothing "
+            "was staged.",
         )
     except Web3CareerClientError as exc:
-        # The exception text is built by the client and contains no token.
+        # Anything else the client raises. The text contains no token.
         await _log_fetch_run(
             session, admin, status="failed", reason=type(exc).__name__, requested=amount
         )
@@ -626,3 +664,16 @@ async def fetch_web3career_now(
         url=f"{settings.admin_url_prefix}/fetch-review?fetched={report.fetched}&staged={report.staged}",
         status_code=303,
     )
+
+
+def _token_presence() -> str:
+    """Describe the token without revealing it.
+
+    Length only. A prefix or a hash would still narrow the space an attacker
+    has to search when combined with a leak elsewhere, and neither helps here:
+    the question is simply whether this process can see a non-blank value.
+    """
+    raw = os.environ.get(TOKEN_ENV_VAR)
+    if raw is None:
+        return ""
+    return f"present, {len(raw)} characters" if raw.strip() else ""

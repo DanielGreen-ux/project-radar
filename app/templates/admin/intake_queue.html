@@ -37,6 +37,9 @@
                         Choose the number of records: 1&ndash;{{ fetch_max }}, and at most
                         {{ fetch_used }}/{{ fetch_cap }} fetches have run today.
                     </p>
+                    <p class="mt-1 text-xs {% if fetch_token_state %}text-radar-muted{% else %}text-amber-300{% endif %}">
+                        API token: {% if fetch_token_state %}{{ fetch_token_state }}{% else %}not visible to this process{% endif %}
+                    </p>
                 </div>
                 <form method="post" action="{{ settings.admin_url_prefix }}/fetch-review/fetch" class="flex flex-wrap items-end gap-2">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

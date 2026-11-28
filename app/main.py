@@ -28,7 +28,6 @@ from app.services.csrf import (
     csrf_nonce_is_valid,
 )
 from app.routes import accounts as accounts_routes
-from app.routes import account_avatar as account_avatar_routes
 from app.routes import opportunities as opportunities_routes
 from app.routes import saved as saved_routes
 from app.routes import seo as seo_routes
@@ -203,7 +202,6 @@ app.include_router(media_routes.router)
 app.include_router(about_routes.router)
 app.include_router(admin_vote_integrity_routes.router)
 app.include_router(accounts_routes.router)
-app.include_router(account_avatar_routes.router)
 app.include_router(community_routes.router)
 app.include_router(legal_routes.router)
 app.include_router(feedback_routes.router)

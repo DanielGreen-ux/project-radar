@@ -70,11 +70,15 @@
            rebuilt. These live in the same inline block as the menu rules. */
         .radar-account-wrap { position: relative; }
         .radar-avatar {
-            width: 2rem; height: 2rem; border-radius: 999px; flex: 0 0 auto;
+            width: clamp(42px, 40px + 0.45vw, 46px);
+        height: clamp(42px, 40px + 0.45vw, 46px);
+        aspect-ratio: 1 / 1; border-radius: 50%; flex: 0 0 auto;
+        overflow: hidden; transition: background-color .175s ease, border-color .175s ease;
             display: inline-flex; align-items: center; justify-content: center;
-            background: rgba(34, 197, 94, .15);
+            background: #064e3b;
             border: 1px solid #1c2b26;
-            color: #22c55e; font-size: .8125rem; font-weight: 650;
+            color: #ecfdf5; font-size: clamp(.75rem, .5rem + .35vw, .8125rem);
+        font-weight: 650; letter-spacing: -.01em; line-height: 1;
         }
         .radar-account-btn {
             display: inline-flex; align-items: center; gap: .3125rem;
@@ -84,6 +88,19 @@
         }
         .radar-account-btn:hover, .radar-account-btn[data-open="true"] { color: #e5f2ec; }
         .radar-caret { font-size: .5625rem; line-height: 1; color: #9db3aa; }
+    /* Hover, open and keyboard focus. Subtle: a border and a shade, no glow. */
+    .radar-account-btn { transition: color .175s ease; }
+    .radar-account-btn:hover .radar-avatar,
+    .radar-account-btn[data-open="true"] .radar-avatar {
+        background: #065f46; border-color: rgba(34, 197, 94, .75);
+    }
+    .radar-account-btn:hover { color: #e5f2ec; }
+    .radar-account-btn:focus-visible {
+        outline: 2px solid #22c55e; outline-offset: 2px;
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .radar-avatar, .radar-account-btn { transition: none; }
+    }
         .radar-sheet {
             display: none; position: absolute; top: calc(100% - .125rem); right: .25rem;
             width: min(16.5rem, calc(100vw - 1.5rem));
@@ -204,11 +221,11 @@
                         The initial comes from data the page already holds, so this
                         needs no upload and no storage. -#}
                     {%- set _name = (current_user.display_name or current_user.email or "?") | trim -%}
-                    {%- set _initial = (_name[:1] or "?") | upper -%}
+                    {%- set _initials = avatar_initials(_name) -%}
                     <button id="account-menu-toggle" type="button" data-open="false"
                             aria-expanded="false" aria-controls="account-menu-panel"
-                            aria-label="Account menu" class="radar-account-btn">
-                        <span class="radar-avatar" aria-hidden="true">{{ avatar_inner(current_user.avatar_mark, current_user.avatar_colour, _initial) }}</span>
+                            aria-label="Open account menu" class="radar-account-btn">
+                        <span class="radar-avatar" aria-hidden="true">{{ _initials }}</span>
                         <span class="radar-caret" aria-hidden="true">&#9662;</span>
                     </button>
                     <div id="account-menu-panel" class="radar-sheet" data-open="false">

@@ -704,10 +704,19 @@ async def profile_page(request: Request, message: str | None = None):
     # land on a page that shows them.
     messages = {
         "email-verified": "Email address confirmed.",
+        "saved": "Picture updated.",
+        "removed": "Picture removed. Your initials are shown again.",
     }
+    if request.query_params.get("saved") == "1":
+        message = "saved"
+    elif request.query_params.get("removed") == "1":
+        message = "removed"
+    # Errors come back from the upload route as a query string. Jinja escapes
+    # them, so a crafted ?error= is inert text rather than markup.
+    error = request.query_params.get("error")
     return templates.TemplateResponse(
         "account/profile_page.html",
-        {"request": request, **_profile_context(user, error=None, message=messages.get(message))},
+        {"request": request, **_profile_context(user, error=error, message=messages.get(message))},
     )
 
 

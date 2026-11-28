@@ -6,6 +6,7 @@ which delegates the hostile-input handling to image_pipeline.
 """
 from __future__ import annotations
 
+import time
 import uuid
 
 from fastapi import APIRouter, Depends, Request
@@ -24,7 +25,30 @@ from app.templates_config import templates
 router = APIRouter()
 
 UPLOAD_PATH = "/account/profile/avatar"
+PROFILE_PATH = "/account/profile"
 MAX_FIELD = 400
+
+
+UPLOAD_LIMIT = 10
+UPLOAD_WINDOW_SECONDS = 600.0
+_upload_attempts: dict[str, list[float]] = {}
+
+
+def _upload_allowed(key: str) -> bool:
+    """In-process throttle for picture writes.
+
+    Deliberately the same shape as the limits already in accounts.py: a dict of
+    timestamps that resets on deploy and does not span replicas. It exists to
+    stop a stuck upload loop from hammering storage, not to be airtight.
+    """
+    now = time.monotonic()
+    recent = [t for t in _upload_attempts.get(key, []) if now - t < UPLOAD_WINDOW_SECONDS]
+    if len(recent) >= UPLOAD_LIMIT:
+        _upload_attempts[key] = recent
+        return False
+    recent.append(now)
+    _upload_attempts[key] = recent
+    return True
 
 
 def _csrf():
@@ -46,7 +70,9 @@ def _csrf():
 
 
 def _redirect(request: Request, query: str = "") -> RedirectResponse:
-    target = UPLOAD_PATH + query
+    # Uploads and removals now happen on the Profile page, so the result is
+    # reported there. UPLOAD_PATH stays the POST endpoint.
+    target = PROFILE_PATH + query
     return RedirectResponse(target, status_code=303)
 
 
@@ -55,16 +81,10 @@ async def avatar_page(request: Request, session: AsyncSession = Depends(get_sess
     user = get_request_user(request)
     if user is None:
         return RedirectResponse("/account/login?next=" + UPLOAD_PATH, status_code=303)
-    return templates.TemplateResponse(
-        "account/avatar_photo.html",
-        {
-            "request": request,
-            "user": user,
-            "csrf_field": _csrf()[0],
-            "saved": request.query_params.get("saved") == "1",
-            "error": request.query_params.get("error"),
-        },
-    )
+    # The standalone picture page is retired: its job is now a button on the
+    # Profile page. The URL keeps working as a redirect so old links land
+    # somewhere sensible, while the POST endpoints below stay where they are.
+    return RedirectResponse(PROFILE_PATH, status_code=303)
 
 
 @router.post(UPLOAD_PATH)
@@ -77,6 +97,12 @@ async def avatar_upload(request: Request, session: AsyncSession = Depends(get_se
     field, validate = _csrf()
     if not validate(form.get(field), getattr(request.state, "csrf_nonce", None)):
         return Response("Invalid CSRF token.", status_code=403)
+
+    if not _upload_allowed(f"upload:{user.id}"):
+        return _redirect(
+            request,
+            "?error=" + _quote("Too many picture uploads. Wait a few minutes and try again."),
+        )
 
     upload = form.get("image")
     if upload is None or not getattr(upload, "filename", ""):
@@ -130,6 +156,12 @@ async def avatar_remove(request: Request, session: AsyncSession = Depends(get_se
     if not validate(form.get(field), getattr(request.state, "csrf_nonce", None)):
         return Response("Invalid CSRF token.", status_code=403)
 
+    if not _upload_allowed(f"remove:{user.id}"):
+        return _redirect(
+            request,
+            "?error=" + _quote("Too many picture changes. Wait a few minutes and try again."),
+        )
+
     previous = getattr(user, "avatar_image_key", None)
 
     row = await session.get(User, user.id)
@@ -144,7 +176,7 @@ async def avatar_remove(request: Request, session: AsyncSession = Depends(get_se
         except StorageError:
             pass
 
-    return _redirect(request, "?saved=1")
+    return _redirect(request, "?removed=1")
 
 
 @router.get("/avatar-image/{token}")

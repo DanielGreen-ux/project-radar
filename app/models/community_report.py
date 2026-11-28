@@ -29,6 +29,8 @@ class CommunityReport(SQLModel, table=True):
 
     # Public pseudonym copied from the account at submission time.
     display_name: Optional[str] = Field(default=None, max_length=40)
+    # Snapshot: the byline keeps the face it had when the report was filed.
+    avatar_image_key: Optional[str] = Field(default=None, max_length=200)
     # Snapshot for the same reason display_name is one: editing your profile
     # must not repaint the byline on a report you already filed.
     avatar_mark: Optional[int] = Field(default=None, sa_column=Column(Integer, nullable=True))

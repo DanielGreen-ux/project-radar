@@ -87,7 +87,11 @@
             color: #9db3aa; cursor: pointer;
         }
         .radar-account-btn:hover, .radar-account-btn[data-open="true"] { color: #e5f2ec; }
-        .radar-caret { font-size: .6875rem; line-height: 1; color: #94A3B8; }
+        .radar-avatar-img {
+        width: 100%; height: 100%; display: block;
+        object-fit: cover; object-position: center; border-radius: 50%;
+    }
+    .radar-caret { font-size: .6875rem; line-height: 1; color: #94A3B8; }
     /* Hover, open and keyboard focus. Subtle: a border and a shade, no glow. */
     .radar-account-btn { transition: color .175s ease; }
     .radar-account-btn:hover .radar-avatar,
@@ -224,7 +228,7 @@
                     <button id="account-menu-toggle" type="button" data-open="false"
                             aria-expanded="false" aria-controls="account-menu-panel"
                             aria-label="Open account menu" class="radar-account-btn">
-                        <span class="radar-avatar" aria-hidden="true">{{ avatar_face(_name) }}</span>
+                        <span class="radar-avatar" aria-hidden="true">{%- set _photo = avatar_photo_url(current_user.avatar_image_key) -%}{%- if _photo -%}<img class="radar-avatar-img" src="{{ _photo }}" alt="">{%- else -%}{{ avatar_face(_name) }}{%- endif -%}</span>
                         <span class="radar-caret" aria-hidden="true">&#9662;</span>
                     </button>
                     <div id="account-menu-panel" class="radar-sheet" data-open="false">
@@ -235,6 +239,7 @@
                             {% endif %}
                         </div>
                         <a class="radar-sheet-item" href="/account">Your account</a>
+                        <a class="radar-sheet-item" href="/account/profile/avatar">Profile picture</a>
                         <a class="radar-sheet-item" href="/saved">Saved opportunities</a>
                         <div class="radar-sheet-sep" aria-hidden="true"></div>
                         {# Sign out stays a POST form: a prefetch must not be able to fire it. #}

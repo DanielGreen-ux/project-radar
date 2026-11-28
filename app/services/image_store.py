@@ -55,7 +55,7 @@ _S3_REGION_FALLBACK = "us-east-1"
 
 # A key is a value this module generated. Reject anything else outright so a
 # corrupted or tampered row cannot become a path traversal.
-KEY_PATTERN = re.compile(r"^submissions/[0-9a-f]{32}\.webp$")
+KEY_PATTERN = re.compile(r"^(?:submissions|avatars)/[0-9a-f]{32}\.webp$")
 
 T = TypeVar("T")
 

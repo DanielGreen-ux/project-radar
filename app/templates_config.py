@@ -46,3 +46,5 @@ templates.env.globals["relative_time"] = relative_time
 # Markup, so Jinja will not escape the SVG glyph.
 from app.services.avatars import avatar_face as _avatar_face
 templates.env.globals["avatar_face"] = _avatar_face
+from app.services.avatars import avatar_photo_url as _avatar_photo_url
+templates.env.globals["avatar_photo_url"] = _avatar_photo_url

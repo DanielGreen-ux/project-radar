@@ -67,3 +67,81 @@ def avatar_face(name: object) -> Markup:
     """What goes inside the circle: initials, or the neutral glyph."""
     initials = avatar_initials(name)
     return Markup(initials) if initials else GLYPH
+
+# --- Avatar photos ---------------------------------------------------------
+#
+# Uploads reuse image_pipeline.process_image for everything hostile: size cap,
+# decompression-bomb guard, verify() before decode, EXIF stripping, format
+# whitelist with SVG excluded, animation rejected, WebP re-encode. That module
+# is the security boundary and there is no reason to write a second one.
+#
+# What avatars add is only geometry: a centre-cropped square at 128px. The
+# smallest source is therefore whatever the pipeline accepts (MIN_EDGE), which
+# is also why a 128px source can never come back out blurrier than it went in.
+
+AVATAR_EDGE = 128
+AVATAR_PREFIX = "avatars/"
+_AVATAR_TOKEN = re.compile(r"^[0-9a-f]{32}$")
+
+
+def make_avatar_key(token: str) -> str:
+    """Storage key for an avatar. 32 hex only, so the key cannot be steered."""
+    if not _AVATAR_TOKEN.match(token or ""):
+        raise ValueError("Invalid avatar token.")
+    return f"{AVATAR_PREFIX}{token}.webp"
+
+
+def avatars_ref(key: object) -> str:
+    """The URL fragment for a stored avatar, or "" when there is none."""
+    text = str(key or "")
+    if not text.startswith(AVATAR_PREFIX) or not text.endswith(".webp"):
+        return ""
+    token = text[len(AVATAR_PREFIX):-len(".webp")]
+    return token if _AVATAR_TOKEN.match(token) else ""
+
+
+def avatar_photo_url(key: object) -> str:
+    """Public URL for an avatar image, or "" when none is stored."""
+    token = avatars_ref(key)
+    return f"/avatar-image/{token}" if token else ""
+
+
+def process_avatar(raw: bytes):
+    """Validate through the shared pipeline, then crop square and shrink.
+
+    Returns the same ProcessedImage shape as process_image so callers and tests
+    treat both paths alike.
+    """
+    import io
+
+    from PIL import Image
+
+    from app.services.image_pipeline import ProcessedImage, process_image
+
+    # Raises ImageRejected with a submitter-safe reason for anything hostile.
+    validated = process_image(raw)
+
+    with Image.open(io.BytesIO(validated.data)) as opened:
+        image = opened.convert("RGB")
+        # Centre crop to a square, then shrink. Cropping first means the 128px
+        # box is filled edge to edge rather than letterboxed, and doing it here
+        # means the browser never has to guess with object-fit.
+        side = min(image.width, image.height)
+        left = (image.width - side) // 2
+        top = (image.height - side) // 2
+        image = image.crop((left, top, left + side, top + side))
+        image = image.resize((AVATAR_EDGE, AVATAR_EDGE), Image.LANCZOS)
+        buffer = io.BytesIO()
+        image.save(buffer, format="WEBP", quality=88, method=4)
+        data = buffer.getvalue()
+
+    import hashlib
+
+    return ProcessedImage(
+        data=data,
+        mime="image/webp",
+        width=AVATAR_EDGE,
+        height=AVATAR_EDGE,
+        sha256=hashlib.sha256(data).hexdigest(),
+        source_bytes=len(raw),
+    )

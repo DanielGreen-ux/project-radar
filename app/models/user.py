@@ -17,6 +17,8 @@ class User(SQLModel, table=True):
     password_hash: str
     # A pseudonym is optional. If set, it may appear next to a public community report.
     display_name: Optional[str] = Field(default=None, max_length=40)
+    # Storage key for an uploaded picture. NULL means use initials.
+    avatar_image_key: Optional[str] = Field(default=None, max_length=200)
     # NULL means "not chosen", so every existing account keeps its initial.
     avatar_mark: Optional[int] = Field(default=None, sa_column=Column(Integer, nullable=True))
     avatar_colour: Optional[int] = Field(default=None, sa_column=Column(Integer, nullable=True))

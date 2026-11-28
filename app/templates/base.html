@@ -75,9 +75,9 @@
         aspect-ratio: 1 / 1; border-radius: 50%; flex: 0 0 auto;
         overflow: hidden; transition: background-color .175s ease, border-color .175s ease;
             display: inline-flex; align-items: center; justify-content: center;
-            background: #064e3b;
-            border: 1px solid #1c2b26;
-            color: #ecfdf5; font-size: clamp(.75rem, .5rem + .35vw, .8125rem);
+            background: #263746;
+            border: 1px solid #5A6E82;
+            color: #FFFFFF; font-size: clamp(.75rem, .5rem + .35vw, .8125rem);
         font-weight: 650; letter-spacing: -.01em; line-height: 1;
         }
         .radar-account-btn {
@@ -87,16 +87,16 @@
             color: #9db3aa; cursor: pointer;
         }
         .radar-account-btn:hover, .radar-account-btn[data-open="true"] { color: #e5f2ec; }
-        .radar-caret { font-size: .5625rem; line-height: 1; color: #9db3aa; }
+        .radar-caret { font-size: .6875rem; line-height: 1; color: #94A3B8; }
     /* Hover, open and keyboard focus. Subtle: a border and a shade, no glow. */
     .radar-account-btn { transition: color .175s ease; }
     .radar-account-btn:hover .radar-avatar,
     .radar-account-btn[data-open="true"] .radar-avatar {
-        background: #065f46; border-color: rgba(34, 197, 94, .75);
+        border-color: #22C55E;
     }
     .radar-account-btn:hover { color: #e5f2ec; }
     .radar-account-btn:focus-visible {
-        outline: 2px solid #22c55e; outline-offset: 2px;
+        outline: 2px solid #22C55E; outline-offset: 2px;
     }
     @media (prefers-reduced-motion: reduce) {
         .radar-avatar, .radar-account-btn { transition: none; }
@@ -220,12 +220,11 @@
                     {#- Avatar first: it survives at 390px where a display name does not.
                         The initial comes from data the page already holds, so this
                         needs no upload and no storage. -#}
-                    {%- set _name = (current_user.display_name or current_user.email or "?") | trim -%}
-                    {%- set _initials = avatar_initials(_name) -%}
+                    {%- set _name = (current_user.display_name or "") | trim -%}
                     <button id="account-menu-toggle" type="button" data-open="false"
                             aria-expanded="false" aria-controls="account-menu-panel"
                             aria-label="Open account menu" class="radar-account-btn">
-                        <span class="radar-avatar" aria-hidden="true">{{ _initials }}</span>
+                        <span class="radar-avatar" aria-hidden="true">{{ avatar_face(_name) }}</span>
                         <span class="radar-caret" aria-hidden="true">&#9662;</span>
                     </button>
                     <div id="account-menu-panel" class="radar-sheet" data-open="false">

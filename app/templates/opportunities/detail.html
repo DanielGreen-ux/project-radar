@@ -382,7 +382,7 @@
                             <article class="border border-radar-border rounded-lg p-4 bg-radar-panel">
                                 <div class="flex items-start gap-3 mb-2">
                                     <div class="w-8 h-8 rounded-full bg-{{ color }}-500/20 text-{{ color }}-400 flex items-center justify-center text-xs font-semibold shrink-0 border border-{{ color }}-500/30">
-                                        {{ initial }}
+                                        {{ initial if report.display_name not in (None, 'Anonymous') else '?' }}
                                     </div>
                                     <div class="flex-1 min-w-0">
                                         <div class="flex flex-wrap items-center gap-2">

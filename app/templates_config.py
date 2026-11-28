@@ -42,6 +42,7 @@ templates.env.globals["settings"] = settings
 templates.env.globals["csrf_token"] = _csrf_token
 # Callable from any template: {{ relative_time(dt) }}
 templates.env.globals["relative_time"] = relative_time
-# Callable from any template: {{ avatar_initials(current_user.display_name or current_user.email) }}
-from app.services.avatars import avatar_initials as _avatar_initials
-templates.env.globals["avatar_initials"] = _avatar_initials
+# Callable from any template: {{ avatar_face(current_user.display_name) }}
+# Markup, so Jinja will not escape the SVG glyph.
+from app.services.avatars import avatar_face as _avatar_face
+templates.env.globals["avatar_face"] = _avatar_face

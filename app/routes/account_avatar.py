@@ -61,7 +61,6 @@ async def avatar_page(request: Request, session: AsyncSession = Depends(get_sess
             "request": request,
             "user": user,
             "csrf_field": _csrf()[0],
-            "csrf_token": getattr(request.state, "csrf_nonce", ""),
             "saved": request.query_params.get("saved") == "1",
             "error": request.query_params.get("error"),
         },

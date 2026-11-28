@@ -31,7 +31,7 @@
     </div>
 
     <form method="post" action="/account/profile/avatar" enctype="multipart/form-data" class="mt-8 space-y-4">
-        <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+        <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token() }}">
         <label class="block text-sm text-radar-text" for="image">Choose a picture</label>
         <input id="image" name="image" type="file" accept="image/jpeg,image/png,image/webp"
                class="block w-full text-sm text-radar-muted">
@@ -43,7 +43,7 @@
 
     {% if user.avatar_image_key %}
     <form method="post" action="/account/profile/avatar/remove" class="mt-6">
-        <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+        <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token() }}">
         <button type="submit" class="text-sm text-radar-muted underline">Remove my picture</button>
     </form>
     {% endif %}

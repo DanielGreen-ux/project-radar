@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}Profile — Radar{% endblock %}
+{% block content %}
+<section class="max-w-3xl mx-auto space-y-6 pb-24">
+    <header>
+        <h1 class="text-3xl font-bold mb-2">Profile</h1>
+        <p class="text-sm text-radar-muted">How you appear on Radar, and the name shown on your community reports.</p>
+    </header>
+    {% if message %}<div class="rounded-lg border border-green-400/40 bg-green-400/5 p-4 text-sm text-green-300" role="status">{{ message }}</div>{% endif %}
+    {% if error %}<div class="rounded-lg border border-red-400/40 bg-red-400/5 p-4 text-sm text-red-300" role="alert">{{ error }}</div>{% endif %}
+
+    <section class="rounded-xl border border-radar-border bg-radar-panel p-5 sm:p-6">
+        <h2 class="text-lg font-semibold mb-4">Picture</h2>
+        <div class="flex flex-col items-center gap-5 sm:flex-row sm:items-start">
+            <span class="radar-avatar shrink-0"
+                  style="width:96px;height:96px;font-size:1.75rem;">
+                {%- set _photo = avatar_photo_url(user.avatar_image_key) -%}
+                {%- if _photo -%}
+                    <img class="radar-avatar-img" src="{{ _photo }}" alt="Your profile picture">
+                {%- else -%}
+                    {{ avatar_face(user.display_name) }}
+                {%- endif -%}
+            </span>
+            <div class="w-full sm:w-auto">
+                <a href="/account/profile/avatar"
+                   class="inline-flex min-h-[44px] w-full items-center justify-center rounded-md bg-radar-accent px-4 font-medium text-black hover:bg-radar-accentSoft sm:w-auto">
+                    {% if user.avatar_image_key %}Change picture{% else %}Upload picture{% endif %}
+                </a>
+                <p class="mt-3 text-xs text-radar-muted">
+                    JPEG, PNG or WebP. Cropped to a square. Metadata is removed and the original is not kept.
+                </p>
+            </div>
+        </div>
+    </section>
+
+    <section class="rounded-xl border border-radar-border bg-radar-panel p-5 sm:p-6">
+        <h2 class="text-lg font-semibold mb-1">Display name</h2>
+        <p class="text-xs text-radar-muted mb-4">
+            Shown publicly on community reports. Leave blank to appear as Anonymous.
+            Don't use your real name or email.
+        </p>
+        <form method="post" action="/account/profile/display-name" class="space-y-3">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+            <label for="display_name" class="sr-only">Display name</label>
+            <input id="display_name" name="display_name" type="text" maxlength="40"
+                   value="{{ user.display_name or '' }}" placeholder="e.g. NightOwl"
+                   class="min-h-[44px] w-full rounded-md border border-radar-border bg-radar-bg px-3 py-2 text-sm focus:border-radar-accent outline-none" />
+            <button type="submit"
+                    class="inline-flex min-h-[44px] items-center rounded-md bg-radar-accent px-4 font-medium text-black hover:bg-radar-accentSoft">
+                Save
+            </button>
+        </form>
+    </section>
+</section>
+{% endblock %}

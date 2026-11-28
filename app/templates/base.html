@@ -238,9 +238,9 @@
                                 <div class="radar-sheet-email" title="{{ current_user.email }}">{{ current_user.email }}</div>
                             {% endif %}
                         </div>
-                        <a class="radar-sheet-item" href="/account">Your account</a>
-                        <a class="radar-sheet-item" href="/account/profile/avatar">Profile picture</a>
-                        <a class="radar-sheet-item" href="/saved">Saved opportunities</a>
+                        <a class="radar-sheet-item" href="/account/profile" {% if request.url.path == "/account/profile" %}aria-current="page"{% endif %}>Profile</a>
+                        <a class="radar-sheet-item" href="/account/settings" {% if request.url.path == "/account/settings" %}aria-current="page"{% endif %}>Settings</a>
+                        <a class="radar-sheet-item" href="/saved" {% if request.url.path == "/saved" %}aria-current="page"{% endif %}>Saved opportunities</a>
                         <div class="radar-sheet-sep" aria-hidden="true"></div>
                         {# Sign out stays a POST form: a prefetch must not be able to fire it. #}
                         <form method="post" action="/account/logout" class="m-0">

@@ -329,7 +329,11 @@ async def account_page(request: Request, message: str | None = None):
     messages = {
         "email-verified": "Email address confirmed.",
     }
-    return _render(request, "profile", user=user, error=None, message=messages.get(message))
+    # One page became two; the old URL keeps working.
+    location = "/account/profile"
+    if message:
+        location = location + "?" + urlencode({"message": message})
+    return RedirectResponse(location, status_code=303)
 
 
 @router.post("/profile/display-name", response_class=HTMLResponse)
@@ -339,17 +343,17 @@ async def update_display_name(request: Request, session: AsyncSession = Depends(
         return _login_redirect(request)
     form = await request.form()
     if not _csrf_valid(form, request):
-        return _render(request, "profile", status_code=403, user=user,
+        return _render(request, "profile_page", status_code=403, user=user,
                        error="Your session expired. Reload and try again.", message=None)
     try:
         user.display_name = clean_display_name(form.get("display_name"))
     except ValueError as exc:
-        return _render(request, "profile", status_code=400, user=user, error=str(exc), message=None)
+        return _render(request, "profile_page", status_code=400, user=user, error=str(exc), message=None)
     user.updated_at = datetime.now(timezone.utc)
     session.add(user)
     await session.commit()
     await session.refresh(user)
-    return _render(request, "profile", user=user, error=None, message="Profile updated.")
+    return _render(request, "profile_page", user=user, error=None, message="Profile updated.")
 
 
 @router.post("/profile/change-password", response_class=HTMLResponse)
@@ -359,7 +363,7 @@ async def change_password(request: Request, session: AsyncSession = Depends(get_
         return _login_redirect(request)
     form = await request.form()
     if not _csrf_valid(form, request):
-        return _render(request, "profile", status_code=403, user=user,
+        return _render(request, "settings_page", status_code=403, user=user,
                        error="Your session expired. Reload and try again.", message=None)
     current_password = form.get("current_password") or ""
     new_password = form.get("new_password") or ""
@@ -368,14 +372,14 @@ async def change_password(request: Request, session: AsyncSession = Depends(get_
         user, current_password
     )
     if not current_password_valid:
-        return _render(request, "profile", status_code=reauth_status, user=user,
+        return _render(request, "settings_page", status_code=reauth_status, user=user,
                        error=reauth_error, message=None)
     password_error = validate_password(new_password)
     if password_error:
-        return _render(request, "profile", status_code=400, user=user,
+        return _render(request, "settings_page", status_code=400, user=user,
                        error=password_error, message=None)
     if new_password != confirm:
-        return _render(request, "profile", status_code=400, user=user,
+        return _render(request, "settings_page", status_code=400, user=user,
                        error="The new passwords do not match.", message=None)
 
     user.password_hash = hash_user_password(new_password)
@@ -385,7 +389,7 @@ async def change_password(request: Request, session: AsyncSession = Depends(get_
     session.add(user)
     await session.commit()
     await session.refresh(user)
-    response = RedirectResponse("/account", status_code=303)
+    response = RedirectResponse("/account/settings", status_code=303)
     _set_user_cookie(response, user)
     return response
 
@@ -397,30 +401,30 @@ async def request_email_change(request: Request, session: AsyncSession = Depends
         return _login_redirect(request)
     form = await request.form()
     if not _csrf_valid(form, request):
-        return _render(request, "profile", status_code=403, user=user,
+        return _render(request, "settings_page", status_code=403, user=user,
                        error="Your session expired. Reload and try again.", message=None)
     current_password_valid, reauth_error, reauth_status = _verify_current_password(
         user, form.get("current_password") or ""
     )
     if not current_password_valid:
-        return _render(request, "profile", status_code=reauth_status, user=user,
+        return _render(request, "settings_page", status_code=reauth_status, user=user,
                        error=reauth_error, message=None)
     try:
         new_email = normalize_email(form.get("new_email") or "")
     except ValueError as exc:
-        return _render(request, "profile", status_code=400, user=user, error=str(exc), message=None)
+        return _render(request, "settings_page", status_code=400, user=user, error=str(exc), message=None)
     if new_email == user.email:
-        return _render(request, "profile", user=user, error=None,
+        return _render(request, "settings_page", user=user, error=None,
                        message="That is already the email on this account.")
     exists = (
         await session.execute(select(User).where(User.email == new_email, User.id != user.id))
     ).scalars().first()
     if exists:
-        return _render(request, "profile", status_code=409, user=user,
+        return _render(request, "settings_page", status_code=409, user=user,
                        error="That email address cannot be used.", message=None)
     action_key = f"email-change:{user.id}"
     if _recent_count(_email_action_attempts, action_key, EMAIL_ACTION_WINDOW_SECONDS) >= EMAIL_ACTION_LIMIT:
-        return _render(request, "profile", status_code=429, user=user,
+        return _render(request, "settings_page", status_code=429, user=user,
                        error="Too many email-change requests. Please try again later.", message=None)
     _record(_email_action_attempts, action_key)
 
@@ -442,7 +446,7 @@ async def request_email_change(request: Request, session: AsyncSession = Depends
     except Exception:
         await session.rollback()
         logger.exception("Could not send account email-change message")
-        return _render(request, "profile", status_code=503, user=user,
+        return _render(request, "settings_page", status_code=503, user=user,
                        error="We could not send the confirmation email right now. Please try again later.",
                        message=None)
     if settings.smtp_host:
@@ -452,7 +456,7 @@ async def request_email_change(request: Request, session: AsyncSession = Depends
             "No email was sent in this development run. The confirmation link is in the "
             "app server console. Your account email has not changed yet."
         )
-    return _render(request, "profile", user=user, error=None, message=message)
+    return _render(request, "settings_page", user=user, error=None, message=message)
 
 
 @router.post("/profile/send-verification", response_class=HTMLResponse)
@@ -462,13 +466,13 @@ async def send_verification(request: Request, session: AsyncSession = Depends(ge
         return _login_redirect(request)
     form = await request.form()
     if not _csrf_valid(form, request):
-        return _render(request, "profile", status_code=403, user=user,
+        return _render(request, "settings_page", status_code=403, user=user,
                        error="Your session expired. Reload and try again.", message=None)
     if user.email_verified_at:
-        return _render(request, "profile", user=user, error=None, message="Your email is already verified.")
+        return _render(request, "settings_page", user=user, error=None, message="Your email is already verified.")
     action_key = f"verify-email:{user.id}"
     if _recent_count(_email_action_attempts, action_key, EMAIL_ACTION_WINDOW_SECONDS) >= EMAIL_ACTION_LIMIT:
-        return _render(request, "profile", status_code=429, user=user,
+        return _render(request, "settings_page", status_code=429, user=user,
                        error="Too many verification requests. Please try again later.", message=None)
     _record(_email_action_attempts, action_key)
     raw_token = await create_account_token(session, user, "verify_email")
@@ -487,7 +491,7 @@ async def send_verification(request: Request, session: AsyncSession = Depends(ge
     except Exception:
         await session.rollback()
         logger.exception("Could not send account verification message")
-        return _render(request, "profile", status_code=503, user=user,
+        return _render(request, "settings_page", status_code=503, user=user,
                        error="We could not send the verification email right now. Please try again later.",
                        message=None)
     if settings.smtp_host:
@@ -497,7 +501,7 @@ async def send_verification(request: Request, session: AsyncSession = Depends(ge
             "No email was sent in this development run. The verification link is in the "
             "app server console. You can still contribute while unverified."
         )
-    return _render(request, "profile", user=user, error=None, message=message)
+    return _render(request, "settings_page", user=user, error=None, message=message)
 
 
 @router.get("/email-action", response_class=HTMLResponse)
@@ -677,3 +681,43 @@ async def reset_password_submit(request: Request, session: AsyncSession = Depend
         "/account/login?" + urlencode({"message": "Password reset. Sign in with your new password."}),
         status_code=303,
     )
+
+
+# --- Profile and Settings ---------------------------------------------------
+#
+# One page became two. The POST handlers below still live at their existing
+# URLs, so nothing that already links to them breaks; only what they render on
+# success or error changes, and change_password's final redirect moves to the
+# page that owns the password form.
+
+
+def _profile_context(user, message=None, error=None):
+    return {"user": user, "message": message, "error": error}
+
+
+@router.get("/profile", response_class=HTMLResponse)
+async def profile_page(request: Request, message: str | None = None):
+    user = get_request_user(request)
+    if not user:
+        return _login_redirect(request)
+    # /account forwards its ?message= here, so verification confirmations still
+    # land on a page that shows them.
+    messages = {
+        "email-verified": "Email address confirmed.",
+    }
+    return templates.TemplateResponse(
+        "account/profile_page.html",
+        {"request": request, **_profile_context(user, error=None, message=messages.get(message))},
+    )
+
+
+@router.get("/settings", response_class=HTMLResponse)
+async def settings_page(request: Request):
+    user = get_request_user(request)
+    if not user:
+        return _login_redirect(request)
+    return templates.TemplateResponse(
+        "account/settings_page.html",
+        {"request": request, **_profile_context(user, error=None, message=None)},
+    )
+

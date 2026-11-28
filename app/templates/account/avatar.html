@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}Avatar · {{ app_name }}{% endblock %}
+{% block description %}Choose the mark shown beside your name.{% endblock %}
+
+{% block content %}
+<div class="max-w-3xl mx-auto">
+    <header class="mb-6">
+        <p class="text-xs uppercase tracking-wider text-radar-muted mb-1">Your account</p>
+        <h1 class="text-2xl font-semibold tracking-tight">Avatar</h1>
+        <p class="mt-2 text-sm text-radar-muted">
+            A mark, not a photograph. Twelve shapes and ten colours, shown beside your name in the
+            header and on any community report you file. Nothing is uploaded and nothing is stored
+            as an image.
+        </p>
+    </header>
+
+    {% if error %}
+        <div role="alert" class="mb-4 rounded-lg border border-red-400/30 bg-red-400/10 px-4 py-3 text-sm text-red-200">{{ error }}</div>
+    {% endif %}
+    {% if message %}
+        <div role="status" class="mb-4 rounded-lg border border-green-400/30 bg-green-400/10 px-4 py-3 text-sm text-green-200">{{ message }}</div>
+    {% endif %}
+
+    <form method="post" action="/account/profile/avatar" class="space-y-6">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+
+        <fieldset>
+            <legend class="mb-3 text-sm font-medium text-radar-text">Mark</legend>
+            <div class="grid grid-cols-4 sm:grid-cols-6 gap-2">
+                {% for name, shape in marks %}
+                    <label class="relative flex items-center justify-center rounded-lg border border-radar-border bg-radar-panel p-3 cursor-pointer hover:border-radar-accent/50 has-[:checked]:border-radar-accent">
+                        <input type="radio" name="mark" value="{{ loop.index0 }}" class="sr-only"
+                               {% if user.avatar_mark == loop.index0 %}checked{% endif %}>
+                        <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor"
+                             stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"
+                             class="text-radar-text" aria-hidden="true">{{ shape | safe }}</svg>
+                        <span class="sr-only">{{ name }}</span>
+                    </label>
+                {% endfor %}
+            </div>
+        </fieldset>
+
+        <fieldset>
+            <legend class="mb-3 text-sm font-medium text-radar-text">Colour</legend>
+            <div class="flex flex-wrap gap-2">
+                {% for name, hex in colours %}
+                    <label class="cursor-pointer">
+                        <input type="radio" name="colour" value="{{ loop.index0 }}" class="sr-only"
+                               {% if user.avatar_colour == loop.index0 or (user.avatar_colour is none and loop.first) %}checked{% endif %}>
+                        <span class="block w-9 h-9 rounded-full border-2 border-transparent has-[:checked]:border-radar-text"
+                              style="background: {{ hex }};"></span>
+                        <span class="sr-only">{{ name }}</span>
+                    </label>
+                {% endfor %}
+            </div>
+        </fieldset>
+
+        <div class="flex flex-wrap items-center gap-3">
+            <button type="submit" class="inline-flex items-center min-h-[44px] px-4 rounded-md bg-radar-accent text-black font-medium hover:bg-radar-accentSoft">
+                Save avatar
+            </button>
+            <a href="/account" class="inline-flex items-center min-h-[44px] px-4 text-sm text-radar-muted hover:text-radar-text">Back to account</a>
+        </div>
+    </form>
+
+    {% if user.avatar_mark is not none %}
+        <form method="post" action="/account/profile/avatar" class="mt-4">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+            <input type="hidden" name="clear" value="1" />
+            <button type="submit" class="inline-flex items-center min-h-[44px] text-xs text-radar-muted hover:text-radar-text">
+                Use my initial instead
+            </button>
+        </form>
+    {% endif %}
+</div>
+{% endblock %}

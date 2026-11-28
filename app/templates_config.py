@@ -42,3 +42,6 @@ templates.env.globals["settings"] = settings
 templates.env.globals["csrf_token"] = _csrf_token
 # Callable from any template: {{ relative_time(dt) }}
 templates.env.globals["relative_time"] = relative_time
+# Callable from any template: {{ avatar_inner(mark, colour, initial) }}
+from app.services.avatars import avatar_inner as _avatar_inner
+templates.env.globals["avatar_inner"] = _avatar_inner

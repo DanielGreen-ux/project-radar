@@ -208,7 +208,7 @@
                     <button id="account-menu-toggle" type="button" data-open="false"
                             aria-expanded="false" aria-controls="account-menu-panel"
                             aria-label="Account menu" class="radar-account-btn">
-                        <span class="radar-avatar" aria-hidden="true">{{ _initial }}</span>
+                        <span class="radar-avatar" aria-hidden="true">{{ avatar_inner(current_user.avatar_mark, current_user.avatar_colour, _initial) }}</span>
                         <span class="radar-caret" aria-hidden="true">&#9662;</span>
                     </button>
                     <div id="account-menu-panel" class="radar-sheet" data-open="false">

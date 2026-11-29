@@ -256,8 +256,9 @@ async def opportunity_detail(
         p for p in opportunity.discussion_posts
         if p.moderation_state.value == "approved"
     ]
-    discussion_posts.sort(key=lambda p: (p.created_at, p.id or 0), reverse=True)
+    discussion_posts.sort(key=lambda p: (p.created_at, p.id or 0))
     total_discussions = len(discussion_posts)
+    discussion_posts_hidden = max(0, total_discussions - 10)
     discussion_posts = discussion_posts[:10]
 
     # Sort risk indicators by severity (high first)
@@ -301,6 +302,7 @@ async def opportunity_detail(
             "status_meta": STATUS_META,
             "approved_reports": approved_reports,
             "discussion_posts": discussion_posts,
+            "discussion_posts_hidden": discussion_posts_hidden,
             "total_discussions": total_discussions,
             "total_approved": total_approved,
             "report_type_labels": REPORT_TYPE_LABELS,

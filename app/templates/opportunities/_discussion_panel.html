@@ -37,6 +37,13 @@
                 </article>
             {% endfor %}
         </div>
+        {% if discussion_posts_hidden %}
+            <p class="text-xs text-radar-muted mt-2">
+                Showing the first {{ discussion_posts|length }} of
+                {{ discussion_posts|length + discussion_posts_hidden }} posts,
+                oldest first.
+            </p>
+        {% endif %}
     {% else %}
         <p class="text-sm text-radar-muted">
             Nothing here yet. If you have used this platform, a question or an update

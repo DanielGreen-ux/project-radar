@@ -18,6 +18,7 @@ from app.config import settings
 from app.database import get_session
 from app.models import Opportunity, User
 from app.models.discussion_post import DiscussionPost
+from app.models.discussion_post_flag import DiscussionPostFlag, FLAG_REASONS
 from app.models.enums import DiscussionModeration
 from app.services.account_dependencies import require_api_csrf, require_user
 from app.services.discussion_guard import check_body, should_hold
@@ -132,3 +133,75 @@ async def create_discussion(
             else "Posted."
         ),
     }
+
+
+class FlagRequest(BaseModel):
+    """A reader's report. The reason is checked against a fixed set."""
+
+    reason: str = Field(min_length=1, max_length=40)
+    details: str | None = Field(default=None, max_length=1000)
+
+
+@router.post("/{post_id}/flag")
+async def flag_discussion_post(
+    post_id: int,
+    payload: FlagRequest,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+    user: User = Depends(require_user),
+    _csrf: None = Depends(require_api_csrf),
+):
+    """Ask a human to look at a post.
+
+    Changes nothing about the post. One report is one person's opinion, so the
+    post keeps standing until a moderator decides - a single account cannot take
+    a post down by flagging it, and a group of accounts cannot either.
+    """
+    if not settings.discussions_enabled:
+        raise HTTPException(status_code=503, detail="Discussion is paused right now.")
+
+    if payload.reason not in FLAG_REASONS:
+        raise HTTPException(
+            status_code=400, detail="Pick one of the listed reasons."
+        )
+
+    found = await session.execute(
+        select(DiscussionPost).where(DiscussionPost.id == post_id)
+    )
+    post = found.scalars().first()
+    if not post:
+        raise HTTPException(status_code=404, detail="Post not found")
+
+    if post.moderation_state != DiscussionModeration.APPROVED:
+        # Nothing to report about a post nobody can see. Answer as though it
+        # worked, so the endpoint does not confirm which ids exist.
+        return {"status": "ok", "flagged": False}
+
+    if post.user_id == user.id:
+        raise HTTPException(
+            status_code=400, detail="You cannot report your own post."
+        )
+
+    existing = await session.execute(
+        select(DiscussionPostFlag.id)
+        .where(DiscussionPostFlag.post_id == post_id)
+        .where(DiscussionPostFlag.user_id == user.id)
+    )
+    if existing.scalars().first():
+        # Idempotent: two clicks are one report, not an error.
+        return {"status": "ok", "flagged": True}
+
+    details = sanitize_body(payload.details or "").strip()[:1000] or None
+
+    session.add(
+        DiscussionPostFlag(
+            post_id=post_id,
+            user_id=user.id,
+            reason=payload.reason,
+            details=details,
+            ip_hash=hash_ip(client_ip(request)),
+            user_agent=request.headers.get("user-agent", "")[:500],
+        )
+    )
+    await session.commit()
+    return {"status": "ok", "flagged": True}

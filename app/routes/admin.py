@@ -72,6 +72,7 @@ from app.services.report_types import (
 from app.services.reports import client_ip
 from app.templates_config import templates
 from app.models.discussion_post import DiscussionPost
+from app.models.discussion_post_flag import DiscussionPostFlag, FLAG_REASONS
 from app.models.enums import DiscussionModeration
 from app.services.moderation_audit import record_discussion_post_status_change
 
@@ -1936,14 +1937,28 @@ async def discussions_list(
     session: AsyncSession = Depends(get_session),
     status: str = "pending",
 ):
-    current_filter = status if status in DISCUSSION_STATUSES else "pending"
-
-    rows = await session.execute(
-        select(DiscussionPost)
-        .where(DiscussionPost.moderation_state == DISCUSSION_STATUSES[current_filter])
-        .order_by(DiscussionPost.created_at.desc())
-        .limit(200)
+    current_filter = (
+        status if status in DISCUSSION_STATUSES or status == "flagged" else "pending"
     )
+
+    if current_filter == "flagged":
+        # Posts readers have asked about, oldest report first: the one nobody
+        # has looked at for longest is the one to open.
+        rows = await session.execute(
+            select(DiscussionPost)
+            .join(DiscussionPostFlag, DiscussionPostFlag.post_id == DiscussionPost.id)
+            .where(DiscussionPostFlag.reviewed_at.is_(None))
+            .order_by(DiscussionPostFlag.created_at.asc())
+            .distinct()
+            .limit(200)
+        )
+    else:
+        rows = await session.execute(
+            select(DiscussionPost)
+            .where(DiscussionPost.moderation_state == DISCUSSION_STATUSES[current_filter])
+            .order_by(DiscussionPost.created_at.desc())
+            .limit(200)
+        )
     posts = rows.scalars().all()
 
     counts = {}
@@ -1953,6 +1968,23 @@ async def discussions_list(
             .where(DiscussionPost.moderation_state == state)
         )
         counts[name] = result.scalar_one()
+
+    # Unreviewed flags, for the banner count and the per-row note.
+    open_flags = await session.execute(
+        select(func.count(DiscussionPostFlag.id))
+        .where(DiscussionPostFlag.reviewed_at.is_(None))
+    )
+    counts["flagged"] = open_flags.scalar_one()
+
+    flags_by_post: dict[int, list[DiscussionPostFlag]] = defaultdict(list)
+    if posts:
+        flag_rows = await session.execute(
+            select(DiscussionPostFlag)
+            .where(DiscussionPostFlag.post_id.in_([post.id for post in posts]))
+            .order_by(DiscussionPostFlag.created_at.asc())
+        )
+        for flag in flag_rows.scalars().all():
+            flags_by_post[flag.post_id].append(flag)
 
     # Opportunity names for the queue rows, in one query rather than per row.
     opp_ids = {post.opportunity_id for post in posts}
@@ -1986,6 +2018,8 @@ async def discussions_list(
             "current_filter": current_filter,
             "opportunities_map": opportunities_map,
             "audit_history": audit_history,
+            "flags_by_post": flags_by_post,
+            "flag_reasons": FLAG_REASONS,
         },
     )
 

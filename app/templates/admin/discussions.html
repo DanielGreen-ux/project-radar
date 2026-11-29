@@ -10,8 +10,9 @@
     </p>
 
     <nav style="display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px;">
-        {% for name, label in [("pending", "Pending"), ("approved", "Approved"),
-                               ("rejected", "Rejected"), ("removed", "Removed")] %}
+        {% for name, label in [("flagged", "Flagged"), ("pending", "Pending"),
+                               ("approved", "Approved"), ("rejected", "Rejected"),
+                               ("removed", "Removed")] %}
             {% set active = (name == current_filter) %}
             <a href="?status={{ name }}"
                style="padding: 7px 12px; border-radius: 6px; font-size: 13px; text-decoration: none;
@@ -47,6 +48,28 @@
                 {% endif %}
             </div>
 
+            {% set flags = flags_by_post.get(post.id, []) %}
+            {% if flags %}
+                <div style="margin: 0 0 12px; padding: 10px 12px; border-radius: 6px;
+                            border: 1px solid #E0B866; background: #16231F;">
+                    <p style="margin: 0 0 6px; font-size: 12px; color: #E0B866; font-weight: 600;">
+                        {% if post.moderation_state.value == "approved" %}
+                            Reported by {{ flags|length }} account{{ "" if flags|length == 1 else "s" }} — this post is still public
+                        {% else %}
+                            Reported by {{ flags|length }} account{{ "" if flags|length == 1 else "s" }}
+                        {% endif %}
+                    </p>
+                    {% for flag in flags %}
+                        <p style="margin: 0; font-size: 12px; color: #94A3B8;">
+                            {{ flag_reasons.get(flag.reason, flag.reason) }}
+                            · {{ flag.created_at.strftime("%d %b, %H:%M") }}
+                            {% if flag.details %} — “{{ flag.details }}”{% endif %}
+                            {% if flag.reviewed_at %} · reviewed{% endif %}
+                        </p>
+                    {% endfor %}
+                </div>
+            {% endif %}
+
             <p style="margin: 0 0 12px; font-size: 14px; line-height: 1.55; color: #E5E7EB;
                       white-space: pre-line;">{{ post.body }}</p>
 
@@ -81,6 +104,11 @@
                     </button>
                 </form>
             {% elif post.moderation_state.value == "approved" %}
+                {% if flags %}
+                    <p style="margin: 0 0 10px; font-size: 12px; color: #94A3B8;">
+                        Reporting does not hide a post. Remove it if it should not be public.
+                    </p>
+                {% endif %}
                 <form method="post" action="/{{ settings.admin_url_prefix.strip('/') }}/discussions/{{ post.id }}/remove">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
                     <input type="text" name="reason" required maxlength="2000"

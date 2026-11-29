@@ -34,6 +34,29 @@
                         <span class="text-xs text-radar-muted">· {{ post.created_at.strftime("%b %d, %Y") }}</span>
                     </div>
                     <p class="text-sm text-radar-text whitespace-pre-line">{{ post.body }}</p>
+                    {% if current_user and post.user_id != current_user.id and settings.discussions_enabled %}
+                        <details class="mt-2">
+                            <summary class="text-xs text-radar-muted cursor-pointer">
+                                Report this post
+                            </summary>
+                            <form class="mt-2 space-y-2 js-flag-form" data-post-id="{{ post.id }}">
+                                <select name="reason"
+                                        class="w-full text-xs rounded border border-radar-input-border bg-radar-surface px-2 py-1 text-radar-text">
+                                    {% for key, label in flag_reasons.items() %}
+                                        <option value="{{ key }}">{{ label }}</option>
+                                    {% endfor %}
+                                </select>
+                                <input type="text" name="details" maxlength="1000"
+                                       placeholder="Anything the moderator should know (optional)"
+                                       class="w-full text-xs rounded border border-radar-input-border bg-radar-surface px-2 py-1 text-radar-text" />
+                                <button type="submit"
+                                        class="text-xs rounded border border-radar-border px-3 py-1 text-radar-text">
+                                    Send report
+                                </button>
+                                <span class="text-xs text-radar-muted js-flag-status" role="status" aria-live="polite"></span>
+                            </form>
+                        </details>
+                    {% endif %}
                 </article>
             {% endfor %}
         </div>
@@ -165,6 +188,48 @@
         } finally {
             if (button) { button.disabled = false; }
         }
+    });
+    // Reporting a post: same CSRF header as posting, and the same rule that a
+    // failure must say what failed rather than going quiet.
+    document.querySelectorAll('.js-flag-form').forEach(function (flagForm) {
+        flagForm.addEventListener('submit', async function (event) {
+            event.preventDefault();
+            var status = flagForm.querySelector('.js-flag-status');
+            var button = flagForm.querySelector('button[type="submit"]');
+            if (button) { button.disabled = true; }
+            if (status) { status.textContent = 'Sending...'; }
+            try {
+                var meta = document.querySelector('meta[name="csrf-token"]');
+                var response = await fetch('/api/discussions/' + flagForm.dataset.postId + '/flag', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRF-Token': meta ? meta.content : ''
+                    },
+                    body: JSON.stringify({
+                        reason: flagForm.querySelector('[name="reason"]').value,
+                        details: flagForm.querySelector('[name="details"]').value
+                    })
+                });
+                var text = await response.text();
+                var data = {};
+                try { data = JSON.parse(text); } catch (e) { data = {}; }
+                if (!response.ok) {
+                    throw new Error(describeFailure(response.status, data, text));
+                }
+                if (status) {
+                    status.textContent = 'Reported. A moderator will look.';
+                }
+                if (button) { button.remove(); }
+                var select = flagForm.querySelector('select');
+                if (select) { select.disabled = true; }
+                var input = flagForm.querySelector('input[name="details"]');
+                if (input) { input.disabled = true; }
+            } catch (error) {
+                if (status) { status.textContent = error.message; }
+                if (button) { button.disabled = false; }
+            }
+        });
     });
 })();
 </script>

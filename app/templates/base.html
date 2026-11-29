@@ -288,6 +288,37 @@
             </button>
         </div>
         <nav aria-label="Mobile" class="radar-drawer-body">
+                        {% if current_user %}
+                        <p class="radar-drawer-group">Your account</p>
+                        <a href="/account/profile"
+                           {% if request.url.path == "/account/profile" %}aria-current="page"{% endif %}
+                           class="radar-drawer-item">
+                            <span class="radar-drawer-grow">Profile</span>
+                            <span class="radar-drawer-arrow" aria-hidden="true">&rsaquo;</span>
+                        </a>
+                        <a href="/account/settings"
+                           {% if request.url.path == "/account/settings" %}aria-current="page"{% endif %}
+                           class="radar-drawer-item">
+                            <span class="radar-drawer-grow">Settings</span>
+                            <span class="radar-drawer-arrow" aria-hidden="true">&rsaquo;</span>
+                        </a>
+                        <a href="/saved"
+                           {% if request.url.path == "/saved" %}aria-current="page"{% endif %}
+                           class="radar-drawer-item">
+                            <span class="radar-drawer-grow">Saved opportunities</span>
+                            <span class="radar-drawer-arrow" aria-hidden="true">&rsaquo;</span>
+                        </a>
+                        <form method="post" action="/account/logout" class="m-0">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                            {# A button carries browser defaults the anchor never had, so the
+                               resets are inline. The drawer classes still supply padding and
+                               the hover state. #}
+                            <button type="submit" class="radar-drawer-item"
+                                    style="width:100%;background:transparent;border:0;font:inherit;color:inherit;cursor:pointer;text-align:left;">
+                                <span class="radar-drawer-grow">Sign out</span>
+                            </button>
+                        </form>
+                        {% endif %}
             <p class="radar-drawer-group">About</p>
             <a href="/about"
                {% if _on_about %}aria-current="page"{% endif %}

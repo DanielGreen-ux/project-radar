@@ -1,0 +1,264 @@
+Radar: detail probe for the mobile menu and the Phase 9 writing
+repo: C:\Users\USER\radar-win
+python: 3.12.10
+
+======================================================================
+1. THE MOBILE DRAWER, VERBATIM
+======================================================================
+
+-- marker '#mobile-menu-panel': line 134
+
+-- marker 'id="mobile-menu-panel"': line 279
+
+-- marker 'id="mobile-menu-toggle"': line 258
+
+-- marker 'radar-drawer-group': line 165
+
+-- from line 279 to 339:
+  279:     <div id="mobile-menu-panel" class="radar-menu-panel md:hidden border-b border-radar-border bg-radar-panel"
+  280:          data-open="false" role="dialog" aria-modal="true" aria-label="Menu">
+  281:         <div class="radar-drawer-bar">
+  282:             <span class="radar-drawer-brand">Radar</span>
+  283:             <button id="mobile-menu-close" type="button" class="radar-drawer-close" aria-label="Close menu">
+  284:                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+  285:                      stroke-linecap="round" class="w-6 h-6">
+  286:                     <path d="M6 6l12 12" /><path d="M18 6L6 18" />
+  287:                 </svg>
+  288:             </button>
+  289:         </div>
+  290:         <nav aria-label="Mobile" class="radar-drawer-body">
+  291:             <p class="radar-drawer-group">About</p>
+  292:             <a href="/about"
+  293:                {% if _on_about %}aria-current="page"{% endif %}
+  294:                class="radar-drawer-item">
+  295:                 <span class="radar-drawer-grow">About Radar</span>
+  296:                 {% if has_upcoming_update %}
+  297:                     <span class="radar-drawer-dot" aria-hidden="true"></span>
+  298:                     <span class="sr-only">Update coming</span>
+  299:                 {% endif %}
+  300:                 <span class="radar-drawer-arrow" aria-hidden="true">&rsaquo;</span>
+  301:             </a>
+  302: 
+  303:             <p class="radar-drawer-group">Trust &amp; policies</p>
+  304:             <a href="/terms" class="radar-drawer-item">
+  305:                 <span class="radar-drawer-grow">Terms of Use</span>
+  306:                 <span class="radar-drawer-arrow" aria-hidden="true">&rsaquo;</span>
+  307:             </a>
+  308:             <a href="/privacy" class="radar-drawer-item">
+  309:                 <span class="radar-drawer-grow">Privacy</span>
+  310:                 <span class="radar-drawer-arrow" aria-hidden="true">&rsaquo;</span>
+  311:             </a>
+  312:             <a href="/dispute" class="radar-drawer-item">
+  313:                 <span class="radar-drawer-grow">Corrections &amp; disputes</span>
+  314:                 <span class="radar-drawer-arrow" aria-hidden="true">&rsaquo;</span>
+  315:             </a>
+  316: 
+  317:             <p class="radar-drawer-group">Community</p>
+  318:             <a href="/community/reports" class="radar-drawer-item">
+  319:                 <span class="radar-drawer-grow">Community reports</span>
+  320:                 <span class="radar-drawer-arrow" aria-hidden="true">&rsaquo;</span>
+  321:             </a>
+  322:             <a href="/feedback" class="radar-drawer-item">
+  323:                 <span class="radar-drawer-grow">Report a problem</span>
+  324:                 <span class="radar-drawer-arrow" aria-hidden="true">&rsaquo;</span>
+  325:             </a>
+  326: 
+  327:             <p class="radar-drawer-group">Find Radar</p>
+  328:             <a href="https://t.me/radardiscover" rel="me noopener" target="_blank"
+  329:                class="radar-drawer-item">
+  330:                 <span class="radar-drawer-grow">Telegram</span>
+  331:                 <span class="radar-drawer-arrow" aria-hidden="true">&#8599;</span>
+  332:             </a>
+  333:             <a href="https://x.com/RadarDiscover" rel="me noopener" target="_blank"
+  334:                class="radar-drawer-item">
+  335:                 <span class="radar-drawer-grow">X</span>
+  336:                 <span class="radar-drawer-arrow" aria-hidden="true">&#8599;</span>
+  337:             </a>
+  338:         </nav>
+  339:     </div>
+
+-- links inside the drawer:
+  line 292: /about
+  line 304: /terms
+  line 308: /privacy
+  line 312: /dispute
+  line 318: /community/reports
+  line 322: /feedback
+  line 328: https://t.me/radardiscover
+  line 333: https://x.com/RadarDiscover
+
+-- every href in base.html, with its line:
+  32: {% block canonical %}{{ request.base_url }}{% endblock %}
+  39: /static/img/favicon.svg
+  40: /static/css/app.css
+  188: https://fonts.googleapis.com
+  190: https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap
+  210: /
+  215: /
+  216: /opportunities
+  217: /checker
+  218: /tools
+  219: /community
+  241: /account/profile
+  242: /account/settings
+  243: /saved
+  252: /account/login
+  253: /account/register
+  292: /about
+  304: /terms
+  308: /privacy
+  312: /dispute
+  318: /community/reports
+  322: /feedback
+  328: https://t.me/radardiscover
+  333: https://x.com/RadarDiscover
+  349: /about
+  350: /terms
+  351: /privacy
+  352: /dispute
+  355: https://t.me/radardiscover
+  363: https://x.com/RadarDiscover
+  399: {{ href }}
+
+-- drawer item text (the labels a visitor sees):
+  165: .radar-drawer-group {
+  169: .radar-drawer-item {
+  174: .radar-drawer-item:hover { background: rgba(34, 197, 94, .08); }
+  175: .radar-drawer-item[aria-current="page"] {
+  291: <p class="radar-drawer-group">About</p>
+  294: class="radar-drawer-item">
+  303: <p class="radar-drawer-group">Trust &amp; policies</p>
+  304: <a href="/terms" class="radar-drawer-item">
+  308: <a href="/privacy" class="radar-drawer-item">
+  312: <a href="/dispute" class="radar-drawer-item">
+  317: <p class="radar-drawer-group">Community</p>
+  318: <a href="/community/reports" class="radar-drawer-item">
+  322: <a href="/feedback" class="radar-drawer-item">
+  327: <p class="radar-drawer-group">Find Radar</p>
+  329: class="radar-drawer-item">
+  334: class="radar-drawer-item">
+
+-- the drawer's script:
+
+======================================================================
+2. WHERE THE CHECKER ANALYSES A LINK
+======================================================================
+-- app\routes\checker.py (97 lines)
+   imports:
+     from datetime import datetime, timezone
+     from collections import defaultdict
+     import time
+     import json
+     from fastapi import APIRouter, Request, Depends, HTTPException
+     from fastapi.responses import HTMLResponse
+     from pydantic import BaseModel, Field
+     from sqlalchemy.ext.asyncio import AsyncSession
+     from app.database import get_session
+     from app.models import AnalysisRun
+     from app.services.provenance import link_run_to_opportunity
+     from app.services.analyzer.orchestrator import analyze_url
+     from app.services.reports import client_ip  # reuse the IP helper
+     from app.templates_config import templates
+   every string literal 3+ chars (docstrings skipped):
+     '/checker'
+     '/api/checker'
+     'checker.html'
+     'checker'
+     'request'
+     'json'
+     'Too many checks. Please try again in a minute.'
+     'Analysis failed: '
+     'json'
+
+-- modules whose names suggest link analysis:
+  app\services\link_policy.py  (65 lines)
+  app\routes\checker.py  (97 lines)
+
+-- functions in those modules, with the first docstring line:
+
+  --- app\services\link_policy.py
+    const FOLLOW_REQUIRED_DESTINATION_HOSTS = frozenset({'web3.career', 'www.web3.career'})
+    const SOURCE_REL = 'noopener noreferrer'
+    const DESTINATION_REL = 'noopener noreferrer nofollow'
+    const DESTINATION_REL_FOLLOWED = 'noopener noreferrer'
+    def _host  
+    def source_requires_followed_destination  True when any source is one whose terms require a followed apply link.
+    def destination_rel  
+
+  --- app\routes\checker.py
+    def check_rate_limit  
+    class CheckerRequest
+    def checker_page  
+    def run_checker  
+
+-- strings anywhere under app/ that name a check or an indicator:
+  app\routes\admin.py:171: return f"{ip}|{username.strip().lower()}"
+  app\routes\tools.py:56: "url", "link", "domain", "shortener", "short link", "tracking",
+  app\routes\tools.py:57: "utm", "punycode", "lookalike", "redirect", "web address",
+  app\routes\tools.py:157: "description": "Percent-encode or decode URL components.",
+  app\services\analyzer\network.py:28: if "ssl" in msg or "tls" in msg or "certificate" in msg:
+  app\services\analyzer\network.py:229: info.error = f"WHOIS lookup unavailable ({type(e).__name__})"
+  app\services\analyzer\network.py:273: label="Newly registered domain",
+  app\services\analyzer\safe_url.py:99: raise UnsafeURLError(f"Blocked IP address: {host}")
+  app\services\analyzer\safe_url.py:106: raise UnsafeURLError(f"DNS resolution failed for {host}: {e}")
+  app\services\analyzer\safe_url.py:111: raise UnsafeURLError(f"Hostname {host} resolves to blocked IP {addr}")
+  app\services\analyzer\sanitizer.py:51: label="IP address used in URL",
+  app\services\analyzer\sanitizer.py:80: code="punycode_domain",
+  app\services\analyzer\sanitizer.py:81: label="Punycode-encoded domain",
+  app\services\analyzer\sanitizer.py:82: detail="May be imitating a well-known brand using lookalike characters.",
+  app\services\discovery\grants_gov_client.py:65: """Connect to a vetted numeric IP while verifying TLS for the API hostname."""
+  app\services\discovery\preliminary_review_flags.py:65: "A punycode/IDN hostname is present; visually verify the domain. "
+  app\services\opportunity_intake.py:144: """Validate an outbound HTTPS link without performing DNS or HTTP work."""
+  app\services\opportunity_intake.py:171: raise IntakePolicyError(f"{label} cannot use percent-encoded hostnames.")
+  app\services\opportunity_intake.py:177: raise IntakePolicyError(f"{label} cannot point to a private or reserved IP address.")
+  app\services\opportunity_intake.py:182: raise IntakePolicyError(f"{label} cannot use a numeric or noncanonical IP host.")
+  app\services\reports.py:22: """Salted SHA-256 of an IP. Never store raw IPs."""
+  app\services\reports.py:24: return hashlib.sha256(salt + ip.encode("utf-8")).hexdigest()
+  app\services\reports.py:38: """Returns (allowed, reason_if_denied), enforcing both IP and account limits."""
+  app\services\reports.py:61: """True if the same body was submitted by the same IP within DUPLICATE_WINDOW."""
+  app\services\reports.py:82: real_ip = request.headers.get("x-real-ip")
+  app\services\suggestions.py:46: return hashlib.sha256(salt + ip.encode("utf-8")).hexdigest()
+
+======================================================================
+3. WHAT THE EXISTING TRUST PAGES ALREADY SAY
+======================================================================
+First two headings of each, so the Phase 9 writing can link to what
+exists instead of repeating it.
+
+-- legal/privacy.html (222 lines)
+   The short version
+   1. Browsing Radar
+   2. What we hold, and why
+   3. Cookies
+   4. When you ask us to check a URL
+   5. Services that see your browser
+   6. How long we keep things
+   7. Your choices and rights
+
+-- legal/terms.html (188 lines)
+   1. What Radar is
+   2. No guarantee of legitimacy
+   3. Information is provided as it is
+   4. What the automated checks mean
+   5. Community reports are experiences, not findings
+   6. Using Radar responsibly
+   7. What you send us
+   8. Unlawful use
+
+-- legal/dispute.html (95 lines)
+   Send a request for review
+   If you run a platform we list
+   If you want to correct a report about your experience
+   If an automated check is simply wrong
+   What we will not do
+   If we have your personal information
+
+-- about.html (200 lines)
+   About Radar
+   What Radar is
+   How Radar works
+   What’s new at Radar
+   Coming soon
+   Trust, safety and contact
+
+end of report

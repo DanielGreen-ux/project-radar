@@ -1,0 +1,291 @@
+Radar: probe for the mobile menu and the Phase 9 writing
+repo: C:\Users\USER\radar-win
+python: 3.12.10
+
+======================================================================
+1. ALL ROUTES (95)
+======================================================================
+  GET    /about                                       -> about  [about.py]
+  GET    /account/profile/avatar                      -> avatar_page  [account_avatar.py]
+  POST   /account/profile/avatar                      -> avatar_upload  [account_avatar.py]
+  POST   UPLOAD_PATH + '/remove'                      -> avatar_remove  [account_avatar.py]
+  GET    /avatar-image/{token}                        -> avatar_image  [account_avatar.py]
+  GET    /register                                    -> register_page  [accounts.py]
+  POST   /register                                    -> register_submit  [accounts.py]
+  GET    /login                                       -> login_page  [accounts.py]
+  POST   /login                                       -> login_submit  [accounts.py]
+  POST   /logout                                      -> logout  [accounts.py]
+  GET                                                 -> account_page  [accounts.py]
+  POST   /profile/display-name                        -> update_display_name  [accounts.py]
+  POST   /profile/change-password                     -> change_password  [accounts.py]
+  POST   /profile/change-email                        -> request_email_change  [accounts.py]
+  POST   /profile/send-verification                   -> send_verification  [accounts.py]
+  GET    /email-action                                -> email_action_page  [accounts.py]
+  POST   /email-action                                -> email_action_submit  [accounts.py]
+  GET    /forgot-password                             -> forgot_password_page  [accounts.py]
+  POST   /forgot-password                             -> forgot_password_submit  [accounts.py]
+  GET    /reset-password                              -> reset_password_page  [accounts.py]
+  POST   /reset-password                              -> reset_password_submit  [accounts.py]
+  GET    /profile                                     -> profile_page  [accounts.py]
+  GET    /settings                                    -> settings_page  [accounts.py]
+  GET    /login                                       -> login_page  [admin.py]
+  POST   /login                                       -> login_submit  [admin.py]
+  GET    /logout                                      -> logout  [admin.py]
+  GET    /                                            -> dashboard  [admin.py]
+  GET    /reports                                     -> reports_list  [admin.py]
+  POST   /reports/{report_id}/approve                 -> approve_report  [admin.py]
+  POST   /reports/{report_id}/reject                  -> reject_report  [admin.py]
+  POST   /reports/{report_id}/flags/review            -> review_report_flags  [admin.py]
+  POST   /reports/{report_id}/remove                  -> remove_report  [admin.py]
+  GET    /opportunities                               -> opportunities_list  [admin.py]
+  GET    /opportunities/new                           -> opportunity_new_page  [admin.py]
+  POST   /opportunities/new                           -> opportunity_new_submit  [admin.py]
+  GET    /opportunities/{opp_id}/edit                 -> opportunity_edit_page  [admin.py]
+  POST   /opportunities/{opp_id}/edit                 -> opportunity_edit_submit  [admin.py]
+  POST   /opportunities/{opp_id}/status               -> opportunity_status_change  [admin.py]
+  POST   /opportunities/{opp_id}/delete               -> opportunity_delete  [admin.py]
+  GET    /submissions                                 -> submissions_list  [admin.py]
+  POST   /submissions/{submission_id}/update          -> submission_update  [admin.py]
+  GET    /tool-suggestions                            -> tool_suggestions_list  [admin.py]
+  POST   /tool-suggestions/{suggestion_id}/update     -> tool_suggestion_update  [admin.py]
+  GET    /submissions/attachments/{attachment_id}/preview -> submission_attachment_preview  [admin.py]
+  POST   /submissions/attachments/{attachment_id}/review -> submission_attachment_review  [admin.py]
+  GET    /users                                       -> users_list  [admin.py]
+  POST   /users/{user_id}/toggle                      -> user_toggle  [admin.py]
+  GET                                                 -> discovery_dashboard  [admin_discovery.py]
+  POST   /policy                                      -> save_policy_confirmation  [admin_discovery.py]
+  POST   /terms-review                                -> record_terms_review  [admin_discovery.py]
+  POST   /source-switch                               -> set_source_switch  [admin_discovery.py]
+  POST   /global-switch                               -> set_global_switch  [admin_discovery.py]
+  POST   /circuit-reset                               -> reset_source_circuit  [admin_discovery.py]
+  POST   /run                                         -> queue_discovery_run_request  [admin_discovery.py]
+  POST   /runs/{run_id}/cancel                        -> cancel_discovery_run_request  [admin_discovery.py]
+  POST   /candidates/{candidate_id}/draft             -> create_candidate_draft  [admin_discovery.py]
+  POST   /candidates/{candidate_id}/reject            -> reject_discovery_candidate  [admin_discovery.py]
+  POST   /candidates/{candidate_id}/draft-update-reviewed -> acknowledge_private_draft_update  [admin_discovery.py]
+  POST   /candidates/{candidate_id}/re-review         -> re_review_discovery_candidate  [admin_discovery.py]
+  POST   /retention/apply                             -> apply_discovery_retention  [admin_discovery.py]
+  GET    /fetch-review/schedule                       -> fetch_schedule_page  [admin_fetch_schedule.py]
+  POST   /fetch-review/schedule                       -> save_fetch_schedule  [admin_fetch_schedule.py]
+  GET    /fetch-review                                -> intake_review_queue  [admin_intake.py]
+  POST   /fetch-review/{candidate_id}/create-draft    -> create_intake_draft  [admin_intake.py]
+  POST   /fetch-review/{candidate_id}/approve         -> approve_intake_candidate  [admin_intake.py]
+  POST   /fetch-review/{candidate_id}/decision        -> decide_intake_candidate  [admin_intake.py]
+  POST   /fetch-review/fetch                          -> fetch_web3career_now  [admin_intake.py]
+  GET    /report-vote-integrity                       -> report_vote_integrity_page  [admin_vote_integrity.py]
+  POST   /report-vote-integrity/users/{user_id}/suppress -> suppress_report_vote_account  [admin_vote_integrity.py]
+  POST   /report-vote-integrity/users/{user_id}/restore -> restore_report_vote_account  [admin_vote_integrity.py]
+  GET    /checker                                     -> checker_page  [checker.py]
+  POST   /api/checker                                 -> run_checker  [checker.py]
+  GET    /community                                   -> community_page  [community.py]
+  GET    /community/reports                           -> community_reports_archive  [community.py]
+  POST   /dev-fixtures/web3career                     -> stage_web3career_fixture  [dev_fixtures.py]
+  GET    /feedback                                    -> feedback_form  [feedback.py]
+  POST   /feedback                                    -> feedback_submit  [feedback.py]
+  GET    /feedback/sent                               -> feedback_sent  [feedback.py]
+  GET    /terms                                       -> terms  [legal.py]
+  GET    /privacy                                     -> privacy  [legal.py]
+  GET    /dispute                                     -> dispute  [legal.py]
+  GET    /media/{attachment_id}                       -> submission_image  [media.py]
+  GET                                                 -> list_opportunities  [opportunities.py]
+  GET    /{slug}                                      -> opportunity_detail  [opportunities.py]
+  GET    /{slug}/reports                              -> opportunity_reports  [opportunities.py]
+  POST                                                -> submit_report  [reports.py]
+  POST   /{report_id}/flag                            -> submit_report_flag  [reports.py]
+  POST   /{report_id}/vote                            -> vote_on_community_report  [reports.py]
+  GET    /saved                                       -> saved_page  [saved.py]
+  POST   /saved/{opportunity_id}                      -> toggle_saved  [saved.py]
+  GET    /robots.txt                                  -> robots  [seo.py]
+  GET    /sitemap.xml                                 -> sitemap  [seo.py]
+  GET    /tools                                       -> tools_page  [tools.py]
+  GET    /tools/{slug}                                -> tool_detail  [tools.py]
+  POST   /api/tool-suggestions                        -> submit_suggestion  [tools.py]
+
+======================================================================
+2. MENU SURFACES
+======================================================================
+base.html: 507 lines
+  radar- classes present:
+    radar-account-btn  x10
+    radar-account-wrap  x2
+    radar-avatar  x7
+    radar-avatar-img  x2
+    radar-caret  x2
+    radar-drawer-arrow  x9
+    radar-drawer-bar  x2
+    radar-drawer-body  x2
+    radar-drawer-brand  x3
+    radar-drawer-close  x3
+    radar-drawer-dot  x2
+    radar-drawer-group  x5
+    radar-drawer-grow  x9
+    radar-drawer-item  x11
+    radar-menu-glyph  x5
+    radar-menu-panel  x4
+    radar-sheet  x19
+    radar-sheet-email  x2
+    radar-sheet-item  x7
+    radar-sheet-name  x2
+    radar-sheet-sep  x2
+    radar-sheet-who  x2
+  account menu panel: line 234
+  tab bar / bottom nav: absent
+  mobile menu button: absent
+  hamburger markup: line 229
+  lines mentioning menu/nav/sheet/tab:
+    40: <link rel="stylesheet" href="/static/css/app.css" />
+    42: /* Mobile menu. Scoped to the small-screen breakpoint so the desktop header
+    46: .radar-menu-panel {
+    53: .radar-menu-panel[data-open="true"] {
+    58: .radar-menu-glyph { display: none; line-height: 0; }
+    59: #mobile-menu-toggle[data-open="false"] .radar-menu-glyph[data-glyph="open"],
+    60: #mobile-menu-toggle[data-open="true"] .radar-menu-glyph[data-glyph="close"] {
+    65: .radar-menu-panel { transition: none; }
+    67: /* ---- Account menu -------------------------------------------- */
+    70: rebuilt. These live in the same inline block as the menu rules. */
+    108: .radar-sheet {
+    115: .radar-sheet[data-open="true"] { display: block; }
+    116: .radar-sheet-who { padding: .8125rem .875rem .6875rem; border-bottom: 1px solid #1c2b26; }
+    117: .radar-sheet-name { font-weight: 600; color: #e5f2ec; font-size: .875rem; }
+    118: .radar-sheet-email {
+    122: .radar-sheet-item {
+    128: .radar-sheet-item:hover { background: rgba(34, 197, 94, .08); }
+    129: .radar-sheet-sep { height: 1px; background: #1c2b26; }
+    130: .radar-sheet-item.is-danger { color: #ff6b6b; }
+    134: #mobile-menu-panel {
+    139: #mobile-menu-panel[data-open="true"] { display: flex; }
+    183: /* ---- Avatar menu also on desktop ----------------------------- */
+    185: .radar-sheet { right: -.5rem; }
+    191: rel="stylesheet"
+    209: <nav class="max-w-7xl mx-auto flex items-center justify-between px-4 sm:px-6 py-4">
+    228: <button id="account-menu-toggle" type="button" data-open="false"
+    229: aria-expanded="false" aria-controls="account-menu-panel"
+    230: aria-label="Open account menu" class="radar-account-btn">
+    234: <div id="account-menu-panel" class="radar-sheet" data-open="false">
+    235: <div class="radar-sheet-who">
+    236: <div class="radar-sheet-name">{{ current_user.display_name or "Your account" }}</div>
+    238: <div class="radar-sheet-email" title="{{ current_user.email }}">{{ current_user.email }}</div>
+    241: <a class="radar-sheet-item" href="/account/profile" {% if request.url.path == "/account/profile" %}aria-curren
+    242: <a class="radar-sheet-item" href="/account/settings" {% if request.url.path == "/account/settings" %}aria-curr
+    243: <a class="radar-sheet-item" href="/saved" {% if request.url.path == "/saved" %}aria-current="page"{% endif %}>
+    244: <div class="radar-sheet-sep" aria-hidden="true"></div>
+    248: <button type="submit" class="radar-sheet-item is-danger">Sign out</button>
+    256: bottom bar is the main navigation; this menu is the one thing that
+    258: <button id="mobile-menu-toggle" type="button" data-open="false"
+    259: aria-expanded="false" aria-controls="mobile-menu-panel" aria-label="Open menu"
+    261: <span class="radar-menu-glyph" data-glyph="open" aria-hidden="true">
+
+======================================================================
+3. WHAT THE CHECKER INSPECTS
+======================================================================
+--- app\routes\checker.py (97 lines)
+  def check_rate_limit  
+  class CheckerRequest
+  def checker_page  
+  def run_checker  
+  strings mentioning what is inspected:
+
+======================================================================
+4. PERSONAL DATA IN THE MODELS
+======================================================================
+--- admin_user.py
+  last_login_at: Optional[datetime] = Field(default=None, sa_column=Column(TZ_DATETIME, nullable=True))
+--- community_report.py
+  ip_hash: Optional[str] = None    # Hashed, never the raw IP
+  user_agent: Optional[str] = None
+--- community_report_flag.py
+  ip_hash: Optional[str] = Field(default=None, max_length=128, index=True)
+  user_agent: Optional[str] = Field(default=None, max_length=500)
+--- submission.py
+  ip_hash: Optional[str] = Field(default=None, index=True)
+  user_agent: Optional[str] = Field(default=None, max_length=500)
+--- tool_suggestion.py
+  ip_hash: Optional[str] = Field(default=None, index=True)
+  user_agent: Optional[str] = Field(default=None, max_length=500)
+--- user.py
+  email_verified_at: Optional[datetime] = Field(
+  session_version: int = Field(default=0, nullable=False)
+  last_login_at: Optional[datetime] = Field(
+
+======================================================================
+5. MODERATION AND DISPUTE SHAPE
+======================================================================
+--- community_report.py
+  class CommunityReport(SQLModel, table=True):
+  id: Optional[int] = Field(default=None, primary_key=True)
+  opportunity_id: int = Field(foreign_key="opportunities.id", index=True)
+  user_id: Optional[int] = Field(
+  display_name: Optional[str] = Field(default=None, max_length=40)
+  avatar_image_key: Optional[str] = Field(default=None, max_length=200)
+  avatar_mark: Optional[int] = Field(default=None, sa_column=Column(Integer, nullable=True))
+  avatar_colour: Optional[int] = Field(default=None, sa_column=Column(Integer, nullable=True))
+  report_type: ReportType = Field(
+  body: str
+  moderation_state: ReportModeration = Field(
+  moderator_note: Optional[str] = None
+  ip_hash: Optional[str] = None    # Hashed, never the raw IP
+  user_agent: Optional[str] = None
+  created_at: datetime = Field(default_factory=utcnow, sa_column=Column(TZ_DATETIME, nullable=False, index=True)
+  updated_at: datetime = Field(default_factory=utcnow, sa_column=Column(TZ_DATETIME, nullable=False))
+  opportunity: Optional["Opportunity"] = Relationship(back_populates="reports")
+--- community_report_flag.py
+  class CommunityReportFlag(SQLModel, table=True):
+  id: Optional[int] = Field(default=None, primary_key=True)
+  report_id: int = Field(
+  user_id: Optional[int] = Field(
+  reason: str = Field(max_length=40)
+  details: Optional[str] = Field(default=None, max_length=1000)
+  ip_hash: Optional[str] = Field(default=None, max_length=128, index=True)
+  user_agent: Optional[str] = Field(default=None, max_length=500)
+  reviewed_at: Optional[datetime] = Field(
+  reviewed_by: Optional[str] = Field(default=None, max_length=100)
+  review_note: Optional[str] = None
+  created_at: datetime = Field(
+--- community_report_vote.py
+  class CommunityReportVote(SQLModel, table=True):
+  user_id: int = Field(
+  report_id: int = Field(
+  created_at: datetime = Field(
+  class CommunityReportVoteSuppression(SQLModel, table=True):
+  user_id: int = Field(
+  suppressed_at: datetime = Field(
+--- moderation_audit_event.py
+  class ModerationAuditEvent(SQLModel, table=True):
+  id: Optional[int] = Field(default=None, primary_key=True)
+  subject_type: str = Field(max_length=40)
+  subject_id: int
+  previous_status: Optional[str] = Field(default=None, max_length=32)
+  new_status: str = Field(max_length=32)
+  reason: Optional[str] = Field(default=None, sa_column=Column(Text, nullable=True))
+  actor: str = Field(sa_column=Column(Text, nullable=False))
+  subject_text_snapshot: str = Field(sa_column=Column(Text, nullable=False))
+  created_at: datetime = Field(
+--- status values found
+  admin.py: approved
+  admin.py: flagged
+  admin.py: needs_verification
+  admin.py: pending
+  admin.py: rejected
+  admin_discovery.py: pending
+  admin_discovery.py: rejected
+  opportunities.py: approved
+  opportunities.py: needs_verification
+  reports.py: pending
+  tools.py: pending
+
+======================================================================
+6. EXISTING TRUST AND EXPLANATORY PAGES
+======================================================================
+--- templates that look like trust pages
+  app\templates\about.html  (11768 bytes)
+  app\templates\legal\dispute.html  (5721 bytes)
+  app\templates\legal\privacy.html  (18209 bytes)
+  app\templates\legal\terms.html  (11049 bytes)
+--- routes serving them
+  GET /about -> about  [about.py]
+  POST /terms-review -> record_terms_review  [admin_discovery.py]
+  GET /terms -> terms  [legal.py]
+  GET /privacy -> privacy  [legal.py]
+  GET /dispute -> dispute  [legal.py]
+
+end of report

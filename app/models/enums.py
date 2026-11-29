@@ -49,6 +49,20 @@ class ReportModeration(str, Enum):
     REMOVED = "removed"
 
 
+class DiscussionModeration(str, Enum):
+    PENDING = "pending"
+    APPROVED = "approved"
+    REJECTED = "rejected"
+    REMOVED = "removed"
+
+
+class DiscussionModeration(str, Enum):
+    PENDING = "pending"
+    APPROVED = "approved"
+    REJECTED = "rejected"
+    REMOVED = "removed"
+
+
 class ModerationSubjectType(str, Enum):
     COMMUNITY_REPORT = "community_report"
     PLATFORM_CORRECTION_REQUEST = "platform_correction_request"

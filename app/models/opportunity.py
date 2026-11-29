@@ -7,6 +7,8 @@ from app.models.types import TZ_DATETIME, utcnow
 from app.models.enums import OpportunityStatus, VerificationStatus
 
 if TYPE_CHECKING:
+    from app.models.discussion_post import DiscussionPost
+    from app.models.discussion_post import DiscussionPost
     from app.models.category import Category
     from app.models.risk_indicator import RiskIndicator
     from app.models.source import Source
@@ -76,6 +78,14 @@ class Opportunity(SQLModel, table=True):
         sa_relationship_kwargs={"cascade": "all, delete-orphan"},
     )
     reports: List["CommunityReport"] = Relationship(
+        back_populates="opportunity",
+        sa_relationship_kwargs={"cascade": "all, delete-orphan"},
+    )
+    discussion_posts: List["DiscussionPost"] = Relationship(
+        back_populates="opportunity",
+        sa_relationship_kwargs={"cascade": "all, delete-orphan"},
+    )
+    discussion_posts: List["DiscussionPost"] = Relationship(
         back_populates="opportunity",
         sa_relationship_kwargs={"cascade": "all, delete-orphan"},
     )

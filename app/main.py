@@ -46,6 +46,7 @@ from app.routes import legal as legal_routes
 from app.routes import feedback as feedback_routes
 from app.routes import media as media_routes
 from app.routes import about as about_routes
+from app.routes.discussions import router as discussions_router
 
 logger = logging.getLogger(__name__)
 
@@ -207,6 +208,7 @@ app.include_router(account_avatar_routes.router)
 app.include_router(community_routes.router)
 app.include_router(legal_routes.router)
 app.include_router(feedback_routes.router)
+app.include_router(discussions_router)
 
 # Reuse status meta from opportunities route
 STATUS_META = opportunities_routes.STATUS_META

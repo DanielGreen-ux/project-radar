@@ -78,3 +78,4 @@ __all__ = [
     "OpportunityIntakeCandidate",
 ]
 from app.models.saved_opportunity import SavedOpportunity
+from app.models.discussion_post import DiscussionPost  # noqa: E402,F401  registers the table with SQLModel

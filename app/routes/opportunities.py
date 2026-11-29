@@ -207,6 +207,7 @@ async def opportunity_detail(
             selectinload(Opportunity.risk_indicators),
             selectinload(Opportunity.sources),
             selectinload(Opportunity.reports),
+            selectinload(Opportunity.discussion_posts),
             selectinload(Opportunity.analysis_runs),
         )
         .where(Opportunity.slug == slug)
@@ -250,6 +251,15 @@ async def opportunity_detail(
     total_approved = len(approved_reports)
     approved_reports = approved_reports[:3]
 
+    # Same rule as reports: nothing public until a moderator approves it.
+    discussion_posts = [
+        p for p in opportunity.discussion_posts
+        if p.moderation_state.value == "approved"
+    ]
+    discussion_posts.sort(key=lambda p: (p.created_at, p.id or 0), reverse=True)
+    total_discussions = len(discussion_posts)
+    discussion_posts = discussion_posts[:10]
+
     # Sort risk indicators by severity (high first)
     severity_order = {"high": 0, "medium": 1, "low": 2, "info": 3}
     sorted_risks = sorted(
@@ -290,6 +300,8 @@ async def opportunity_detail(
             "opp": opportunity,
             "status_meta": STATUS_META,
             "approved_reports": approved_reports,
+            "discussion_posts": discussion_posts,
+            "total_discussions": total_discussions,
             "total_approved": total_approved,
             "report_type_labels": REPORT_TYPE_LABELS,
             "report_type_options": REPORT_TYPE_OPTIONS,

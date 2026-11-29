@@ -21,6 +21,12 @@ class Settings(BaseSettings):
     # Separate, default-off gate for the positive-only community helpful-vote feature.
     # Voting is unavailable unless ordinary accounts are also enabled.
     community_votes_enabled: bool = False
+    # Discussion posts on each opportunity. Switch off to pause the
+    # surface entirely while a thread is dealt with by hand.
+    discussions_enabled: bool = True
+    # Discussion posts on each opportunity. Switch off to pause the
+    # surface entirely while a thread is dealt with by hand.
+    discussions_enabled: bool = True
 
     # Phase 6 one-source discovery pilot. Both the environment kill switch and
     # the database control row must be enabled; the collector never falls back

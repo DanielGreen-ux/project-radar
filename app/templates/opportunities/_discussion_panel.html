@@ -1,0 +1,133 @@
+{# Discussion tab. Attached to one opportunity, reviewed before it appears. #}
+<div role="tabpanel" id="panel-discussion" data-panel="discussion" class="hidden">
+    <div class="flex flex-wrap justify-between items-start gap-3 mb-3">
+        <div>
+            <h2 class="text-lg font-semibold">Discussion ({{ total_discussions }})</h2>
+            <p class="text-xs text-radar-muted mt-1">
+                Questions and updates about this listing, from people who are signed in.
+                Reviewed before they appear. Not checked by Radar.
+            </p>
+        </div>
+        {% if not settings.discussions_enabled %}
+            <p class="text-xs text-radar-muted">Discussion is paused right now.</p>
+        {% elif current_user %}
+            <button type="button" id="open-discussion-form"
+                    class="inline-flex min-h-[44px] items-center text-xs text-radar-accent hover:underline">
+                + Ask or add something
+            </button>
+        {% elif settings.accounts_enabled %}
+            <a href="/account/login?next={{ (request.url.path ~ '#discussion') | urlencode }}"
+               class="inline-flex min-h-[44px] items-center text-xs text-radar-accent hover:underline">
+                Sign in to join the discussion
+            </a>
+        {% else %}
+            <p class="text-xs text-radar-muted">Discussion is unavailable while accounts are off.</p>
+        {% endif %}
+    </div>
+
+    {% if discussion_posts %}
+        <div class="space-y-3">
+            {% for post in discussion_posts %}
+                <article class="border border-radar-border rounded-lg p-4 bg-radar-panel">
+                    <div class="flex items-baseline gap-2 mb-1">
+                        <span class="text-xs text-radar-text font-medium">{{ post.display_name or "Anonymous" }}</span>
+                        <span class="text-xs text-radar-muted">· {{ post.created_at.strftime("%b %d, %Y") }}</span>
+                    </div>
+                    <p class="text-sm text-radar-text whitespace-pre-line">{{ post.body }}</p>
+                </article>
+            {% endfor %}
+        </div>
+    {% else %}
+        <p class="text-sm text-radar-muted">
+            Nothing here yet. If you have used this platform, a question or an update
+            is useful to the next person — is it still open, did payment arrive, were
+            there fees nobody mentioned.
+        </p>
+    {% endif %}
+
+    {% if current_user and settings.discussions_enabled %}
+        <form id="discussion-form" class="hidden mt-4 border border-radar-border rounded-lg p-4 bg-radar-panel"
+              data-opportunity-id="{{ opp.id }}">
+            <label for="discussion-body" class="block text-sm font-medium mb-2">Your question or update</label>
+            <textarea id="discussion-body" name="body" rows="4" maxlength="2000" required
+                      class="w-full rounded-md border border-radar-border bg-radar-bg px-3 py-2 text-sm"
+                      placeholder="Is this still open? Has anyone been paid? Were there fees you did not expect?"></textarea>
+            <input type="text" name="website" tabindex="-1" autocomplete="off"
+                   class="hidden" aria-hidden="true" />
+            <div class="flex items-center gap-3 mt-3">
+                <button type="submit"
+                        class="inline-flex min-h-[44px] items-center rounded-md bg-radar-accent px-4 font-medium text-black hover:bg-radar-accentSoft">
+                    Post
+                </button>
+                <button type="button" id="close-discussion-form"
+                        class="inline-flex min-h-[44px] items-center px-2 text-sm text-radar-muted hover:text-radar-text">
+                    Cancel
+                </button>
+            </div>
+            <p id="discussion-status" role="status" aria-live="polite" class="mt-2 text-sm text-radar-muted"></p>
+            <p class="mt-2 text-xs text-radar-muted">
+                Posts are reviewed before they appear. Don't include personal details,
+                contact information or anything about someone else.
+            </p>
+        </form>
+    {% endif %}
+</div>
+
+{% if current_user and settings.discussions_enabled %}
+<script>
+(function () {
+    var form = document.getElementById('discussion-form');
+    if (!form) { return; }
+    var openBtn = document.getElementById('open-discussion-form');
+    var closeBtn = document.getElementById('close-discussion-form');
+    var status = document.getElementById('discussion-status');
+    var textarea = document.getElementById('discussion-body');
+
+    if (openBtn) {
+        openBtn.addEventListener('click', function () {
+            form.classList.remove('hidden');
+            if (textarea) { textarea.focus(); }
+        });
+    }
+    if (closeBtn) {
+        closeBtn.addEventListener('click', function () {
+            form.classList.add('hidden');
+            if (status) { status.textContent = ''; }
+        });
+    }
+
+    form.addEventListener('submit', async function (event) {
+        event.preventDefault();
+        var meta = document.querySelector('meta[name="csrf-token"]');
+        var button = form.querySelector('button[type="submit"]');
+        if (button) { button.disabled = true; }
+        if (status) { status.textContent = 'Posting...'; }
+        try {
+            var response = await fetch('/api/discussions', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-Token': meta ? meta.content : ''
+                },
+                body: JSON.stringify({
+                    opportunity_id: Number(form.dataset.opportunityId),
+                    body: textarea.value,
+                    website: form.querySelector('[name="website"]').value
+                })
+            });
+            var data = await response.json().catch(function () { return {}; });
+            if (!response.ok) {
+                throw new Error(data.detail || 'That did not go through.');
+            }
+            form.reset();
+            form.classList.add('hidden');
+            if (status) { status.textContent = data.message || 'Thanks. This will appear once reviewed.'; }
+        } catch (error) {
+            if (status) { status.textContent = error.message; }
+        } finally {
+            if (button) { button.disabled = false; }
+        }
+    });
+})();
+</script>
+{% endif %}

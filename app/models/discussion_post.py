@@ -43,7 +43,17 @@ class DiscussionPost(SQLModel, table=True):
 
     moderation_state: DiscussionModeration = Field(
         default=DiscussionModeration.PENDING,
-        sa_column=Column(SAEnum(DiscussionModeration), index=True),
+        sa_column=Column(
+            SAEnum(
+                DiscussionModeration,
+                # The type in Postgres was created from the VALUES
+                # (pending/approved/...), but Enum binds NAMES by default
+                # (PENDING/APPROVED). Without this every insert and every
+                # filtered read fails with InvalidTextRepresentationError.
+                values_callable=lambda enum_cls: [m.value for m in enum_cls],
+            ),
+            index=True,
+        ),
     )
     moderator_note: Optional[str] = None
 

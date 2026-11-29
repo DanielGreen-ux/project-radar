@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block title %}How Radar works{% endblock %}
+{% block content %}
+<section class="max-w-3xl mx-auto pb-24">
+    <header class="mb-8">
+        <h1 class="text-3xl font-bold mb-2">How Radar works</h1>
+        <p class="text-sm text-radar-muted">What we check, what we don't, and what none of it proves.</p>
+        <p class="mt-2 text-xs text-radar-dim">Last updated 21 October 2026</p>
+    </header>
+
+    <div class="rounded-xl border border-radar-border bg-radar-panel p-5 mb-8">
+        <h2 class="text-base font-semibold mb-3">In 30 seconds</h2>
+        <ul class="space-y-2 text-sm">
+            <li>Radar shows what it observed about a link, and why it might matter.</li>
+            <li>It cannot tell you a platform is safe. No automated check can.</li>
+            <li>A person on the Radar team reviews every listing and every moderation decision. Listed does not mean endorsed.</li>
+        </ul>
+    </div>
+
+    <nav aria-label="Contents" class="rounded-xl border border-radar-border bg-radar-panel p-5 mb-8">
+        <p class="text-xs uppercase tracking-wider text-radar-dim mb-2">On this page</p>
+        <ol class="list-decimal pl-5 space-y-1 text-sm">
+            <li><a class="text-radar-accentSoft hover:underline" href="#checking-a-link">What happens when you check a link</a></li>
+            <li><a class="text-radar-accentSoft hover:underline" href="#limits">What it can't tell you</a></li>
+            <li><a class="text-radar-accentSoft hover:underline" href="#approval">What approval means</a></li>
+            <li><a class="text-radar-accentSoft hover:underline" href="#reports">How community reports are moderated</a></li>
+            <li><a class="text-radar-accentSoft hover:underline" href="#corrections">If something is wrong</a></li>
+            <li><a class="text-radar-accentSoft hover:underline" href="#what-we-keep">What we keep</a></li>
+            <li><a class="text-radar-accentSoft hover:underline" href="#words">Words used here</a></li>
+        </ol>
+    </nav>
+
+    <h2 id="checking-a-link" class="text-xl font-semibold mb-3">What happens when you check a link</h2>
+    <p class="mb-3">Radar reads the address first, without contacting anything. It looks at the shape of it: a raw IP address instead of a name, characters chosen to imitate another brand, extra subdomain levels, and top-level domains worth a second look.</p>
+    <p class="mb-3">If the address isn't one Radar refuses to contact, it fetches the page once. That fetch follows redirects up to a fixed limit. Along the way Radar records whether the site uses HTTPS, where each redirect led, whether a redirect drops from HTTPS back to HTTP, whether it ends up on a different domain, and what status the server returned.</p>
+    <p class="mb-3">It asks a public domain registry when the domain was registered, and reports it if the domain is under 30 days old or under 180 days old. It also looks at the site's certificate: whether the certificate is valid, and when it expires.</p>
+    <p class="mb-3">Then it reads the page it received, within size limits, and notes a few phrase patterns: deposit and activation-fee wording, guaranteed-profit claims, and pressure phrases like &ldquo;limited slots&rdquo; or &ldquo;act fast&rdquo;. It notes whether the page has a title and a heading at all.</p>
+    <p class="mb-8">Each finding is shown as an indicator: what was observed, and why it might matter. Radar shows those indicators and no overall score, because a single number would hide the reasons behind it.</p>
+
+    <h2 id="limits" class="text-xl font-semibold mb-3">What it can't tell you</h2>
+    <p class="mb-3">An indicator is a fact about a page. It is not a conclusion about a company.</p>
+    <div class="rounded-lg border border-radar-border bg-radar-panel p-4 mb-4" style="border-left:3px solid #E0B866;">
+        <p class="font-semibold mb-1">None of these, on its own, means a platform is a scam.</p>
+        <p class="text-sm text-radar-muted">No combination of absent indicators means a platform is safe either. Radar has no way to establish that.</p>
+    </div>
+    <ul class="list-disc pl-5 space-y-3 mb-4">
+        <li><strong>A newly registered domain is not a bad domain.</strong> It is a new one. Most new domains are ordinary.</li>
+        <li><strong>A site without HTTPS isn't proof of fraud.</strong> It does mean what you type isn't encrypted on its way to the site, so don't enter passwords or payment details on a page like that.</li>
+        <li><strong>Wording checks use fixed phrase lists.</strong> They miss paraphrases, and they flag honest promotions that happen to use the same words.</li>
+        <li><strong>Radar reads one page, once.</strong> It doesn't register, log in, deposit or try to withdraw. The part that usually goes wrong happens inside an account Radar never sees.</li>
+        <li><strong>Radar doesn't check who owns a domain,</strong> whether an operator is licensed, or whether anyone has ever been paid.</li>
+        <li><strong>Unknown is recorded as unknown.</strong> If the registry can't answer or the page can't be fetched, Radar says it couldn't tell. It doesn't treat a gap as a pass.</li>
+    </ul>
+    <p class="mb-8 text-sm text-radar-muted">The Terms of Use section <a class="text-radar-accentSoft hover:underline" href="/terms#what-the-automated-checks-mean">What the automated checks mean</a> covers the same ground.</p>
+
+    <h2 id="approval" class="text-xl font-semibold mb-3">What approval means</h2>
+    <p class="mb-3">Publication means someone on the Radar team read the listing and it met an editorial standard: the source was recorded, the description matched what the source said, and the link policy was applied.</p>
+    <p class="mb-3">Nothing reaches the site on a machine's decision alone. Discovered candidates wait for review, and a human decides each one.</p>
+    <p class="mb-3">Approval is not a recommendation. It doesn't mean Radar has deposited money, held an account or been paid. Where Radar found something worth noting, the listing says so; where Radar couldn't tell, it says that too.</p>
+    <p class="mb-8 text-sm text-radar-muted">Listings get corrected and removed after publication when they're wrong. The Terms section <a class="text-radar-accentSoft hover:underline" href="/terms#no-guarantee-of-legitimacy">No guarantee of legitimacy</a> is the promise being made here, and it's deliberately narrow.</p>
+
+    <h2 id="reports" class="text-xl font-semibold mb-3">How community reports are moderated</h2>
+    <p class="mb-3">A community report is one person's experience. It isn't a finding by Radar, and it's published as an experience, next to the reason the person gave.</p>
+    <p class="mb-3">Reports and flags are rate limited per account and per network address. A report repeating the same text from the same address within 24 hours is held as a duplicate. That catches some bulk submissions. It can't catch a determined one.</p>
+    <p class="mb-3">Any report can be flagged, with a reason. A person reviews flags, not a rule. A moderator can hide or remove a report, and must record why.</p>
+    <p class="mb-3">Every moderation decision is written to an audit record: what changed, who changed it, when, and why. The record holds a snapshot of the text as it was at that moment, so a removal leaves an account of what was removed.</p>
+    <p class="mb-8 text-sm text-radar-muted">The Terms section <a class="text-radar-accentSoft hover:underline" href="/terms#community-reports-are-experiences-not-findings">Community reports are experiences, not findings</a> makes the same point from the reader's side.</p>
+
+    <h2 id="corrections" class="text-xl font-semibold mb-3">If something is wrong</h2>
+    <p class="mb-3">Use the <a class="text-radar-accentSoft hover:underline" href="/dispute">Corrections &amp; disputes</a> page, or email <span style="color:#E0B866;">contact@radardiscover.online</span>. Include the link, what's inaccurate, and what you'd like changed. If you run the platform, say so.</p>
+    <p class="mb-3">The Radar team reads it. The outcomes are a correction, an added note, or removal. We aim to reply within 7 days.</p>
+    <p class="mb-3">Corrections are decided on evidence. Who is asking — the operator, a user or a competitor — doesn't change the outcome.</p>
+    <p class="mb-3">A listing isn't removed for being unflattering. It's corrected or removed when it's inaccurate, or when it breaches the policy Radar publishes.</p>
+    <p class="mb-8">If an automated indicator is simply wrong on your site, say which one and why. Content checks look for fixed phrases, so a false positive is a normal thing to report.</p>
+
+    <h2 id="what-we-keep" class="text-xl font-semibold mb-3">What we keep when you check a link</h2>
+    <p class="mb-3"><strong>A check you run isn't saved.</strong> Radar reads the page, shows you what it found, and keeps no record of the result. There's no history to log in to, because nothing is attached to you. If you want to look again, check the link again.</p>
+    <p class="mb-3">One copy is held in memory for about ten minutes, so repeating the same check in one sitting doesn't repeat the registry and certificate lookups. It's discarded when the service restarts, and it isn't written anywhere.</p>
+    <p class="mb-3">Checking a link doesn't need an account, and no identity is attached to a check.</p>
+    <p class="mb-3"><strong>What Radar can't see.</strong> Radar doesn't write server logs, but the hosting providers that run it keep ordinary access logs — the address a request came from, and what was requested. That happens outside Radar's control and is covered by the Privacy page.</p>
+    <p class="mb-3"><strong>Don't paste links that contain passwords, tokens or personal details.</strong> A check sees the address as submitted, even though it isn't saved.</p>
+    <p class="mb-3">Network addresses are used for rate limiting and nothing else. Where Radar stores one it stores a salted hash, never the address: on community reports, flags, submissions and tool suggestions. The point is to slow down bulk use and duplicates, not to identify anyone.</p>
+    <div class="rounded-lg border border-radar-border bg-radar-panel p-4 mb-8">
+        <p class="text-sm text-radar-muted">What's held, for how long, and what you can ask us to remove is on the Privacy page: <a class="text-radar-accentSoft hover:underline" href="/privacy#what-we-hold-and-why">What we hold, and why</a> and <a class="text-radar-accentSoft hover:underline" href="/privacy#how-long-we-keep-things">How long we keep things</a>.</p>
+    </div>
+
+    <h2 id="words" class="text-xl font-semibold mb-3">Words used here</h2>
+    <dl class="space-y-3 mb-8 text-sm">
+        <div><dt class="font-semibold">HTTPS</dt><dd class="text-radar-muted">The padlock version of a web address. It means what you send is encrypted on the way to the site. It says nothing about who runs the site.</dd></div>
+        <div><dt class="font-semibold">Redirect</dt><dd class="text-radar-muted">One web address sending you on to another. Chains of them are normal. Chains that end somewhere unexpected aren't.</dd></div>
+        <div><dt class="font-semibold">Registry</dt><dd class="text-radar-muted">The organisation that records who registered a domain name and when. Radar asks it for the registration date. It doesn't learn who the owner is.</dd></div>
+        <div><dt class="font-semibold">Domain age</dt><dd class="text-radar-muted">How long ago the address was registered. New isn't bad. It just means there's less history.</dd></div>
+    </dl>
+
+    <div class="rounded-lg border border-radar-border bg-radar-panel p-4 mb-6">
+        <p class="text-sm text-radar-muted">If you're under 18, check with a trusted adult before sharing personal details or paying for anything you found here.</p>
+    </div>
+
+    <p class="text-sm text-radar-muted mb-6">Radar is an independent project, run by the Radar team.</p>
+
+    <div class="rounded-xl border border-radar-border bg-radar-panel p-5">
+        <p class="font-semibold mb-2">The one-line version</p>
+        <p class="text-sm text-radar-muted">Radar tells you what it observed and why it might matter. It doesn't tell you whether a platform is safe, because it can't know that — and a site that says otherwise is selling you confidence, not evidence.</p>
+    </div>
+</section>
+{% endblock %}

@@ -40,3 +40,16 @@ async def dispute(request: Request):
         "legal/dispute.html",
         {"request": request, "last_updated": LAST_UPDATED},
     )
+
+
+@router.get("/how-radar-works", response_class=HTMLResponse)
+async def how_radar_works(request: Request):
+    """The explanatory page behind the automated checks.
+
+    Every claim here describes what app/services/analyzer actually does. If the
+    analyzer changes, this page changes with it.
+    """
+    return templates.TemplateResponse(
+        "legal/how_radar_works.html",
+        {"request": request},
+    )

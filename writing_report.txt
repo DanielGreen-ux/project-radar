@@ -1,0 +1,300 @@
+Radar: probe for the Phase 9 explanatory writing
+repo: C:\Users\USER\radar-win
+python: 3.12.10
+
+======================================================================
+1. THE ANALYZER'S FILES
+======================================================================
+
+  --- app/services/analyzer/__init__.py  (0 lines)
+
+  --- app/services/analyzer/cache.py  (46 lines)
+    module: In-memory analysis cache.
+    module: 
+    module: Reduces repeated WHOIS + certificate lookups for the same URL.
+    def get  Return cached result if fresh, else None.
+    def put  Store a result. Evicts expired entries opportunistically.
+    def clear  Test helper.
+
+  --- app/services/analyzer/content.py  (119 lines)
+    def extract_content  
+
+  --- app/services/analyzer/network.py  (279 lines)
+    def _classify_error  Classify an error message into a kind: tls, connect, timeout, blocked, unknown.
+    def _safe_get  GET with SSRF protection, redirect cap, and size cap.
+    def probe_network  
+    def probe_domain  
+
+  --- app/services/analyzer/orchestrator.py  (98 lines)
+    def analyze_url  
+
+  --- app/services/analyzer/redirects.py  (53 lines)
+    module: Redirect analysis — used to display redirect behavior and to flag
+    module: cross-domain redirects as a risk indicator.
+    def _site  Normalize hostname for comparison: lowercase, strip trailing dot, strip www.
+    def redirect_summary  Summarize redirect behavior.
+
+  --- app/services/analyzer/rules.py  (90 lines)
+    def score  Aggregate signal weights into a 0-10 risk score and RiskLevel.
+    def build_assessment  Never says "this is a scam". Always communicates uncertainty.
+
+  --- app/services/analyzer/safe_url.py  (111 lines)
+    module: SSRF protection for the analyzer.
+    module: 
+    module: The analyzer makes HTTP requests to URLs users provide. Without validation,
+    class UnsafeURLError
+    def _is_blocked_ip  Return True if the given IP is in a range that should never be contacted
+    def validate_url  
+
+  --- app/services/analyzer/sanitizer.py  (87 lines)
+    def normalize_url  Return (normalized_url, signals). Never raises for user input.
+
+  --- app/services/analyzer/schemas.py  (73 lines)
+    class Signal
+    class NetworkInfo
+    class DomainInfo
+    class ContentInfo
+    class AnalysisResult
+
+======================================================================
+2. EVERY INDICATOR THE ANALYZER EMITS
+======================================================================
+
+  --- app/services/analyzer/__init__.py
+
+  --- app/services/analyzer/cache.py
+    const CACHE_TTL_SECONDS = 600
+
+  --- app/services/analyzer/content.py
+    line 90: code='aggressive_deposit_language'  label='Aggressive payment language detected'  detail="Page mentions deposits, activation fees, or 'guaranteed profit'."
+    line 99: code='urgency_language'  label='Artificial urgency language'  detail="Page uses pressure phrases like 'limited slots' or 'act fast'."
+    line 108: code='missing_page_metadata'  label='Missing page title and heading'  detail='Legitimate platforms usually have proper titles and headings.'
+    const PAYMENT_KEYWORDS = {'deposit', 'recharge', 'top up', 'top-up', 'minimum deposit', 'activation fee', 'investme
+    const SUSPICIOUS_CTA_KEYWORDS = {'join now', 'limited slots', 'only today', 'act fast', 'first come'}
+    const TECH_PATTERNS = {'WordPress': ['wp-content', 'wp-includes'], 'Shopify': ['cdn\\.shopify\\.com', 'shopify']
+    const SOCIAL_PATTERNS = {'twitter': '(?:twitter\\.com|x\\.com)/[A-Za-z0-9_]+', 'discord': 'discord\\.(?:gg|com)/[A
+
+  --- app/services/analyzer/network.py
+    line 124: code='no_https'  label='No HTTPS'  detail='The site does not use HTTPS, so traffic is unencrypted.'
+    line 133: code='excessive_redirects'  label='Excessive redirects'
+    line 147: code='https_downgrade'  label='HTTPS downgrade during redirect'  detail='Site starts HTTPS but redirects to HTTP.'
+    line 156: code='http_error_status'  detail='Server returned an error status.'
+    line 184: code='blocked_url'  label="This address can't be analyzed"
+    line 193: code='site_unreachable'  label='Site unreachable from Radar'
+    line 263: code='recent_domain_30d'  label='Recently registered domain'
+    line 171: code='cross_domain_redirect'  label='Redirects to a different domain'
+    line 271: code='recent_domain_180d'  label='Newly registered domain'
+    const USER_AGENT = 'Mozilla/5.0 (compatible; RadarBot/0.1; +https://radar.local/bot)'
+
+  --- app/services/analyzer/orchestrator.py
+    line 54: code='blocked_url'  label="This address can't be analyzed"
+
+  --- app/services/analyzer/redirects.py
+
+  --- app/services/analyzer/rules.py
+    const MAX_AGGREGATE_WEIGHT = 15
+    const DISCLAIMERS = ['Automated analysis cannot guarantee whether a platform is legitimate.', 'Results are bas
+
+  --- app/services/analyzer/safe_url.py
+    const BLOCKED_HOSTNAMES = {'localhost', 'metadata', 'metadata.google.internal', 'metadata.google.internal.', 'instan
+    const BLOCKED_SUFFIXES = ('.internal', '.local', '.localhost', '.test', '.example', '.invalid')
+
+  --- app/services/analyzer/sanitizer.py
+    line 49: code='ip_in_url'  label='IP address used in URL'  detail='Legitimate services rarely serve content from raw IPs.'
+    line 59: code='suspicious_tld'
+    line 69: code='excessive_subdomains'  label='Multiple subdomain levels'
+    line 79: code='punycode_domain'  label='Punycode-encoded domain'  detail='May be imitating a well-known brand using lookalike characters.'
+    const SUSPICIOUS_TLDS = {'zip', 'mov', 'xyz', 'top', 'click', 'gq', 'tk', 'ml', 'cf', 'ga', 'work', 'loan', 'downl
+    const IP_URL_PATTERN = re.compile('^https?://\\d{1,3}(\\.\\d{1,3}){3}')
+
+  --- app/services/analyzer/schemas.py
+
+======================================================================
+3. WHAT AN ANALYSIS RUN STORES
+======================================================================
+
+  --- __init__.py
+
+  --- analysis_run.py
+    class AnalysisRun(SQLModel, table=True):
+      id: Optional[int] = Field(default=None, primary_key=True)
+      opportunity_id: Optional[int] = Field(
+      target_url: str = Field(index=True)
+      https_available: Optional[bool] = None
+      redirect_chain: Optional[str] = None       # JSON list as text
+      domain_age_days: Optional[int] = None
+      registrar: Optional[str] = None
+      hosting_country: Optional[str] = None
+      page_title: Optional[str] = None
+      page_description: Optional[str] = None
+      raw_signals: Optional[str] = None          # JSON blob of all detected signals
+      risk_score: Optional[int] = Field(default=None, ge=0, le=10)
+      risk_level: Optional[RiskLevel] = Field(default=None)
+      indicators_count: int = Field(default=0)
+      duration_ms: Optional[int] = None
+      error: Optional[str] = None
+      created_at: datetime = Field(default_factory=utcnow, sa_column=Column(TZ_DATETIME, nullable=False, index=True)
+      opportunity: Optional["Opportunity"] = Relationship(back_populates="analysis_runs")
+      sources: List["Source"] = Relationship(back_populates="analysis_run")
+
+  --- opportunity.py
+
+  --- source.py
+
+======================================================================
+4. RATE LIMITS THAT TOUCH AN IP HASH
+======================================================================
+
+  --- image_store.py
+    image_store.py:199: retries={"max_attempts": 3, "mode": "standard"},
+
+  --- opportunity_intake.py
+    opportunity_intake.py:68: TERMINAL_REVIEW_STATES = {"rejected", "duplicate", "stale", "expired"}
+    opportunity_intake.py:69: DECISION_STATES = {"rejected", "duplicate", "stale", "expired"}
+
+  --- report_flags.py
+    report_flags.py:12: REPORT_FLAG_WINDOW_SECONDS = 60 * 60
+    report_flags.py:13: REPORT_FLAG_MAX_PER_ACCOUNT_PER_WINDOW = 10
+    report_flags.py:14: REPORT_FLAG_MAX_PER_IP_PER_WINDOW = 20
+
+  --- report_votes.py
+    report_votes.py:27: REPORT_VOTE_WINDOW_SECONDS = 60 * 60
+    report_votes.py:32: RATE_BUCKET_LIMIT = 50_000
+    report_votes.py:34: _vote_account_attempts: dict[int, deque[float]] = {}
+    report_votes.py:35: _vote_ip_attempts: dict[str, deque[float]] = {}
+    report_votes.py:79: account_stamps = _recent(_vote_account_attempts, user_id, now)
+    report_votes.py:80: ip_stamps = _recent(_vote_ip_attempts, ip_key, now)
+    report_votes.py:89: and len(_vote_account_attempts) >= RATE_BUCKET_LIMIT
+    report_votes.py:94: and len(_vote_ip_attempts) >= RATE_BUCKET_LIMIT
+    report_votes.py:100: _vote_account_attempts[user_id] = account_stamps
+    report_votes.py:101: _vote_ip_attempts[ip_key] = ip_stamps
+
+  --- reports.py
+    reports.py:13: RATE_LIMIT_WINDOW = timedelta(minutes=5)
+    reports.py:14: DUPLICATE_WINDOW = timedelta(hours=24)
+
+  --- submissions.py
+    submissions.py:20: RATE_LIMIT_WINDOW = timedelta(minutes=10)
+    submissions.py:22: MAX_SUBMISSIONS_PER_WINDOW = 3
+    submissions.py:23: DUPLICATE_WINDOW = timedelta(hours=24)
+
+  --- suggestions.py
+    suggestions.py:25: RATE_LIMIT_WINDOW = timedelta(minutes=10)
+    suggestions.py:26: RATE_LIMIT_MAX = 3  # 3 suggestions per 10 minutes per IP
+
+  --- account_avatar.py
+    account_avatar.py:32: UPLOAD_LIMIT = 10
+    account_avatar.py:33: UPLOAD_WINDOW_SECONDS = 600.0
+    account_avatar.py:34: _upload_attempts: dict[str, list[float]] = {}
+    account_avatar.py:45: recent = [t for t in _upload_attempts.get(key, []) if now - t < UPLOAD_WINDOW_SECONDS]
+    account_avatar.py:47: _upload_attempts[key] = recent
+    account_avatar.py:50: _upload_attempts[key] = recent
+
+  --- accounts.py
+    accounts.py:51: LOGIN_FAILURE_LIMIT = 5
+    accounts.py:52: LOGIN_WINDOW_SECONDS = 15 * 60
+    accounts.py:53: SIGNUP_LIMIT = 5
+    accounts.py:54: SIGNUP_WINDOW_SECONDS = 60 * 60
+    accounts.py:55: RECOVERY_LIMIT = 3
+    accounts.py:56: RECOVERY_WINDOW_SECONDS = 15 * 60
+    accounts.py:58: EMAIL_ACTION_LIMIT = 3
+    accounts.py:59: EMAIL_ACTION_WINDOW_SECONDS = 30 * 60
+    accounts.py:60: PASSWORD_REAUTH_LIMIT = 5
+    accounts.py:61: PASSWORD_REAUTH_WINDOW_SECONDS = 15 * 60
+    accounts.py:62: RATE_BUCKET_LIMIT = 10_000
+    accounts.py:64: _signup_attempts: dict[str, list[float]] = defaultdict(list)
+    accounts.py:65: _recovery_attempts: dict[str, list[float]] = defaultdict(list)
+    accounts.py:66: _email_action_attempts: dict[str, list[float]] = defaultdict(list)
+
+  --- admin.py
+    admin.py:165: LOGIN_WINDOW_SECONDS = 15 * 60
+
+  --- admin_fetch_schedule.py
+    admin_fetch_schedule.py:35: RECENT_RUN_LIMIT = 10
+
+  --- admin_intake.py
+    admin_intake.py:471: RECENT_RUN_LIMIT = 5
+
+======================================================================
+5. WHAT PRIVACY AND TERMS ALREADY SAY, SO THIS PAGE LINKS
+======================================================================
+
+  --- legal/privacy.html
+    The short version
+    1. Browsing Radar
+    2. What we hold, and why
+    3. Cookies
+    4. When you ask us to check a URL
+    5. Services that see your browser
+    6. How long we keep things
+    7. Your choices and rights
+    8. Security
+    9. Children
+    10. Changes to this policy
+
+  --- legal/terms.html
+    1. What Radar is
+    2. No guarantee of legitimacy
+    3. Information is provided as it is
+    4. What the automated checks mean
+    5. Community reports are experiences, not findings
+    6. Using Radar responsibly
+    7. What you send us
+    8. Unlawful use
+    9. Links to other sites
+    10. Not professional advice
+    11. Limits of our responsibility
+    12. Changes
+
+  --- legal/dispute.html
+    Send a request for review
+    If you run a platform we list
+    If you want to correct a report about your experience
+    If an automated check is simply wrong
+    What we will not do
+    If we have your personal information
+
+======================================================================
+6. DOES A ROUTE ALREADY SERVE AN EXPLANATORY PAGE?
+======================================================================
+  /about  [about.py]
+  /avatar-image/{token}  [account_avatar.py]
+  /register  [accounts.py]
+  /login  [accounts.py]
+  /email-action  [accounts.py]
+  /forgot-password  [accounts.py]
+  /reset-password  [accounts.py]
+  /profile  [accounts.py]
+  /settings  [accounts.py]
+  /login  [admin.py]
+  /logout  [admin.py]
+  /  [admin.py]
+  /reports  [admin.py]
+  /opportunities  [admin.py]
+  /opportunities/new  [admin.py]
+  /opportunities/{opp_id}/edit  [admin.py]
+  /submissions  [admin.py]
+  /tool-suggestions  [admin.py]
+  /submissions/attachments/{attachment_id}/preview  [admin.py]
+  /users  [admin.py]
+  /fetch-review/schedule  [admin_fetch_schedule.py]
+  /fetch-review  [admin_intake.py]
+  /report-vote-integrity  [admin_vote_integrity.py]
+  /checker  [checker.py]
+  /community  [community.py]
+  /community/reports  [community.py]
+  /feedback  [feedback.py]
+  /feedback/sent  [feedback.py]
+  /terms  [legal.py]
+  /privacy  [legal.py]
+  /dispute  [legal.py]
+  /media/{attachment_id}  [media.py]
+  /{slug}  [opportunities.py]
+  /{slug}/reports  [opportunities.py]
+  /saved  [saved.py]
+  /robots.txt  [seo.py]
+  /sitemap.xml  [seo.py]
+  /tools  [tools.py]
+  /tools/{slug}  [tools.py]
+
+end of report

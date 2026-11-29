@@ -20,6 +20,7 @@ from app.models import Opportunity, User
 from app.models.discussion_post import DiscussionPost
 from app.models.enums import DiscussionModeration
 from app.services.account_dependencies import require_api_csrf, require_user
+from app.services.moderation_audit import record_initial_discussion_post_submission
 from app.services.reports import client_ip, hash_ip, sanitize_body
 
 router = APIRouter(prefix="/api/discussions", tags=["discussions"])
@@ -97,6 +98,8 @@ async def create_discussion(
         user_agent=request.headers.get("user-agent", "")[:500],
     )
     session.add(post)
+    await session.flush()
+    record_initial_discussion_post_submission(session, post, actor=f"user:{user.id}")
     await session.commit()
     await session.refresh(post)
 

@@ -71,6 +71,9 @@ from app.services.report_types import (
 )
 from app.services.reports import client_ip
 from app.templates_config import templates
+from app.models.discussion_post import DiscussionPost
+from app.models.enums import DiscussionModeration
+from app.services.moderation_audit import record_discussion_post_status_change
 
 
 router = APIRouter(prefix=settings.admin_url_prefix, tags=["admin"])
@@ -1909,4 +1912,178 @@ async def user_toggle(
     await session.commit()
     return RedirectResponse(
         url=f"{settings.admin_url_prefix}/users?updated=1", status_code=303
+    )
+
+
+# ---------- Discussion moderation queue ----------
+#
+# Same shape as the community-report queue above: one row locked for update,
+# a 409 rather than a silent no-op when the transition is not allowed, and the
+# status change recorded in the same transaction as its audit event.
+
+DISCUSSION_STATUSES = {
+    "pending": DiscussionModeration.PENDING,
+    "approved": DiscussionModeration.APPROVED,
+    "rejected": DiscussionModeration.REJECTED,
+    "removed": DiscussionModeration.REMOVED,
+}
+
+
+@router.get("/discussions", response_class=HTMLResponse)
+async def discussions_list(
+    request: Request,
+    admin: AdminUser = Depends(current_admin),
+    session: AsyncSession = Depends(get_session),
+    status: str = "pending",
+):
+    current_filter = status if status in DISCUSSION_STATUSES else "pending"
+
+    rows = await session.execute(
+        select(DiscussionPost)
+        .where(DiscussionPost.moderation_state == DISCUSSION_STATUSES[current_filter])
+        .order_by(DiscussionPost.created_at.desc())
+        .limit(200)
+    )
+    posts = rows.scalars().all()
+
+    counts = {}
+    for name, state in DISCUSSION_STATUSES.items():
+        result = await session.execute(
+            select(func.count(DiscussionPost.id))
+            .where(DiscussionPost.moderation_state == state)
+        )
+        counts[name] = result.scalar_one()
+
+    # Opportunity names for the queue rows, in one query rather than per row.
+    opp_ids = {post.opportunity_id for post in posts}
+    opportunities_map = {}
+    if opp_ids:
+        opp_rows = await session.execute(
+            select(Opportunity.id, Opportunity.name, Opportunity.slug)
+            .where(Opportunity.id.in_(opp_ids))
+        )
+        opportunities_map = {row[0]: (row[1], row[2]) for row in opp_rows.all()}
+
+    # Audit history for the visible posts.
+    audit_history = {}
+    if posts:
+        events = await session.execute(
+            select(ModerationAuditEvent)
+            .where(ModerationAuditEvent.subject_type == ModerationSubjectType.DISCUSSION_POST.value)
+            .where(ModerationAuditEvent.subject_id.in_([post.id for post in posts]))
+            .order_by(ModerationAuditEvent.created_at.asc(), ModerationAuditEvent.id.asc())
+        )
+        for event in events.scalars().all():
+            audit_history.setdefault(event.subject_id, []).append(event)
+
+    return templates.TemplateResponse(
+        "admin/discussions.html",
+        {
+            "request": request,
+            "admin": admin,
+            "posts": posts,
+            "counts": counts,
+            "current_filter": current_filter,
+            "opportunities_map": opportunities_map,
+            "audit_history": audit_history,
+        },
+    )
+
+
+def _record_discussion_transition(
+    session: AsyncSession,
+    post: DiscussionPost,
+    new_status: DiscussionModeration,
+    admin: AdminUser,
+    reason: str,
+) -> None:
+    try:
+        record_discussion_post_status_change(
+            session,
+            post,
+            new_status,
+            actor=f"admin:{admin.username}",
+            reason=reason,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+async def _locked_discussion_post(session: AsyncSession, post_id: int) -> DiscussionPost:
+    result = await session.execute(
+        select(DiscussionPost).where(DiscussionPost.id == post_id).with_for_update()
+    )
+    post = result.scalars().first()
+    if not post:
+        raise HTTPException(status_code=404, detail="Discussion post not found")
+    return post
+
+
+@router.post("/discussions/{post_id}/approve")
+async def approve_discussion_post(
+    post_id: int,
+    request: Request,
+    admin: AdminUser = Depends(current_admin),
+    session: AsyncSession = Depends(get_session),
+    reason: str = Form(""),
+    _csrf: None = Depends(verify_csrf),
+):
+    post = await _locked_discussion_post(session, post_id)
+    if post.moderation_state != DiscussionModeration.PENDING:
+        raise HTTPException(
+            status_code=409, detail="Only pending discussion posts can be approved."
+        )
+    _record_discussion_transition(
+        session, post, DiscussionModeration.APPROVED, admin, reason
+    )
+    await session.commit()
+    return RedirectResponse(
+        url=f"{settings.admin_url_prefix}/discussions?status=approved", status_code=303
+    )
+
+
+@router.post("/discussions/{post_id}/reject")
+async def reject_discussion_post(
+    post_id: int,
+    request: Request,
+    admin: AdminUser = Depends(current_admin),
+    session: AsyncSession = Depends(get_session),
+    reason: str = Form(""),
+    _csrf: None = Depends(verify_csrf),
+):
+    post = await _locked_discussion_post(session, post_id)
+    if post.moderation_state != DiscussionModeration.PENDING:
+        raise HTTPException(
+            status_code=409, detail="Only pending discussion posts can be rejected."
+        )
+    _record_discussion_transition(
+        session, post, DiscussionModeration.REJECTED, admin, reason
+    )
+    await session.commit()
+    return RedirectResponse(
+        url=f"{settings.admin_url_prefix}/discussions?status=rejected", status_code=303
+    )
+
+
+@router.post("/discussions/{post_id}/remove")
+async def remove_discussion_post(
+    post_id: int,
+    request: Request,
+    admin: AdminUser = Depends(current_admin),
+    session: AsyncSession = Depends(get_session),
+    reason: str = Form(""),
+    _csrf: None = Depends(verify_csrf),
+):
+    """Take an approved post down. Removal keeps the row, so the thread survives."""
+    post = await _locked_discussion_post(session, post_id)
+    if post.moderation_state != DiscussionModeration.APPROVED:
+        raise HTTPException(
+            status_code=409, detail="Only approved discussion posts can be removed."
+        )
+    _record_discussion_transition(
+        session, post, DiscussionModeration.REMOVED, admin, reason
+    )
+    await session.commit()
+    return RedirectResponse(
+        url=f"{settings.admin_url_prefix}/discussions?status=removed", status_code=303
     )

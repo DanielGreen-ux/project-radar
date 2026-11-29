@@ -68,6 +68,7 @@ class ModerationSubjectType(str, Enum):
     PLATFORM_CORRECTION_REQUEST = "platform_correction_request"
     COMMUNITY_REPORT_FLAG = "community_report_flag"
     COMMUNITY_REPORT_VOTE_ACCOUNT = "community_report_vote_account"
+    DISCUSSION_POST = "discussion_post"
     OPPORTUNITY_DISCOVERY_CANDIDATE = "opportunity_discovery_candidate"
     OPPORTUNITY_DISCOVERY_RUN = "opportunity_discovery_run"
     OPPORTUNITY_DISCOVERY_SOURCE = "opportunity_discovery_source"

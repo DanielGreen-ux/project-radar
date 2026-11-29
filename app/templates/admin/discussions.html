@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+{% block title %}Discussion queue — {{ app_name }}{% endblock %}
+
+{% block content %}
+<div style="max-width: 860px; margin: 0 auto; padding: 24px 16px 64px;">
+    <p style="margin: 0 0 4px; font-size: 13px; color: #7C8CA3;">Admin</p>
+    <h1 style="margin: 0 0 6px; font-size: 24px; color: #F3F4F6;">Discussion queue</h1>
+    <p style="margin: 0 0 20px; font-size: 14px; color: #94A3B8;">
+        Questions and updates attached to listings. Nothing here is public until approved.
+    </p>
+
+    <nav style="display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px;">
+        {% for name, label in [("pending", "Pending"), ("approved", "Approved"),
+                               ("rejected", "Rejected"), ("removed", "Removed")] %}
+            {% set active = (name == current_filter) %}
+            <a href="?status={{ name }}"
+               style="padding: 7px 12px; border-radius: 6px; font-size: 13px; text-decoration: none;
+                      border: 1px solid {% if active %}#22C55E{% else %}#263746{% endif %};
+                      color: {% if active %}#4ADE80{% else %}#94A3B8{% endif %};">
+                {{ label }} ({{ counts.get(name, 0) }})
+            </a>
+        {% endfor %}
+    </nav>
+
+    {% if not posts %}
+        <p style="font-size: 14px; color: #94A3B8; border: 1px solid #263746;
+                  border-radius: 8px; padding: 16px; background: #111C19;">
+            Nothing {{ current_filter }}.
+        </p>
+    {% endif %}
+
+    {% for post in posts %}
+        {% set opp = opportunities_map.get(post.opportunity_id) %}
+        <article style="border: 1px solid #263746; border-radius: 8px; padding: 16px;
+                        margin-bottom: 12px; background: #111C19;">
+            <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline;
+                        margin-bottom: 8px;">
+                <strong style="font-size: 14px; color: #E5E7EB;">{{ post.display_name or "Anonymous" }}</strong>
+                <span style="font-size: 12px; color: #7C8CA3;">
+                    {{ post.created_at.strftime("%d %b %Y, %H:%M") }}
+                </span>
+                {% if opp %}
+                    <a href="/opportunities/{{ opp[1] }}" target="_blank" rel="noopener"
+                       style="font-size: 12px; color: #4ADE80; text-decoration: none;">
+                        on {{ opp[0] }}
+                    </a>
+                {% endif %}
+            </div>
+
+            <p style="margin: 0 0 12px; font-size: 14px; line-height: 1.55; color: #E5E7EB;
+                      white-space: pre-line;">{{ post.body }}</p>
+
+            {% if post.moderator_note %}
+                <p style="margin: 0 0 12px; font-size: 12px; color: #94A3B8;">
+                    Note: {{ post.moderator_note }}
+                </p>
+            {% endif %}
+
+            {% if post.moderation_state.value == "pending" %}
+                <form method="post" action="/{{ settings.admin_url_prefix.strip('/') }}/discussions/{{ post.id }}/approve"
+                      style="display: inline;">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                    <button type="submit"
+                            style="padding: 8px 14px; border-radius: 6px; border: 0; cursor: pointer;
+                                   background: #22C55E; color: #04120A; font-weight: 600; font-size: 13px;">
+                        Approve
+                    </button>
+                </form>
+                <form method="post" action="/{{ settings.admin_url_prefix.strip('/') }}/discussions/{{ post.id }}/reject"
+                      style="display: inline; margin-left: 8px;">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                    <input type="text" name="reason" required maxlength="2000"
+                           placeholder="Reason (required)"
+                           style="padding: 7px 10px; border-radius: 6px; border: 1px solid #64748B;
+                                  background: #090F0D; color: #E5E7EB; font-size: 13px; width: 200px;" />
+                    <button type="submit"
+                            style="padding: 8px 14px; border-radius: 6px; cursor: pointer;
+                                   background: transparent; color: #F87171; border: 1px solid #263746;
+                                   font-size: 13px;">
+                        Reject
+                    </button>
+                </form>
+            {% elif post.moderation_state.value == "approved" %}
+                <form method="post" action="/{{ settings.admin_url_prefix.strip('/') }}/discussions/{{ post.id }}/remove">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                    <input type="text" name="reason" required maxlength="2000"
+                           placeholder="Reason for removal (required)"
+                           style="padding: 7px 10px; border-radius: 6px; border: 1px solid #64748B;
+                                  background: #090F0D; color: #E5E7EB; font-size: 13px; width: 240px;" />
+                    <button type="submit"
+                            style="padding: 8px 14px; border-radius: 6px; cursor: pointer;
+                                   background: transparent; color: #F87171; border: 1px solid #263746;
+                                   font-size: 13px;">
+                        Remove
+                    </button>
+                </form>
+            {% endif %}
+
+            {% set events = audit_history.get(post.id, []) %}
+            {% if events %}
+                <details style="margin-top: 12px;">
+                    <summary style="font-size: 12px; color: #7C8CA3; cursor: pointer;">
+                        History ({{ events | length }})
+                    </summary>
+                    <ul style="margin: 8px 0 0; padding-left: 18px; font-size: 12px; color: #94A3B8;">
+                        {% for event in events %}
+                            <li style="margin-bottom: 4px;">
+                                {{ event.created_at.strftime("%d %b %Y, %H:%M") }} —
+                                {{ event.previous_status or "new" }} to {{ event.new_status }}
+                                by {{ event.actor }}
+                                {% if event.reason %} — “{{ event.reason }}”{% endif %}
+                            </li>
+                        {% endfor %}
+                    </ul>
+                </details>
+            {% endif %}
+        </article>
+    {% endfor %}
+</div>
+{% endblock %}

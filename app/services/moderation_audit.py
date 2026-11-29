@@ -6,6 +6,7 @@ event in the same database transaction.
 """
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.enums import DiscussionModeration
 from app.models import (
     CommunityReport,
     CommunityReportFlag,
@@ -15,6 +16,7 @@ from app.models import (
     Submission,
     SubmissionKind,
     SubmissionStatus,
+    DiscussionPost,
 )
 from app.models.types import utcnow
 
@@ -310,4 +312,60 @@ def record_community_report_flag_review(
     flag.reviewed_by = actor.removeprefix("admin:")
     flag.review_note = event.reason
     session.add(flag)
+    return event
+
+
+def record_initial_discussion_post_submission(
+    session: AsyncSession,
+    post: DiscussionPost,
+    actor: str,
+) -> ModerationAuditEvent:
+    """Record the initial `none -> pending` event after the post is flushed."""
+    if post.id is None:
+        raise ValueError("A discussion post must be persisted before it can be audited.")
+    initial_status = post.moderation_state or DiscussionModeration.PENDING
+    return append_moderation_audit_event(
+        session,
+        subject_type=ModerationSubjectType.DISCUSSION_POST,
+        subject_id=post.id,
+        previous_status=None,
+        new_status=initial_status.value,
+        actor=actor,
+        reason=None,
+        subject_text_snapshot=post.body,
+        require_reason=False,
+    )
+
+
+def record_discussion_post_status_change(
+    session: AsyncSession,
+    post: DiscussionPost,
+    new_status: DiscussionModeration,
+    actor: str,
+    reason: str | None = None,
+) -> ModerationAuditEvent:
+    """Update a post and append its event in the caller's transaction."""
+    if post.id is None:
+        raise ValueError("A discussion post must be persisted before it can be audited.")
+
+    previous_status = post.moderation_state
+    if previous_status == new_status:
+        raise ValueError("The discussion post already has that moderation status.")
+
+    event = append_moderation_audit_event(
+        session,
+        subject_type=ModerationSubjectType.DISCUSSION_POST,
+        subject_id=post.id,
+        previous_status=previous_status.value if previous_status else None,
+        new_status=new_status.value,
+        actor=actor,
+        reason=reason,
+        subject_text_snapshot=post.body,
+    )
+
+    now = event.created_at
+    post.moderation_state = new_status
+    post.moderator_note = event.reason
+    post.updated_at = now
+    session.add(post)
     return event

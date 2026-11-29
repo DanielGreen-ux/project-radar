@@ -5,7 +5,7 @@
             <h2 class="text-lg font-semibold">Discussion ({{ total_discussions }})</h2>
             <p class="text-xs text-radar-muted mt-1">
                 Questions and updates about this listing, from people who are signed in.
-                Reviewed before they appear. Not checked by Radar.
+                Posted straight away. Not checked by Radar, and not a finding.
             </p>
         </div>
         {% if not settings.discussions_enabled %}
@@ -66,8 +66,8 @@
             </div>
             <p id="discussion-status" role="status" aria-live="polite" class="mt-2 text-sm text-radar-muted"></p>
             <p class="mt-2 text-xs text-radar-muted">
-                Posts are reviewed before they appear. Don't include personal details,
-                contact information or anything about someone else.
+                Keep it about this listing. No links, phone numbers or email
+                addresses, and nothing about someone else.
             </p>
         </form>
     {% endif %}
@@ -121,7 +121,12 @@
             }
             form.reset();
             form.classList.add('hidden');
-            if (status) { status.textContent = data.message || 'Thanks. This will appear once reviewed.'; }
+            if (status) { status.textContent = data.message || 'Posted.'; }
+            if (data.moderation_state === 'approved') {
+                // It is public now: reload so it appears in the thread and the
+                // tab count is right, rather than leaving a stale page.
+                window.setTimeout(function () { window.location.reload(); }, 900);
+            }
         } catch (error) {
             if (status) { status.textContent = error.message; }
         } finally {

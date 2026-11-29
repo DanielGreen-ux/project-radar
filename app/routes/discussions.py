@@ -11,7 +11,7 @@ from collections import defaultdict
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
@@ -20,6 +20,7 @@ from app.models import Opportunity, User
 from app.models.discussion_post import DiscussionPost
 from app.models.enums import DiscussionModeration
 from app.services.account_dependencies import require_api_csrf, require_user
+from app.services.discussion_guard import check_body, should_hold
 from app.services.moderation_audit import record_initial_discussion_post_submission
 from app.services.reports import client_ip, hash_ip, sanitize_body
 
@@ -82,6 +83,24 @@ async def create_discussion(
             detail=f"Write at least {MIN_BODY} characters.",
         )
 
+    try:
+        check_body(clean_body)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    # Held only until the account has a little history. Two approved posts and
+    # the queue stops seeing them at all.
+    approved_result = await session.execute(
+        select(func.count(DiscussionPost.id))
+        .where(DiscussionPost.user_id == user.id)
+        .where(DiscussionPost.moderation_state == DiscussionModeration.APPROVED)
+    )
+    approved_count = approved_result.scalar_one()
+    held = should_hold(approved_count)
+    initial_state = (
+        DiscussionModeration.PENDING if held else DiscussionModeration.APPROVED
+    )
+
     if not _allowed(user.id):
         raise HTTPException(
             status_code=429,
@@ -93,7 +112,7 @@ async def create_discussion(
         user_id=user.id,
         display_name=user.display_name,
         body=clean_body,
-        moderation_state=DiscussionModeration.PENDING,
+        moderation_state=initial_state,
         ip_hash=hash_ip(client_ip(request)),
         user_agent=request.headers.get("user-agent", "")[:500],
     )
@@ -107,5 +126,9 @@ async def create_discussion(
         "status": "ok",
         "post_id": post.id,
         "moderation_state": post.moderation_state.value,
-        "message": "Thanks. Your post will appear once it has been reviewed.",
+        "message": (
+            "Thanks. Your first posts are reviewed before they appear."
+            if held
+            else "Posted."
+        ),
     }

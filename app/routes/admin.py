@@ -1944,12 +1944,26 @@ async def discussions_list(
     if current_filter == "flagged":
         # Posts readers have asked about, oldest report first: the one nobody
         # has looked at for longest is the one to open.
+        #
+        # Ordered by a subquery rather than DISTINCT: Postgres rejects
+        # SELECT DISTINCT ordered by a column that is not in the select list,
+        # and the flag's created_at is not a discussion_posts column. The
+        # subquery also stops a post appearing once per reporting account.
+        oldest_flag = (
+            select(func.min(DiscussionPostFlag.created_at))
+            .where(DiscussionPostFlag.post_id == DiscussionPost.id)
+            .where(DiscussionPostFlag.reviewed_at.is_(None))
+            .scalar_subquery()
+        )
         rows = await session.execute(
             select(DiscussionPost)
-            .join(DiscussionPostFlag, DiscussionPostFlag.post_id == DiscussionPost.id)
-            .where(DiscussionPostFlag.reviewed_at.is_(None))
-            .order_by(DiscussionPostFlag.created_at.asc())
-            .distinct()
+            .where(
+                select(DiscussionPostFlag.id)
+                .where(DiscussionPostFlag.post_id == DiscussionPost.id)
+                .where(DiscussionPostFlag.reviewed_at.is_(None))
+                .exists()
+            )
+            .order_by(oldest_flag.asc())
             .limit(200)
         )
     else:

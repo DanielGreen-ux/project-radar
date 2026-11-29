@@ -8,6 +8,7 @@ from app.database import get_session
 from app.services.user_auth import get_request_user
 from app.config import settings
 from app.models import Opportunity, SavedOpportunity, Category, OpportunityStatus, ReportModeration, ReportType
+from app.models.discussion_post_flag import FLAG_REASONS
 from app.models.opportunity_discovery import OpportunityDiscoveryCandidate
 from app.templates_config import templates
 from app.services.listing_prose import split_description_facts
@@ -302,6 +303,7 @@ async def opportunity_detail(
             "status_meta": STATUS_META,
             "approved_reports": approved_reports,
             "discussion_posts": discussion_posts,
+            "flag_reasons": FLAG_REASONS,
             "discussion_posts_hidden": discussion_posts_hidden,
             "total_discussions": total_discussions,
             "total_approved": total_approved,

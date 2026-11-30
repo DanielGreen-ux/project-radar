@@ -11,6 +11,13 @@ rather than by looking someone up.
 """
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
+import re
+from fastapi.responses import RedirectResponse
+from app.services.discussion_guard import (
+    _EMAIL_RE, _PHONE_RE, _digits, check_body,
+)
+from app.services.csrf import CSRF_FORM_FIELD, validate_csrf_token
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -112,3 +119,231 @@ async def contributor_profile(
             "joined": user.created_at.strftime("%B %Y") if user.created_at else None,
         },
     )
+
+
+# ---------------------------------------------------------------------------
+# Editing your own public profile
+# ---------------------------------------------------------------------------
+
+HANDLE_RE = re.compile(r"^[a-z0-9_-]{3,30}$")
+HANDLE_RESERVED = {
+    "admin",
+    "account",
+    "accounts",
+    "api",
+    "people",
+    "me",
+    "new",
+    "edit",
+    "login",
+    "logout",
+    "register",
+    "settings",
+    "profile",
+    "help",
+    "about",
+    "opportunities",
+    "reports",
+    "saved",
+    "tools",
+    "checker",
+    "community",
+    "legal",
+    "privacy",
+    "terms",
+    "support",
+    "radar",
+    "null",
+    "undefined",
+}
+HANDLE_CHANGE_COOLDOWN = timedelta(days=30)
+MAX_BIO = 500
+MAX_LINKS = 3
+
+
+def _handle_problem(raw: str) -> str | None:
+    """Return a message if the handle cannot be used, or None if it can."""
+    handle = (raw or "").strip().lower()
+    if not handle:
+        return "Choose a handle."
+    if not HANDLE_RE.match(handle):
+        return ("A handle is 3 to 30 characters: lowercase letters, numbers, "
+                "underscores and hyphens only.")
+    if handle in HANDLE_RESERVED:
+        return "That handle is reserved. Choose another."
+    return None
+
+
+def _clean_bio(raw: str) -> str:
+    """Trimmed, length-bounded, and refused if it contains a link or contact.
+
+    Same guard as a discussion post. A bio is public text nobody reviews before
+    it appears, so it gets the same rule rather than a weaker one.
+    """
+    bio = (raw or "").strip()
+    if len(bio) > MAX_BIO:
+        raise ValueError(f"Keep your bio under {MAX_BIO} characters.")
+    try:
+        check_body(bio)
+    except ValueError as exc:
+        # check_body speaks about "your post", because it was written for the
+        # discussion form. Saying "post" on a profile form is confusing, so the
+        # rule is the same but the sentence is re-worded.
+        raise ValueError(
+            "Your bio cannot contain links, phone numbers or email addresses. "
+            "Put web addresses in the links field below."
+        ) from exc
+    return bio
+
+
+def _clean_links(raw: str) -> str:
+    """Newline-separated http(s) URLs, at most three, no contacts or funnels."""
+    urls: list[str] = []
+    for line in (raw or "").splitlines():
+        url = line.strip()
+        if not url:
+            continue
+        if not url.lower().startswith(("http://", "https://")):
+            raise ValueError("Links must start with http:// or https://.")
+        # check_body refuses domains, which is what a URL is: this line would
+        # reject the very thing we are asking for, so only the contact rules
+        # apply here - see _link_problem below.
+        urls.append(url)
+    if len(urls) > MAX_LINKS:
+        raise ValueError(f"At most {MAX_LINKS} links.")
+    seen: list[str] = []
+    for url in urls:
+        if url not in seen:
+            seen.append(url)
+    return "\n".join(seen)
+
+
+def _link_problem(url: str) -> str | None:
+    """A link may be a web address, but must not carry a phone or email."""
+    if _EMAIL_RE.search(url):
+        return "That link contains an email address."
+    if _PHONE_RE.search(url) and 9 <= _digits(url) <= 15:
+        return "That link contains a phone number."
+    return None
+
+
+def _as_utc(value):
+    """Treat a naive datetime as UTC.
+
+    Postgres returns timezone-aware datetimes for TIMESTAMPTZ; SQLite returns
+    naive ones. Subtracting one from the other raises TypeError, so both sides
+    are normalised first rather than assuming the database behaves like
+    production does.
+    """
+    if value is None:
+        return None
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value
+
+
+def _can_change_handle(user, now) -> bool:
+    """Handles are stable for other people's shared links."""
+    changed = _as_utc(getattr(user, "handle_set_at", None))
+    if not changed:
+        return True
+    return (_as_utc(now) - changed) >= HANDLE_CHANGE_COOLDOWN
+
+
+@router.get("/people/me/edit", response_class=HTMLResponse)
+async def edit_profile_page(
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+):
+    user = getattr(request.state, "current_user", None)
+    if user is None:
+        return RedirectResponse("/account/login?next=/people/me/edit", status_code=303)
+
+    return templates.TemplateResponse(
+        "people/edit.html",
+        {
+            "request": request,
+            "user": user,
+            "links": _split_links(user.external_links),
+            "error": None,
+            "message": None,
+            "max_bio": MAX_BIO,
+            "max_links": MAX_LINKS,
+        },
+    )
+
+
+@router.post("/people/me/edit", response_class=HTMLResponse)
+async def edit_profile_submit(
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+):
+    user = getattr(request.state, "current_user", None)
+    if user is None:
+        return RedirectResponse("/account/login?next=/people/me/edit", status_code=303)
+
+    form = await request.form()
+
+    if not validate_csrf_token(form.get(CSRF_FORM_FIELD),
+                               getattr(request.state, "csrf_nonce", None)):
+        return templates.TemplateResponse(
+            "people/edit.html",
+            {"request": request, "user": user,
+             "links": _split_links(user.external_links),
+             "error": "Your session expired. Reload and try again.",
+             "message": None, "max_bio": MAX_BIO, "max_links": MAX_LINKS},
+            status_code=403,
+        )
+
+    def bounce(message: str, code: int = 400):
+        return templates.TemplateResponse(
+            "people/edit.html",
+            {"request": request, "user": user,
+             "links": _split_links(form.get("links") or user.external_links),
+             "error": message, "message": None,
+             "max_bio": MAX_BIO, "max_links": MAX_LINKS},
+            status_code=code,
+        )
+
+    raw_handle = (form.get("handle") or "").strip().lower()
+
+    problem = _handle_problem(raw_handle)
+    if problem:
+        return bounce(problem)
+
+    if raw_handle != (user.handle or ""):
+        if not _can_change_handle(user, datetime.now(timezone.utc)):
+            return bounce(
+                "Your handle was changed recently. It can change again 30 days "
+                "after the last change, because other people may have shared it."
+            )
+        # Uniqueness, case-insensitively. The database index is the real guard;
+        # this turns a 500 into a sentence.
+        taken = await session.execute(
+            select(User.id).where(func.lower(User.handle) == raw_handle)
+        )
+        if taken.scalars().first():
+            return bounce("That handle is taken. Choose another.")
+
+    try:
+        bio = _clean_bio(form.get("bio") or "")
+        links = _clean_links(form.get("links") or "")
+    except ValueError as exc:
+        return bounce(str(exc))
+
+    for url in _split_links(links):
+        link_problem = _link_problem(url)
+        if link_problem:
+            return bounce(link_problem)
+
+    if raw_handle != (user.handle or ""):
+        user.handle_set_at = datetime.now(timezone.utc)
+    user.handle = raw_handle
+    user.bio = bio or None
+    user.external_links = links or None
+    user.updated_at = datetime.now(timezone.utc)
+    session.add(user)
+    await session.commit()
+    await session.refresh(user)
+
+    return RedirectResponse(f"/people/{user.handle}", status_code=303)

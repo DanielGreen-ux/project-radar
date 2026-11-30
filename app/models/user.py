@@ -43,6 +43,12 @@ class User(SQLModel, table=True):
 
     # Newline-separated http(s) URLs, at most three, each nofollow ugc on
     # render. Stored as text rather than JSON to keep the migration boring.
+
+    # When the handle last changed. NULL means it has never changed, so the
+    # 30-day cooldown does not apply yet.
+    handle_set_at: Optional[datetime] = Field(
+        default=None, sa_column=Column(TZ_DATETIME, nullable=True)
+    )
     external_links: Optional[str] = Field(default=None, max_length=600)
 
     @property

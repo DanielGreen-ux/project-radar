@@ -30,6 +30,32 @@ class User(SQLModel, table=True):
     last_login_at: Optional[datetime] = Field(
         default=None, sa_column=Column(TZ_DATETIME, nullable=True)
     )
+
+    # --- public profile -------------------------------------------------
+    # A stable, readable, shareable identifier. Nullable because existing
+    # accounts have none and nothing breaks if one never does - the profile is
+    # simply not linkable until it is set.
+    handle: Optional[str] = Field(default=None, max_length=40, index=True)
+
+    # Free text, shown on the public profile. Passed through the discussion
+    # guard before it is stored, so no links, phone numbers or emails.
+    bio: Optional[str] = Field(default=None, max_length=500)
+
+    # Newline-separated http(s) URLs, at most three, each nofollow ugc on
+    # render. Stored as text rather than JSON to keep the migration boring.
+    external_links: Optional[str] = Field(default=None, max_length=600)
+
+    @property
+    def is_publisher(self) -> bool:
+        """True when this account has at least one approved listing.
+
+        Deliberately reads published evidence, not submission: submitting a
+        listing is trying, publishing one is doing. The property needs the
+        caller to have counted; see the route, which passes the count in.
+        """
+        return bool(getattr(self, "_approved_listings", 0))
+
+
     created_at: datetime = Field(
         default_factory=utcnow, sa_column=Column(TZ_DATETIME, nullable=False, index=True)
     )

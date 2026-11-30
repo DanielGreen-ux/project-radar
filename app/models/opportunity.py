@@ -1,13 +1,12 @@
 from datetime import datetime, timezone
 from typing import Optional, List, TYPE_CHECKING
 from sqlmodel import SQLModel, Field, Relationship, Column
-from sqlalchemy import Enum as SAEnum
+from sqlalchemy import Enum as SAEnum, Integer, ForeignKey
 
 from app.models.types import TZ_DATETIME, utcnow
 from app.models.enums import OpportunityStatus, VerificationStatus
 
 if TYPE_CHECKING:
-    from app.models.discussion_post import DiscussionPost
     from app.models.discussion_post import DiscussionPost
     from app.models.category import Category
     from app.models.risk_indicator import RiskIndicator
@@ -64,8 +63,18 @@ class Opportunity(SQLModel, table=True):
     created_at: datetime = Field(default_factory=utcnow, sa_column=Column(TZ_DATETIME, nullable=False))
     updated_at: datetime = Field(default_factory=utcnow, sa_column=Column(TZ_DATETIME, nullable=False))
 
-    # Reserved for post-MVP user accounts
-    created_by_user_id: Optional[int] = Field(default=None)
+    # The account that published this listing, when there is one. Carried from
+    # the source submission. SET NULL rather than CASCADE: deleting an account
+    # must not delete the listings other people are relying on.
+    created_by_user_id: Optional[int] = Field(
+        default=None,
+        sa_column=Column(
+            Integer,
+            ForeignKey("users.id", ondelete="SET NULL"),
+            nullable=True,
+            index=True,
+        ),
+    )
 
     # Relationships
     category: Optional["Category"] = Relationship(back_populates="opportunities")
@@ -78,10 +87,6 @@ class Opportunity(SQLModel, table=True):
         sa_relationship_kwargs={"cascade": "all, delete-orphan"},
     )
     reports: List["CommunityReport"] = Relationship(
-        back_populates="opportunity",
-        sa_relationship_kwargs={"cascade": "all, delete-orphan"},
-    )
-    discussion_posts: List["DiscussionPost"] = Relationship(
         back_populates="opportunity",
         sa_relationship_kwargs={"cascade": "all, delete-orphan"},
     )

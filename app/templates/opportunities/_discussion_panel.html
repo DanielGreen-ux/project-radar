@@ -30,7 +30,13 @@
             {% for post in discussion_posts %}
                 <article class="border border-radar-border rounded-lg p-4 bg-radar-panel">
                     <div class="flex items-baseline gap-2 mb-1">
-                        <span class="text-xs text-radar-text font-medium">{{ post.display_name or "Anonymous" }}</span>
+                        <span class="text-xs text-radar-text font-medium">
+                            {%- if post.user and post.user.handle -%}
+                                <a href="/people/{{ post.user.handle }}" style="color: inherit;">{{ post.display_name or "Anonymous" }}</a>
+                            {%- else -%}
+                                {{ post.display_name or "Anonymous" }}
+                            {%- endif -%}
+                        </span>
                         <span class="text-xs text-radar-muted">· {{ post.created_at.strftime("%b %d, %Y") }}</span>
                     </div>
                     <p class="text-sm text-radar-text whitespace-pre-line">{{ post.body }}</p>

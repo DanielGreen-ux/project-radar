@@ -946,6 +946,14 @@ async def opportunity_new_submit(
             in (VerificationStatus.VERIFIED, VerificationStatus.PARTIALLY_VERIFIED)
             else None
         ),
+        # Who published this. Carried across from the submission that produced
+        # it, so the contributor can be shown next to their listing and the
+        # Publisher role means something. Null for admin-created and discovered
+        # listings, which have no person behind them - showing a name there
+        # would be a false claim about who stands behind it.
+        created_by_user_id=(
+            source_submission.user_id if source_submission else None
+        ),
     )
     session.add(opp)
     await session.flush()

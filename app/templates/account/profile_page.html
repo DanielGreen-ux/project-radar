@@ -97,6 +97,7 @@
         </form>
     </section>
 
+  {# rd-profile-sections:start #}
   <section class="rounded-xl border border-radar-border bg-radar-panel p-6 mb-4">
     <h2 class="text-base font-semibold text-radar-text">About you</h2>
     <p class="text-xs text-radar-muted mt-1 mb-4">
@@ -131,7 +132,8 @@
              spellcheck="false" autocomplete="off"
              {% if handle_locked %}readonly{% endif %}
              form="public-details"
-             class="w-full px-3 py-2 text-sm text-radar-text bg-transparent shrink-0"
+             class="w-full px-3 py-2 text-sm text-radar-text bg-radar-bg shrink-0"
+             style="background-color: #0A0F0D; color: #E5F2EC; border: 0; outline: none;"
              placeholder="yourname" />
     </div>
     <p class="text-xs text-radar-muted mt-2">
@@ -158,12 +160,7 @@
   <section class="rounded-xl border border-radar-border bg-radar-panel p-6 mb-4">
     <h2 class="text-base font-semibold text-radar-text">Share your profile</h2>
     {% if profile_url %}
-      <p class="text-xs text-radar-muted mt-1 mb-4">
-        Anyone with this link can see your profile: your name, what you publish, and the
-        contributions you have made. There is no people search on Radar, so a shared link
-        is how someone is found.
-      </p>
-      <div class="flex items-center gap-2">
+      <div class="flex items-center gap-2 mt-3">
         <input id="profile-share-url" readonly value="{{ request.base_url }}{{ profile_url | replace('/', '', 1) }}"
                class="w-full rounded-lg border border-radar-border bg-radar-bg px-3 py-2 text-xs text-radar-text font-mono" />
         <button type="button" data-copy-target="profile-share-url"
@@ -173,13 +170,11 @@
       </div>
       <p class="text-xs text-radar-muted mt-2">
         {% if handle_locked %}Changing your handle later breaks links people already have.
-        {% else %}If you change your handle later, this link stops working.{% endif %}
+        {% else %}Changing your handle later breaks this link.{% endif %}
       </p>
     {% else %}
-      <p class="text-xs text-radar-muted mt-1 mb-4">
-        Your profile does not have a link yet. Add a handle above and save — then you have an
-        address you can share, and anyone you send it to can see what you publish and the
-        contributions you have made.
+      <p class="text-xs text-radar-muted mt-1 mb-3">
+        Add a handle above to get a link you can share.
       </p>
       <div class="flex items-center gap-2">
         <input readonly value="{{ request.base_url }}people/yourname" disabled
@@ -189,19 +184,17 @@
         </span>
       
   <p class="text-xs text-radar-muted mt-4">
-    Email address and password are not part of your profile — they live in
+    Email and password live in
     <a href="/account/settings" class="text-radar-accent hover:underline">Settings</a>.
   </p>
 </div>
-      <p class="text-xs text-radar-muted mt-2">
-        There is no people search on Radar, so a shared link is how someone is found —
-        including when one member shares another's.
-      </p>
     {% endif %}
     <form id="public-details" method="post" action="/account/profile/public-details" class="m-0">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
     </form>
   </section>
+{# rd-profile-sections:end #}
+
 
 </section>
 <script>
@@ -232,6 +225,30 @@
 })();
 </script>
 {% endblock %}
+
+<script>
+  // Copy buttons on the profile page. Kept tiny and behaviour-only: if the
+  // clipboard API is unavailable the field is selected instead, so the value is
+  // still one keystroke from being copied.
+  document.querySelectorAll("[data-copy-target]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var field = document.getElementById(btn.getAttribute("data-copy-target"));
+      if (!field) { return; }
+      field.select();
+      var done = function () {
+        var was = btn.textContent;
+        btn.textContent = "Copied";
+        setTimeout(function () { btn.textContent = was; }, 1400);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(field.value).then(done, done);
+      } else {
+        try { document.execCommand("copy"); } catch (err) {}
+        done();
+      }
+    });
+  });
+</script>
 
 <script>
   // Copy buttons on the profile page. Kept tiny and behaviour-only: if the

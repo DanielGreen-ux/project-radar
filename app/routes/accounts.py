@@ -11,6 +11,18 @@ import re
 from sqlalchemy import func
 from app.services.discussion_guard import check_body
 from app.services.discussion_guard import _EMAIL_RE, _PHONE_RE, _digits
+
+from datetime import timedelta
+import re
+from sqlalchemy import func
+from app.services.discussion_guard import check_body
+from app.services.discussion_guard import _EMAIL_RE, _PHONE_RE, _digits
+
+from datetime import timedelta
+import re
+from sqlalchemy import func
+from app.services.discussion_guard import check_body
+from app.services.discussion_guard import _EMAIL_RE, _PHONE_RE, _digits
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 import asyncio
@@ -904,23 +916,19 @@ def _profile_handle_locked_until(user):
     return unlock
 
 
-def _render(request: Request, page: str, *, status_code: int = 200, **context):
-    """The accounts page renderer, with the public-details context filled in.
+def _page_context(user) -> dict:
+    """Extra values the profile page needs, for a call site to merge in.
 
-    Twenty-three call sites render account/profile.html. Every one of them needs
-    the handle, links and cooldown values, and a template that renders
-    "Undefined" in the handle field after someone changes their password is the
-    kind of bug a read-through never catches. Rather than edit twenty-three call
-    sites, this wrapper fills the context for that one page. Every other page
-    passes through untouched.
+    NOT a wrapper around _render. An earlier version replaced _render with a
+    function of the same name and stored the "original" afterwards - by which
+    time the name already held the wrapper. Every account page then called
+    itself until the stack died: RecursionError saving the display name, and a
+    500 saving the profile. A call site that wants these values writes
+    **_page_context(user); no global name is redefined, so nothing can recurse.
     """
-    if page == "profile_page":
-        user = context.get("user")
-        if user is not None:
-            filled = _profile_public_context(user)
-            for key, value in filled.items():
-                context.setdefault(key, value)
-    return _render_account_page(request, page, status_code=status_code, **context)
+    if user is None:
+        return {}
+    return _profile_public_context(user)
 
 
 def _profile_public_context(user) -> dict:
@@ -956,7 +964,7 @@ async def update_public_details(request: Request,
 
     form = await request.form()
     if not _csrf_valid(form, request):
-        return _render(request, "profile_page", status_code=403, user=user,
+        return _render(request, "profile", status_code=403, user=user,
                        error="Your session expired. Reload and try again.",
                        message=None, **_profile_public_context(user))
 
@@ -973,17 +981,16 @@ async def update_public_details(request: Request,
             request, "profile", status_code=code, user=user,
             error=message, message=None,
             # Echo back what was submitted, so a rejected save does not throw
-            # away the text someone just wrote.
-            public_links=[u.strip() for u in (form.get("links") or "").splitlines()
-                          if u.strip()],
-            public_handle=(form.get("handle") or "").strip().lower(),
-            handle_locked=_profile_handle_locked_until(user) is not None,
-            handle_unlock_date=(
-                format_day(_profile_handle_locked_until(user))
-                if _profile_handle_locked_until(user) else None),
-            handle_changed_date=_profile_public_context(user)["handle_changed_date"],
-            profile_url=_profile_public_context(user)["profile_url"],
-            max_bio=PROFILE_MAX_BIO, max_links=PROFILE_MAX_LINKS,
+            # away the text someone just wrote. Merged explicitly rather than
+            # passed alongside **_page_context(user): both supply these two
+            # keys, and a duplicated keyword argument is a TypeError, not a
+            # merge. The AST step skips this call because it already has a **.
+            **{
+                **_page_context(user),
+                "public_links": [u.strip() for u in
+                                 (form.get("links") or "").splitlines() if u.strip()],
+                "public_handle": (form.get("handle") or "").strip().lower(),
+            },
         )
 
     raw_handle = (form.get("handle") or "").strip().lower()
@@ -1029,8 +1036,6 @@ async def update_public_details(request: Request,
     await session.commit()
     await session.refresh(user)
 
-    return _render(request, "profile_page", user=user, error=None,
+    return _render(request, "profile", user=user, error=None,
                    message="Profile updated.",
                    **_profile_public_context(user))
-# Captured after _render is redefined above, so this is the original.
-_render_account_page = _render

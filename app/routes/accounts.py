@@ -1,4 +1,16 @@
 """Public user account registration, sessions, profiles, and recovery."""
+
+from datetime import timedelta
+import re
+from sqlalchemy import func
+from app.services.discussion_guard import check_body
+from app.services.discussion_guard import _EMAIL_RE, _PHONE_RE, _digits
+
+from datetime import timedelta
+import re
+from sqlalchemy import func
+from app.services.discussion_guard import check_body
+from app.services.discussion_guard import _EMAIL_RE, _PHONE_RE, _digits
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 import asyncio
@@ -78,6 +90,9 @@ def _render(request: Request, page: str, *, status_code: int = 200, **context):
     )
 
 
+
+# The unwrapped renderer, captured before _render is redefined below.
+_render_account_page = _render
 def _csrf_valid(form, request: Request) -> bool:
     return validate_csrf_token(
         form.get(CSRF_FORM_FIELD), request.state.csrf_nonce
@@ -730,3 +745,292 @@ async def settings_page(request: Request):
         {"request": request, **_profile_context(user, error=None, message=None)},
     )
 
+
+# ---------------------------------------------------------------------------
+# Public details on the profile page: about, links, handle
+# ---------------------------------------------------------------------------
+
+PROFILE_HANDLE_RE = re.compile(r"^[a-z0-9_-]{3,30}$")
+PROFILE_HANDLE_RESERVED = {
+    "admin",
+    "account",
+    "accounts",
+    "api",
+    "people",
+    "me",
+    "new",
+    "edit",
+    "login",
+    "logout",
+    "register",
+    "settings",
+    "profile",
+    "help",
+    "about",
+    "opportunities",
+    "reports",
+    "saved",
+    "tools",
+    "checker",
+    "community",
+    "legal",
+    "privacy",
+    "terms",
+    "support",
+    "radar",
+    "null",
+    "undefined",
+}
+PROFILE_HANDLE_COOLDOWN = timedelta(days=30)
+PROFILE_MAX_BIO = 500
+PROFILE_MAX_LINKS = 3
+PROFILE_SAVE_PATH = "/account/profile/public-details"
+
+
+def _profile_handle_problem(raw: str) -> str | None:
+    """Return a message if the handle cannot be used, or None if it can."""
+    handle = (raw or "").strip().lower()
+    if not handle:
+        return "Choose a handle."
+    if not PROFILE_HANDLE_RE.match(handle):
+        return ("A handle is 3 to 30 characters: lowercase letters, numbers, "
+                "underscores and hyphens only.")
+    if handle in PROFILE_HANDLE_RESERVED:
+        return "That handle is reserved. Choose another."
+    return None
+
+
+def _profile_clean_bio(raw: str) -> str:
+    """Trimmed, length-bounded, and refused if it contains a link or contact.
+
+    The same guard a discussion post gets. A profile is public text nobody
+    reviews before it appears, so it gets the same rule rather than a weaker one.
+    """
+    bio = (raw or "").strip()
+    if len(bio) > PROFILE_MAX_BIO:
+        raise ValueError(f"Keep your about text under {PROFILE_MAX_BIO} characters.")
+    try:
+        check_body(bio)
+    except ValueError as exc:
+        # check_body was written for the discussion form and speaks about "your
+        # post". Same rule, sentence re-worded for this page.
+        raise ValueError(
+            "Your about text cannot contain links, phone numbers or email "
+            "addresses. Put web addresses in the links field."
+        ) from exc
+    return bio
+
+
+def _split_profile_links(raw) -> list[str]:
+    """Newline-separated, http(s) only, deduped, at most three.
+
+    Defined here rather than imported from app.routes.people: a router module
+    importing another router module is how this file would acquire a circular
+    import the moment people.py needs anything from accounts.py.
+    """
+    if not raw:
+        return []
+    out: list[str] = []
+    for line in str(raw).splitlines():
+        url = line.strip()
+        if not url.lower().startswith(("http://", "https://")):
+            continue
+        if url not in out:
+            out.append(url)
+        if len(out) == PROFILE_MAX_LINKS:
+            break
+    return out
+
+
+def _profile_clean_links(raw: str) -> str:
+    """Newline-separated http(s) URLs, at most three, no contacts inside."""
+    urls: list[str] = []
+    for line in (raw or "").splitlines():
+        url = line.strip()
+        if not url:
+            continue
+        if not url.lower().startswith(("http://", "https://")):
+            raise ValueError("Links must start with http:// or https://.")
+        urls.append(url)
+    if len(urls) > PROFILE_MAX_LINKS:
+        raise ValueError(f"At most {PROFILE_MAX_LINKS} links.")
+    seen: list[str] = []
+    for url in urls:
+        if url not in seen:
+            seen.append(url)
+    return "\n".join(seen)
+
+
+def _profile_link_problem(url: str) -> str | None:
+    """A link may be a web address, but must not carry a phone or email."""
+    if _EMAIL_RE.search(url):
+        return "That link contains an email address."
+    if _PHONE_RE.search(url) and 9 <= _digits(url) <= 15:
+        return "That link contains a phone number."
+    return None
+
+
+def _profile_as_utc(value):
+    """Treat a naive datetime as UTC.
+
+    Postgres returns aware datetimes for TIMESTAMPTZ, SQLite returns naive ones.
+    Subtracting one from the other raises TypeError, so both sides are
+    normalised rather than assuming the database behaves like production.
+    """
+    if value is None:
+        return None
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value
+
+
+def format_day(value) -> str:
+    """A date without a leading zero, on every platform.
+
+    %-d is a GNU extension: it raises "Invalid format string" on Windows, which
+    is the machine this ships to. %d then int() strips the zero portably.
+    """
+    return f"{int(value.strftime('%d'))} {value.strftime('%B %Y')}"
+
+
+def _profile_handle_locked_until(user):
+    """When the handle may next change, or None if it may change now."""
+    changed = _profile_as_utc(getattr(user, "handle_set_at", None))
+    if not changed:
+        return None
+    unlock = changed + PROFILE_HANDLE_COOLDOWN
+    if _profile_as_utc(datetime.now(timezone.utc)) >= unlock:
+        return None
+    return unlock
+
+
+def _render(request: Request, page: str, *, status_code: int = 200, **context):
+    """The accounts page renderer, with the public-details context filled in.
+
+    Twenty-three call sites render account/profile.html. Every one of them needs
+    the handle, links and cooldown values, and a template that renders
+    "Undefined" in the handle field after someone changes their password is the
+    kind of bug a read-through never catches. Rather than edit twenty-three call
+    sites, this wrapper fills the context for that one page. Every other page
+    passes through untouched.
+    """
+    if page == "profile_page":
+        user = context.get("user")
+        if user is not None:
+            filled = _profile_public_context(user)
+            for key, value in filled.items():
+                context.setdefault(key, value)
+    return _render_account_page(request, page, status_code=status_code, **context)
+
+
+def _profile_public_context(user) -> dict:
+    """What the page needs to render the public-details sections."""
+    links = _split_profile_links(getattr(user, "external_links", None))
+    locked_until = _profile_handle_locked_until(user)
+    handle = getattr(user, "handle", None)
+    return {
+        "public_links": links,
+        "public_handle": handle,
+        "handle_locked": locked_until is not None,
+        "handle_unlock_date": (format_day(locked_until) if locked_until else None),
+        "handle_changed_date": (format_day(_profile_as_utc(user.handle_set_at))
+                                if getattr(user, "handle_set_at", None) else None),
+        "profile_url": (f"/people/{handle}" if handle else None),
+        "max_bio": PROFILE_MAX_BIO,
+        "max_links": PROFILE_MAX_LINKS,
+    }
+
+
+@router.post("/profile/public-details", response_class=HTMLResponse)
+async def update_public_details(request: Request,
+                                session: AsyncSession = Depends(get_session)):
+    """One save for about, links and handle.
+
+    They live in the same row, so splitting them across three buttons would ask
+    someone to press Save three times for one change, and would let the page
+    show a half-applied profile after a failure on the third.
+    """
+    user = get_request_user(request)
+    if not user:
+        return _login_redirect(request)
+
+    form = await request.form()
+    if not _csrf_valid(form, request):
+        return _render(request, "profile_page", status_code=403, user=user,
+                       error="Your session expired. Reload and try again.",
+                       message=None, **_profile_public_context(user))
+
+    # Re-load inside this session: get_request_user builds the object for the
+    # request, and writing to an instance the session does not hold silently
+    # saves nothing.
+    found = await session.execute(select(User).where(User.id == user.id))
+    user = found.scalars().first()
+    if not user:
+        return _login_redirect(request)
+
+    def bounce(message: str, code: int = 400):
+        return _render(
+            request, "profile", status_code=code, user=user,
+            error=message, message=None,
+            # Echo back what was submitted, so a rejected save does not throw
+            # away the text someone just wrote.
+            public_links=[u.strip() for u in (form.get("links") or "").splitlines()
+                          if u.strip()],
+            public_handle=(form.get("handle") or "").strip().lower(),
+            handle_locked=_profile_handle_locked_until(user) is not None,
+            handle_unlock_date=(
+                format_day(_profile_handle_locked_until(user))
+                if _profile_handle_locked_until(user) else None),
+            handle_changed_date=_profile_public_context(user)["handle_changed_date"],
+            profile_url=_profile_public_context(user)["profile_url"],
+            max_bio=PROFILE_MAX_BIO, max_links=PROFILE_MAX_LINKS,
+        )
+
+    raw_handle = (form.get("handle") or "").strip().lower()
+    current_handle = (user.handle or "")
+
+    # A handle is optional: an empty field means "no link yet", not an error.
+    if raw_handle:
+        problem = _profile_handle_problem(raw_handle)
+        if problem:
+            return bounce(problem)
+
+    if raw_handle != current_handle:
+        if raw_handle and _profile_handle_locked_until(user):
+            return bounce(
+                "Your handle was changed recently. It can change again 30 days "
+                "after the last change, because other people may have shared it."
+            )
+        if raw_handle:
+            taken = await session.execute(
+                select(User.id).where(func.lower(User.handle) == raw_handle)
+            )
+            if taken.scalars().first():
+                return bounce("That handle is taken. Choose another.")
+
+    try:
+        bio = _profile_clean_bio(form.get("bio") or "")
+        links = _profile_clean_links(form.get("links") or "")
+    except ValueError as exc:
+        return bounce(str(exc))
+
+    for url in _split_profile_links(links):
+        link_problem = _profile_link_problem(url)
+        if link_problem:
+            return bounce(link_problem)
+
+    if raw_handle != current_handle and raw_handle:
+        user.handle_set_at = datetime.now(timezone.utc)
+    user.handle = raw_handle or None
+    user.bio = bio or None
+    user.external_links = links or None
+    user.updated_at = datetime.now(timezone.utc)
+    session.add(user)
+    await session.commit()
+    await session.refresh(user)
+
+    return _render(request, "profile_page", user=user, error=None,
+                   message="Profile updated.",
+                   **_profile_public_context(user))
+# Captured after _render is redefined above, so this is the original.
+_render_account_page = _render

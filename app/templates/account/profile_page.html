@@ -96,6 +96,113 @@
             </button>
         </form>
     </section>
+
+  <section class="rounded-xl border border-radar-border bg-radar-panel p-6 mb-4">
+    <h2 class="text-base font-semibold text-radar-text">About you</h2>
+    <p class="text-xs text-radar-muted mt-1 mb-4">
+      Two or three lines on what you do, or what you look for. Shown on your profile
+      to anyone who opens your link.
+    </p>
+    <textarea name="bio" rows="3" maxlength="{{ max_bio }}" form="public-details"
+              class="w-full rounded-lg border border-radar-border bg-radar-bg px-3 py-2 text-sm text-radar-text"
+              placeholder="Optional">{{ user.bio or '' }}</textarea>
+    <p class="text-xs text-radar-muted mt-2">
+      Up to {{ max_bio }} characters. No links, phone numbers or email addresses —
+      those go in the next field.
+    </p>
+
+    <h2 class="text-base font-semibold text-radar-text mt-6">Links</h2>
+    <p class="text-xs text-radar-muted mt-1 mb-4">
+      Optional, up to {{ max_links }}. One per line, starting with https:// or http://.
+      Marked nofollow, so they lift nobody's search ranking.
+    </p>
+    <textarea name="links" rows="2" maxlength="600" form="public-details"
+              class="w-full rounded-lg border border-radar-border bg-radar-bg px-3 py-2 text-sm text-radar-text font-mono"
+              placeholder="https://your-site.example">{{ public_links | join('\n') }}</textarea>
+
+    <h2 class="text-base font-semibold text-radar-text mt-6">Handle</h2>
+    <p class="text-xs text-radar-muted mt-1 mb-4">
+      Your handle is your profile link. Without one, your name still appears on your
+      posts and reports — but there is no link to share.
+    </p>
+    <div class="flex items-center rounded-lg border border-radar-border bg-radar-bg overflow-hidden">
+      <span class="px-3 py-2 text-sm text-radar-muted shrink-0">/people/</span>
+      <input name="handle" value="{{ public_handle or '' }}" maxlength="30"
+             spellcheck="false" autocomplete="off"
+             {% if handle_locked %}readonly{% endif %}
+             form="public-details"
+             class="w-full px-3 py-2 text-sm text-radar-text bg-transparent shrink-0"
+             placeholder="yourname" />
+    </div>
+    <p class="text-xs text-radar-muted mt-2">
+      {% if handle_locked %}
+        Locked until {{ handle_unlock_date }}. A handle can change once every 30 days,
+        because other people may already have shared your link.
+      {% else %}
+        3 to 30 characters: lowercase letters, numbers, underscores and hyphens.
+        Display names can repeat; links cannot — that is the only reason a handle exists.
+      {% endif %}
+    </p>
+
+    <div class="flex flex-wrap items-center gap-3 mt-4">
+      <button type="submit" form="public-details"
+              class="inline-flex items-center rounded-md bg-radar-accent px-5 py-2 text-sm font-semibold text-black">
+        Save
+      </button>
+      {% if handle_changed_date %}
+        <span class="text-xs text-radar-muted">Handle last changed {{ handle_changed_date }}</span>
+      {% endif %}
+    </div>
+  </section>
+
+  <section class="rounded-xl border border-radar-border bg-radar-panel p-6 mb-4">
+    <h2 class="text-base font-semibold text-radar-text">Share your profile</h2>
+    {% if profile_url %}
+      <p class="text-xs text-radar-muted mt-1 mb-4">
+        Anyone with this link can see your profile: your name, what you publish, and the
+        contributions you have made. There is no people search on Radar, so a shared link
+        is how someone is found.
+      </p>
+      <div class="flex items-center gap-2">
+        <input id="profile-share-url" readonly value="{{ request.base_url }}{{ profile_url | replace('/', '', 1) }}"
+               class="w-full rounded-lg border border-radar-border bg-radar-bg px-3 py-2 text-xs text-radar-text font-mono" />
+        <button type="button" data-copy-target="profile-share-url"
+                class="inline-flex items-center rounded-md border border-radar-border px-3 py-2 text-xs text-radar-muted shrink-0">
+          Copy
+        </button>
+      </div>
+      <p class="text-xs text-radar-muted mt-2">
+        {% if handle_locked %}Changing your handle later breaks links people already have.
+        {% else %}If you change your handle later, this link stops working.{% endif %}
+      </p>
+    {% else %}
+      <p class="text-xs text-radar-muted mt-1 mb-4">
+        Your profile does not have a link yet. Add a handle above and save — then you have an
+        address you can share, and anyone you send it to can see what you publish and the
+        contributions you have made.
+      </p>
+      <div class="flex items-center gap-2">
+        <input readonly value="{{ request.base_url }}people/yourname" disabled
+               class="w-full rounded-lg border border-radar-border bg-radar-bg px-3 py-2 text-xs text-radar-muted font-mono" />
+        <span class="inline-flex items-center rounded-md border border-radar-border px-3 py-2 text-xs text-radar-muted shrink-0">
+          Copy
+        </span>
+      
+  <p class="text-xs text-radar-muted mt-4">
+    Email address and password are not part of your profile — they live in
+    <a href="/account/settings" class="text-radar-accent hover:underline">Settings</a>.
+  </p>
+</div>
+      <p class="text-xs text-radar-muted mt-2">
+        There is no people search on Radar, so a shared link is how someone is found —
+        including when one member shares another's.
+      </p>
+    {% endif %}
+    <form id="public-details" method="post" action="/account/profile/public-details" class="m-0">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+    </form>
+  </section>
+
 </section>
 <script>
 (function () {
@@ -125,3 +232,27 @@
 })();
 </script>
 {% endblock %}
+
+<script>
+  // Copy buttons on the profile page. Kept tiny and behaviour-only: if the
+  // clipboard API is unavailable the field is selected instead, so the value is
+  // still one keystroke from being copied.
+  document.querySelectorAll("[data-copy-target]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var field = document.getElementById(btn.getAttribute("data-copy-target"));
+      if (!field) { return; }
+      field.select();
+      var done = function () {
+        var was = btn.textContent;
+        btn.textContent = "Copied";
+        setTimeout(function () { btn.textContent = was; }, 1400);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(field.value).then(done, done);
+      } else {
+        try { document.execCommand("copy"); } catch (err) {}
+        done();
+      }
+    });
+  });
+</script>

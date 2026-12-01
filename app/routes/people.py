@@ -259,18 +259,10 @@ async def edit_profile_page(
     if user is None:
         return RedirectResponse("/account/login?next=/people/me/edit", status_code=303)
 
-    return templates.TemplateResponse(
-        "people/edit.html",
-        {
-            "request": request,
-            "user": user,
-            "links": _split_links(user.external_links),
-            "error": None,
-            "message": None,
-            "max_bio": MAX_BIO,
-            "max_links": MAX_LINKS,
-        },
-    )
+    # The form now lives on the profile page, the address the account
+    # menu already promises. This keeps old bookmarks and any shared
+    # link working instead of returning a 404.
+    return RedirectResponse("/account/profile", status_code=303)
 
 
 @router.post("/people/me/edit", response_class=HTMLResponse)

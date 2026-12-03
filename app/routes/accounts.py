@@ -29,6 +29,24 @@ import re
 from sqlalchemy import func
 from app.services.discussion_guard import check_body
 from app.services.discussion_guard import _EMAIL_RE, _PHONE_RE, _digits
+
+from datetime import timedelta
+import re
+from sqlalchemy import func
+from app.services.discussion_guard import check_body
+from app.services.discussion_guard import _EMAIL_RE, _PHONE_RE, _digits
+
+from datetime import timedelta
+import re
+from sqlalchemy import func
+from app.services.discussion_guard import check_body
+from app.services.discussion_guard import _EMAIL_RE, _PHONE_RE, _digits
+
+from datetime import timedelta
+import re
+from sqlalchemy import func
+from app.services.discussion_guard import check_body
+from app.services.discussion_guard import _EMAIL_RE, _PHONE_RE, _digits
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 import asyncio
@@ -937,6 +955,20 @@ def _page_context(user) -> dict:
     return _profile_public_context(user)
 
 
+def _public_base_url() -> str:
+    """The site's own address, for links that people will share.
+
+    PUBLIC_BASE_URL wins when set. Otherwise the app's conventional setting is
+    tried. Falling back to a relative path keeps the page working in a local
+    run without pretending to know the domain.
+    """
+    for attr in ("public_base_url", "site_url", "base_url"):
+        value = getattr(settings, attr, None)
+        if value:
+            return str(value).rstrip("/")
+    return ""
+
+
 def _profile_public_context(user) -> dict:
     """What the page needs to render the public-details sections."""
     links = _split_profile_links(getattr(user, "external_links", None))
@@ -949,7 +981,10 @@ def _profile_public_context(user) -> dict:
         "handle_unlock_date": (format_day(locked_until) if locked_until else None),
         "handle_changed_date": (format_day(_profile_as_utc(user.handle_set_at))
                                 if getattr(user, "handle_set_at", None) else None),
-        "profile_url": (f"/people/{handle}" if handle else None),
+        # Built from a fixed setting, not from the request: behind a proxy the
+        # request reports http and the upstream host, which is how the share
+        # link came out as http://...up.railway.app instead of the real domain.
+        "profile_url": (f"{_public_base_url()}/people/{handle}" if handle else None),
         "max_bio": PROFILE_MAX_BIO,
         "max_links": PROFILE_MAX_LINKS,
     }

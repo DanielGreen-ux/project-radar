@@ -23,6 +23,12 @@ import re
 from sqlalchemy import func
 from app.services.discussion_guard import check_body
 from app.services.discussion_guard import _EMAIL_RE, _PHONE_RE, _digits
+
+from datetime import timedelta
+import re
+from sqlalchemy import func
+from app.services.discussion_guard import check_body
+from app.services.discussion_guard import _EMAIL_RE, _PHONE_RE, _digits
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 import asyncio
@@ -371,16 +377,16 @@ async def update_display_name(request: Request, session: AsyncSession = Depends(
     form = await request.form()
     if not _csrf_valid(form, request):
         return _render(request, "profile_page", status_code=403, user=user,
-                       error="Your session expired. Reload and try again.", message=None)
+                       error="Your session expired. Reload and try again.", message=None, **_page_context(user))
     try:
         user.display_name = clean_display_name(form.get("display_name"))
     except ValueError as exc:
-        return _render(request, "profile_page", status_code=400, user=user, error=str(exc), message=None)
+        return _render(request, "profile_page", status_code=400, user=user, error=str(exc), message=None, **_page_context(user))
     user.updated_at = datetime.now(timezone.utc)
     session.add(user)
     await session.commit()
     await session.refresh(user)
-    return _render(request, "profile_page", user=user, error=None, message="Profile updated.")
+    return _render(request, "profile_page", user=user, error=None, message="Profile updated.", **_page_context(user))
 
 
 @router.post("/profile/change-password", response_class=HTMLResponse)
@@ -964,7 +970,7 @@ async def update_public_details(request: Request,
 
     form = await request.form()
     if not _csrf_valid(form, request):
-        return _render(request, "profile", status_code=403, user=user,
+        return _render(request, "profile_page", status_code=403, user=user,
                        error="Your session expired. Reload and try again.",
                        message=None, **_profile_public_context(user))
 
@@ -978,7 +984,7 @@ async def update_public_details(request: Request,
 
     def bounce(message: str, code: int = 400):
         return _render(
-            request, "profile", status_code=code, user=user,
+            request, "profile_page", status_code=code, user=user,
             error=message, message=None,
             # Echo back what was submitted, so a rejected save does not throw
             # away the text someone just wrote. Merged explicitly rather than
@@ -1036,6 +1042,6 @@ async def update_public_details(request: Request,
     await session.commit()
     await session.refresh(user)
 
-    return _render(request, "profile", user=user, error=None,
+    return _render(request, "profile_page", user=user, error=None,
                    message="Profile updated.",
                    **_profile_public_context(user))

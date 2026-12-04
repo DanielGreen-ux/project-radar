@@ -60,6 +60,7 @@
       {% endif %}
 
       <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:14px 0 0;">
+        {% if notify_signed_in %}
         <form method="post" action="/people/{{ person.handle }}/notify" class="m-0">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
           <button type="submit"
@@ -68,7 +69,17 @@
             {% if notify_on %}Alerts on{% else %}Notify me{% endif %}
           </button>
         </form>
-        <span style="font-size:13px;color:#7A8F87;">{{ notify_count }} get alerts</span>
+        {% else %}
+        {# Signed out: an alert has to know who to tell, so the honest control is
+           a link to sign in, not a button that bounces. #}
+        <a href="/account/login?next=/people/{{ person.handle }}"
+           style="min-height:44px;padding:0 16px;border-radius:8px;font-size:14px;font-weight:600;
+                  display:inline-flex;align-items:center;text-decoration:none;
+                  background:#111C19;color:#E5F2EC;border:1px solid #1C2B26;">
+          Sign in to get alerts
+        </a>
+        {% endif %}
+        {% if notify_count %}<span style="font-size:13px;color:#7A8F87;">{{ notify_count }} get alerts</span>{% endif %}
       </div>
 
       {% if person.bio %}

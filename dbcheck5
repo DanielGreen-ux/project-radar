@@ -1,0 +1,140 @@
+#!/usr/bin/env python3
+"""dbcheck5 - what the database has, and what alembic says about it.
+
+    .venv312\\Scripts\\python.exe dbcheck5
+
+Read only. Nothing is created, altered, dropped or stamped.
+
+Prints, in this order:
+    1  the recorded revision(s)
+    2  whether the notification_alerts table and its indexes exist
+    3  where `alembic upgrade head` thinks it is - `alembic current` and
+       `alembic heads`, run in your repo, so the graph answers for itself
+
+Never prints the host, user, password or connection string.
+"""
+from __future__ import annotations
+
+import argparse
+import pathlib
+import subprocess
+import sys
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
+BUILD = "1.0"
+WANT_TABLE = "notification_alerts"
+
+
+def pg_url() -> str:
+    from app.config import settings
+
+    url = (settings.database_url or "").strip()
+    for prefix in ("postgresql+psycopg://", "postgresql+asyncpg://",
+                   "postgresql+psycopg2://"):
+        if url.startswith(prefix):
+            url = "postgresql://" + url[len(prefix):]
+            break
+    parts = urlsplit(url)
+    keep = []
+    for key, value in parse_qsl(parts.query, keep_blank_values=True):
+        low = key.lower()
+        if low == "ssl":
+            keep.append(("sslmode",
+                         "disable" if value.lower() in ("0", "false", "no") else "require"))
+        elif low in ("sslmode", "channel_binding", "sslnegotiation", "options",
+                     "target_session_attrs", "application_name"):
+            keep.append((key, value))
+    safe = urlunsplit((parts.scheme, parts.hostname and f"{parts.scheme}://<host>{parts.path}" or parts.path,
+                       "", urlencode(keep), ""))
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(keep), parts.fragment))
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--repo", default=".")
+    args = ap.parse_args()
+    repo = pathlib.Path(args.repo).resolve()
+
+    print(f"  dbcheck5  build {BUILD}\n")
+
+    try:
+        import psycopg                                               # noqa: F401
+    except ImportError:
+        print('  psycopg is missing:  .venv312\\Scripts\\python.exe -m pip install "psycopg[binary]"')
+        return 1
+
+    try:
+        url = pg_url()
+    except Exception as exc:                                        # noqa: BLE001
+        print("  STOPPING: could not read settings:", repr(exc))
+        return 1
+
+    try:
+        import psycopg
+
+        with psycopg.connect(url, connect_timeout=15) as connection:
+            with connection.cursor() as cur:
+                cur.execute("select to_regclass('public.alembic_version')")
+                if cur.fetchone()[0] is None:
+                    rows = []
+                else:
+                    cur.execute("select version_num from alembic_version order by 1")
+                    rows = [row[0] for row in cur.fetchall()]
+
+                cur.execute("select to_regclass('public.notification_alerts')")
+                table = cur.fetchone()[0] is not None
+
+                indexes = []
+                if table:
+                    cur.execute(
+                        "select indexname from pg_indexes "
+                        "where schemaname = current_schema() "
+                        "and tablename = %s order by 1", (WANT_TABLE,))
+                    indexes = [row[0] for row in cur.fetchall()]
+
+                cur.execute(
+                    "select column_name, data_type, is_nullable from "
+                    "information_schema.columns where table_name = %s "
+                    "order by ordinal_position", (WANT_TABLE,))
+                columns = cur.fetchall()
+    except BaseException as exc:                                     # noqa: BLE001
+        print(f"  STOPPING: could not read the database: {type(exc).__name__}: {exc}")
+        return 1
+
+    print(f"  1  recorded revisions:  {rows or 'none'}")
+    print(f"  2  {WANT_TABLE}:  {'present' if table else 'MISSING'}")
+    if table:
+        for name in indexes:
+            print(f"       index {name}")
+        for name, kind, nullable in columns:
+            print(f"       column {name}  {kind}  null={nullable}")
+    else:
+        print("       nothing to list - the table does not exist")
+
+    print("\n  3  alembic, run in your repo:")
+    for command in (["current"], ["heads"]):
+        print("     " + "-" * 56)
+        print(f"     python -m alembic {' '.join(command)}")
+        result = subprocess.run([sys.executable, "-m", "alembic", *command],
+                                cwd=repo, capture_output=True, text=True)
+        out = (result.stdout or "").strip() or "(no output)"
+        err = (result.stderr or "").strip()
+        for line in out.splitlines():
+            print("       " + line)
+        if err:
+            for line in err.splitlines():
+                print("       ! " + line)
+    print("     " + "-" * 56)
+
+    print("\n  Read it like this:")
+    print("     one recorded revision, plus notification_alerts present")
+    print("         -> done. Restart the app, test, commit, push.")
+    print("     one recorded revision, table MISSING")
+    print("         -> the upgrade has not run. Run it:")
+    print("              .venv312\\Scripts\\python.exe -m alembic upgrade head")
+    print("            and send me whatever it prints.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

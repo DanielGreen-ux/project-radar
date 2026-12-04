@@ -11,6 +11,10 @@ rather than by looking someone up.
 """
 from __future__ import annotations
 
+import logging
+
+logger = logging.getLogger(__name__)
+
 from datetime import datetime, timedelta, timezone
 import re
 from fastapi.responses import RedirectResponse
@@ -121,6 +125,27 @@ async def contributor_profile(
     )
     total_listings = approved_listings.scalar_one()
 
+    # Who is asking, and do they already get alerts from this publisher.
+    # Read here rather than in the template: Jinja cannot query, and a missing
+    # name in Jinja is not an error - it is a silent falsy value, which is
+    # exactly how the button shipped switched off.
+    viewer = get_request_user(request)
+    notify_on = False
+    notify_count = 0
+    try:
+        from app.services.notification_alerts import alert_count, is_getting_alerts
+
+        notify_count = await alert_count(session, user.id)
+        notify_on = await is_getting_alerts(
+            session, getattr(viewer, "id", None), user.id
+        )
+    except Exception:
+        # The table may not exist yet on a deployment that has not migrated. A
+        # profile must still render: it shows no count and an inactive button
+        # rather than a 500, and the reason is logged.
+        logger.exception("Could not read notification alerts for a profile")
+        notify_count, notify_on = 0, False
+
     return templates.TemplateResponse(
         "people/profile.html",
         {
@@ -136,6 +161,13 @@ async def contributor_profile(
             "is_publisher": bool(total_listings),
             "joined": user.created_at.strftime("%B %Y") if user.created_at else None,
             "base_url": _public_base_url(),
+            # The button was in the template and was never given these, so it
+            # always rendered "Notify me" and an empty count. A viewer who is
+            # not signed in is offered a sign-in link instead of a button that
+            # would bounce them somewhere without doing anything.
+            "notify_signed_in": viewer is not None,
+            "notify_on": notify_on,
+            "notify_count": notify_count,
         },
     )
 

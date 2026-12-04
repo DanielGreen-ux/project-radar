@@ -407,16 +407,16 @@ async def update_display_name(request: Request, session: AsyncSession = Depends(
     form = await request.form()
     if not _csrf_valid(form, request):
         return _render(request, "profile_page", status_code=403, user=user,
-                       error="Your session expired. Reload and try again.", message=None, **_page_context(user))
+                       error="Your session expired. Reload and try again.", message=None, **_page_context(user, request))
     try:
         user.display_name = clean_display_name(form.get("display_name"))
     except ValueError as exc:
-        return _render(request, "profile_page", status_code=400, user=user, error=str(exc), message=None, **_page_context(user))
+        return _render(request, "profile_page", status_code=400, user=user, error=str(exc), message=None, **_page_context(user, request))
     user.updated_at = datetime.now(timezone.utc)
     session.add(user)
     await session.commit()
     await session.refresh(user)
-    return _render(request, "profile_page", user=user, error=None, message="Profile updated.", **_page_context(user))
+    return _render(request, "profile_page", user=user, error=None, message="Profile updated.", **_page_context(user, request))
 
 
 @router.post("/profile/change-password", response_class=HTMLResponse)
@@ -952,7 +952,7 @@ def _profile_handle_locked_until(user):
     return unlock
 
 
-def _page_context(user) -> dict:
+def _page_context(user, request=None) -> dict:
     """Extra values the profile page needs, for a call site to merge in.
 
     NOT a wrapper around _render. An earlier version replaced _render with a
@@ -960,11 +960,11 @@ def _page_context(user) -> dict:
     time the name already held the wrapper. Every account page then called
     itself until the stack died: RecursionError saving the display name, and a
     500 saving the profile. A call site that wants these values writes
-    **_page_context(user); no global name is redefined, so nothing can recurse.
+    **_page_context(user, request); no global name is redefined, so nothing can recurse.
     """
     if user is None:
         return {}
-    return _profile_public_context(user)
+    return _profile_public_context(user, request)
 
 
 def _public_base_url() -> str:
@@ -981,7 +981,47 @@ def _public_base_url() -> str:
     return ""
 
 
-def _profile_public_context(user) -> dict:
+def _handle_share_link(user, request=None) -> dict:
+    """The public address for this account, built once.
+
+    Two keys used to describe one link - public_handle and profile_url - and the
+    template tested one while printing the other. When they disagreed the row
+    rendered the string "None", because Jinja prints a None value rather than
+    treating it as missing. One helper, one answer:
+
+        share_url     the absolute address, or None when there is no handle
+        share_handle  the handle that address was built from, or None
+
+    share_url is only ever a value a browser can hand to a visitor: never an
+    empty string, never a relative path, so the copy button has nothing to copy
+    that would fail on somebody else's phone.
+
+    The base is PUBLIC_BASE_URL when the deployment sets it - that is the
+    canonical domain, and a request behind a proxy reports the wrong host, which
+    is how a share link once came out as http://...up.railway.app. When the
+    setting is empty the base is taken from this request, which keeps a local
+    run honest and the address still absolute.
+    """
+    handle = (getattr(user, "handle", None) or "").strip()
+    if not handle:
+        return {"share_handle": None, "share_url": None}
+
+    base = _public_base_url()
+    if not base and request is not None:
+        try:
+            base = str(request.base_url).rstrip("/")
+        except Exception:                                      # noqa: BLE001
+            base = ""
+    if not base:
+        return {"share_handle": None, "share_url": None}
+
+    return {
+        "share_handle": handle,
+        "share_url": f"{base}/people/{handle}",
+    }
+
+
+def _profile_public_context(user, request=None) -> dict:
     """What the page needs to render the public-details sections."""
     links = _split_profile_links(getattr(user, "external_links", None))
     locked_until = _profile_handle_locked_until(user)
@@ -989,14 +1029,11 @@ def _profile_public_context(user) -> dict:
     return {
         "public_links": links,
         "public_handle": handle,
+        **_handle_share_link(user, request),
         "handle_locked": locked_until is not None,
         "handle_unlock_date": (format_day(locked_until) if locked_until else None),
         "handle_changed_date": (format_day(_profile_as_utc(user.handle_set_at))
                                 if getattr(user, "handle_set_at", None) else None),
-        # Built from a fixed setting, not from the request: behind a proxy the
-        # request reports http and the upstream host, which is how the share
-        # link came out as http://...up.railway.app instead of the real domain.
-        "profile_url": (f"{_public_base_url()}/people/{handle}" if handle else None),
         "max_bio": PROFILE_MAX_BIO,
         "max_links": PROFILE_MAX_LINKS,
     }
@@ -1019,7 +1056,7 @@ async def update_public_details(request: Request,
     if not _csrf_valid(form, request):
         return _render(request, "profile_page", status_code=403, user=user,
                        error="Your session expired. Reload and try again.",
-                       message=None, **_profile_public_context(user))
+                       message=None, **_profile_public_context(user, request))
 
     # Re-load inside this session: get_request_user builds the object for the
     # request, and writing to an instance the session does not hold silently
@@ -1035,11 +1072,11 @@ async def update_public_details(request: Request,
             error=message, message=None,
             # Echo back what was submitted, so a rejected save does not throw
             # away the text someone just wrote. Merged explicitly rather than
-            # passed alongside **_page_context(user): both supply these two
+            # passed alongside **_page_context(user, request): both supply these two
             # keys, and a duplicated keyword argument is a TypeError, not a
             # merge. The AST step skips this call because it already has a **.
             **{
-                **_page_context(user),
+                **_page_context(user, request),
                 "public_links": [u.strip() for u in
                                  (form.get("links") or "").splitlines() if u.strip()],
                 "public_handle": (form.get("handle") or "").strip().lower(),
@@ -1084,7 +1121,7 @@ async def update_public_details(request: Request,
     # afterwards the loss looked like the page forgetting rather than a save
     # doing damage. Two separate intents - keep it, or replace it - and there is
     # no third one that quietly deletes.
-    submitted_handle = (raw_handle or "").strip()
+    submitted_handle = (raw_handle or "").strip().lower()
     if submitted_handle:
         if submitted_handle != current_handle:
             # The cooldown exists to stop churn on a handle people may already
@@ -1104,4 +1141,4 @@ async def update_public_details(request: Request,
 
     return _render(request, "profile_page", user=user, error=None,
                    message="Profile updated.",
-                   **_profile_public_context(user))
+                   **_profile_public_context(user, request))

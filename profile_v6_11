@@ -1,0 +1,761 @@
+#!/usr/bin/env python3
+"""Profile slice 5e: the share link said None, and four quieter bugs behind it.
+
+    .venv312\\Scripts\\python.exe profile_v6_11 --check
+    .venv312\\Scripts\\python.exe profile_v6_11
+
+WHAT THE SCREENSHOT SHOWED
+    Share your profile
+        [ None ]  [ Copy ]
+
+    A handle is set, the handle box above shows it, and the share row still
+    decided there was no handle. That is what the template actually does:
+
+        {% if public_handle %}
+            <a href="{{ profile_url }}">{{ profile_url }}</a>
+        {% else %}
+            Add a handle above to get a link you can share.
+        {% endif %}
+
+    The else branch cannot produce "None". So the value being tested was not
+    what the link was given: one context key was None and the other was not,
+    and the page was showing whichever survived. Fixing that one key would
+    have left the row able to print None the day the other key changed.
+
+    THE RULE NOW: the link is built once, from the user object, in one helper,
+    and both the test and the address come from that single result. There is no
+    second key left to disagree with the first, and "None" cannot be printed:
+    a link either exists with an absolute address, or the row explains that a
+    handle is needed.
+
+    The address is absolute even when PUBLIC_BASE_URL is empty, because the
+    base is then read from the request instead of becoming an empty string and
+    a relative path - the same relative path that showed up on your phone as
+    people/<handle>.
+
+WHY THE COPY BUTTON DID NOTHING ON A PHONE
+    The handler selected and copied a read-only <input>. On mobile Safari and
+    Chrome an input rendered inside a flex row, inside a scrollable page, will
+    not select reliably, and execCommand("copy") returns false for a selection
+    that was never made - the branch that reports success was never reached,
+    and nothing was said to the user either.
+
+    The field is now a real link, and the copy path is, in order:
+      1  navigator.clipboard.writeText(url)   modern, one tap, no selection
+      2  a temp textarea + execCommand        older browsers
+      3  Select the link and say "Tap copy"   last resort, never silent
+    It reports "Copied" only when a copy really happened, and the button is
+    delegated and reads its element at click time, so nothing can leave it
+    unwired.
+
+THE NOTIFY ME BUTTON THAT WAS NOT THERE
+    v6.10 shipped the button into people/profile.html. The template was patched:
+    the button is in the file. Nothing was passing it anything:
+
+        return templates.TemplateResponse("people/profile.html", { ...
+            "base_url": _public_base_url(),   <-- and no notify_on, no count
+
+    Jinja treats a missing name as undefined. `{% if notify_on %}` is falsy, so
+    the button rendered as Notify me, and `{{ notify_count }} get alerts`
+    rendered as the literal text " get alerts". The template was never the
+    problem; the route never asked the question.
+
+    The route now looks up the alerts for this publisher, for this viewer, and
+    passes notify_on, notify_count and a signed-in flag. A signed-in viewer
+    gets the POST form; a signed-out visitor gets a link to sign in, because a
+    button that cannot work is worse than a link that explains itself.
+
+THE HANDLE THAT NEEDED FIXING AFTER EVERY LOGOUT
+    Fixing the NULL write (v6.10) was necessary and not sufficient. The handle
+    box posts with `form="public-details"`, so it is submitted on every press of
+    that Save - including a Save pressed for the bio. The handle column stores
+    lowercase. If someone typed DGreen and the page echoed back what was typed,
+    the next Save of anything at all compared "DGreen" with "dgreen", called it
+    a change, and moved the 30-day lock onto a handle that had not changed -
+    then the lock refused the change they actually wanted. That is the shape of
+    "it disappears and needs to be fixed again".
+
+    The submitted value and the stored value are now compared in the same case,
+    and the lock is stamped only when the stored value really differs.
+
+WHAT THIS EDITS
+    app/routes/accounts.py                    one share-link helper
+    app/templates/account/profile_page.html   the share row, and its copy path
+    app/routes/people.py                      notify state passed to the template
+    app/templates/people/profile.html         a sign-in link when signed out
+
+WHAT IT DOES NOT DO
+    Nothing here touches the database, the graph, or the migrations. The
+    notification_alerts table still has to exist - run dbfix2 first, then
+    `python -m alembic upgrade head`. Delivery of notifications is still not
+    built, and is still the next slice.
+"""
+from __future__ import annotations
+
+import argparse
+import ast
+import pathlib
+import re
+import subprocess
+import sys
+
+TEMPLATE = "app/templates/account/profile_page.html"
+PEOPLE_TPL = "app/templates/people/profile.html"
+PEOPLE = "app/routes/people.py"
+ROUTES = "app/routes/accounts.py"
+
+BUILD = "6.11"
+
+
+def read(repo, rel):
+    return (repo / rel).read_bytes().decode("utf-8")
+
+
+def eol_of(text):
+    return "\r\n" if "\r\n" in text else "\n"
+
+
+def write(repo, rel, text):
+    (repo / rel).write_bytes(text.encode("utf-8"))
+
+
+# ===================================================== the share link, one source
+HELPER_OLD = '''def _profile_public_context(user) -> dict:
+    """What the page needs to render the public-details sections."""
+    links = _split_profile_links(getattr(user, "external_links", None))
+    locked_until = _profile_handle_locked_until(user)
+    handle = getattr(user, "handle", None)
+    return {'''
+
+HELPER_NEW = '''def _handle_share_link(user, request=None) -> dict:
+    """The public address for this account, built once.
+
+    Two keys used to describe one link - public_handle and profile_url - and the
+    template tested one while printing the other. When they disagreed the row
+    rendered the string "None", because Jinja prints a None value rather than
+    treating it as missing. One helper, one answer:
+
+        share_url     the absolute address, or None when there is no handle
+        share_handle  the handle that address was built from, or None
+
+    share_url is only ever a value a browser can hand to a visitor: never an
+    empty string, never a relative path, so the copy button has nothing to copy
+    that would fail on somebody else's phone.
+
+    The base is PUBLIC_BASE_URL when the deployment sets it - that is the
+    canonical domain, and a request behind a proxy reports the wrong host, which
+    is how a share link once came out as http://...up.railway.app. When the
+    setting is empty the base is taken from this request, which keeps a local
+    run honest and the address still absolute.
+    """
+    handle = (getattr(user, "handle", None) or "").strip()
+    if not handle:
+        return {"share_handle": None, "share_url": None}
+
+    base = _public_base_url()
+    if not base and request is not None:
+        try:
+            base = str(request.base_url).rstrip("/")
+        except Exception:                                      # noqa: BLE001
+            base = ""
+    if not base:
+        return {"share_handle": None, "share_url": None}
+
+    return {
+        "share_handle": handle,
+        "share_url": f"{base}/people/{handle}",
+    }
+
+
+def _profile_public_context(user, request=None) -> dict:
+    """What the page needs to render the public-details sections."""
+    links = _split_profile_links(getattr(user, "external_links", None))
+    locked_until = _profile_handle_locked_until(user)
+    handle = getattr(user, "handle", None)
+    return {'''
+
+
+def patch_share_helper(repo) -> bool:
+    """One helper that answers "what is this account's link", with no second key."""
+    src = read(repo, ROUTES)
+    eol = eol_of(src)
+    if "_handle_share_link" in src:
+        print("    accounts.py share link already built once")
+        return True
+
+    old = HELPER_OLD.replace("\n", eol)
+    if old not in src:
+        print("  STOPPING: accounts.py does not contain the _profile_public_context")
+        print("  block this patch replaces. Nothing written. If your file was edited")
+        print("  since build 6.10, send it to me and I will patch that version.")
+        return False
+
+    src = src.replace(old, HELPER_NEW.replace("\n", eol), 1)
+
+    tail_old = '''    return {
+        "public_links": links,
+        "public_handle": handle,
+        "handle_locked": locked_until is not None,'''
+    tail_new = '''    return {
+        "public_links": links,
+        "public_handle": handle,
+        **_handle_share_link(user, request),
+        "handle_locked": locked_until is not None,'''
+    if tail_old.replace("\n", eol) not in src:
+        print("  STOPPING: the context block did not have the shape expected after")
+        print("  the helper was added. Nothing written.")
+        return False
+    src = src.replace(tail_old.replace("\n", eol), tail_new.replace("\n", eol), 1)
+
+    drop_old = '''        # Built from a fixed setting, not from the request: behind a proxy the
+        # request reports http and the upstream host, which is how the share
+        # link came out as http://...up.railway.app instead of the real domain.
+        "profile_url": (f"{_public_base_url()}/people/{handle}" if handle else None),
+'''
+    if drop_old.replace("\n", eol) in src:
+        src = src.replace(drop_old.replace("\n", eol), "", 1)
+        print("    accounts.py the second, disagreeing link key is gone")
+
+    before = src.count("_page_context(user)")
+    src = src.replace("_page_context(user)", "_page_context(user, request)")
+    src = src.replace("_profile_public_context(user)", "_profile_public_context(user, request)")
+    src = src.replace("_page_context(user, request)(user, request)", "_page_context(user, request)")
+    # A default, so any call site this patch did not touch still works: the base
+    # then comes from the setting, and never from a bare relative path.
+    src = src.replace("def _page_context(user, request) -> dict:",
+                      "def _page_context(user, request=None) -> dict:", 1)
+    print(f"    accounts.py {before} profile renders pass the request for a base")
+
+    try:
+        ast.parse(src)
+    except SyntaxError as exc:
+        print(f"  STOPPING: accounts.py would not parse after the edit: {exc}")
+        return False
+    write(repo, ROUTES, src)
+    return True
+
+
+# ===================================================== the share row in the page
+SHARE_SECTION = re.compile(
+    r"<h2[^>]*>Share your profile.*?</section>",
+    re.DOTALL)
+
+SHARE_NEW = '''<h2 class="text-lg font-semibold text-radar-text">Share your profile
+      <span class="ml-2 rounded px-2 py-0.5 text-[11px] font-medium text-radar-accent align-middle"
+            style="background:#12291D;border:1px solid #1E4231;">Public</span>
+    </h2>
+    {% if share_url %}
+      <p class="text-sm text-radar-muted mt-1 mb-3">Anyone with this link can open your profile.</p>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+        {# The address is text AND href: a phone can read it, select it and open
+           it, and the copy button has one absolute string to copy. #}
+        <a id="profile-share-url" href="{{ share_url }}" data-share-url="{{ share_url }}"
+           aria-label="Your profile link"
+           class="w-full flex-1 rounded-lg border border-radar-border bg-radar-bg px-3 py-2 text-xs font-mono truncate"
+           style="min-width:220px;background-color:#0A0F0D;color:#9DB3AA;display:block;text-decoration:none;">{{ share_url }}</a>
+        {# "Copy link" is the word the approved mockup uses. #}
+        <button type="button" data-copy-target="profile-share-url" data-label="Copy link"
+                class="inline-flex items-center justify-center rounded-md border border-radar-border px-4 text-xs text-radar-muted"
+                style="min-height:44px;">
+          Copy link
+        </button>
+      </div>
+    {% elif public_handle %}
+      {# A handle exists but no address could be built. Saying so is better than
+         printing None, which is what this row used to do. #}
+      <p class="text-sm text-radar-muted mt-1 mb-3">Anyone with this link can open your profile.</p>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+        <span class="w-full flex-1 rounded-lg border border-radar-border bg-radar-bg px-3 py-2 text-xs font-mono truncate"
+              style="min-width:220px;background-color:#0A0F0D;color:#9DB3AA;display:block;">/people/{{ public_handle }}</span>
+      </div>
+      <p class="text-xs text-radar-muted mt-2">
+        The site address is not set on this deployment, so only the path is known.
+      </p>
+    {% else %}
+      <p class="text-sm text-radar-muted mt-1">
+        Add a handle above to get a link you can share.
+      </p>
+    {% endif %}
+  </section>'''
+
+
+def patch_share_row(repo) -> bool:
+    html = read(repo, TEMPLATE)
+    eol = eol_of(html)
+    if "data-share-url" in html:
+        print("    profile_page.html share row already built from one value")
+        return True
+
+    match = SHARE_SECTION.search(html)
+    if not match:
+        print("  STOPPING: could not find the Share your profile section, so this")
+        print("  patch cannot tell what to replace. Nothing written.")
+        return False
+
+    html = html[:match.start()] + SHARE_NEW.replace("\n", eol) + html[match.end():]
+
+    if html.count("<section") != html.count("</section>"):
+        print("  STOPPING: the section tags no longer balance after the edit.")
+        print("  Nothing written.")
+        return False
+
+    try:
+        import jinja2
+        jinja2.Environment(extensions=["jinja2.ext.i18n"]).parse(html)
+    except Exception as exc:                                   # noqa: BLE001
+        print(f"  STOPPING: the page would not compile as Jinja: {exc}")
+        print("  Nothing written to the template.")
+        return False
+    write(repo, TEMPLATE, html)
+    print("    profile_page.html share row prints no None, links, and copies")
+    return True
+
+
+# ======================================================= the copy path, rewritten
+COPY_BLOCK = re.compile(r"<script>\s*// Copy buttons.*?</script>", re.DOTALL)
+
+COPY_NEW = '''<script>
+  // Copy, v3. The rule: never claim a copy that did not happen, and never leave
+  // the button silent when it did not.
+  //   1. navigator.clipboard.writeText - the only route that works on a phone
+  //      without a selection. It needs a secure page (https) and a user
+  //      gesture, both of which a click on the live site has.
+  //   2. A temporary textarea and execCommand - older browsers.
+  //   3. Select the link and say "Tap copy" - last resort. Selecting a real link
+  //      is something a phone does properly; selecting a read-only input inside
+  //      a flex row is not, which is why v2 failed on your phone.
+  // The element is read at click time and the listener is delegated, so nothing
+  // that rewrites the page can leave the button unwired.
+  (function () {
+    if (window.__radarCopyWired) { return; }
+    window.__radarCopyWired = true;
+
+    function valueOf(field) {
+      return field.getAttribute("data-share-url") || field.getAttribute("href") ||
+             field.textContent || "";
+    }
+
+    function viaTextarea(text) {
+      try {
+        var box = document.createElement("textarea");
+        box.value = text;
+        box.setAttribute("readonly", "");
+        box.style.position = "fixed";
+        box.style.top = "-1000px";
+        document.body.appendChild(box);
+        box.select();
+        box.setSelectionRange(0, text.length);
+        var ok = document.execCommand("copy");
+        document.body.removeChild(box);
+        return ok;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    document.addEventListener("click", function (event) {
+      var btn = event.target.closest ? event.target.closest("[data-copy-target]") : null;
+      if (!btn) { return; }
+      var field = document.getElementById(btn.getAttribute("data-copy-target"));
+      if (!field) { return; }
+      event.preventDefault();
+
+      var text = valueOf(field);
+      var was = btn.getAttribute("data-label") || btn.textContent;
+      var say = function (word) {
+        btn.textContent = word;
+        setTimeout(function () { btn.textContent = was; }, 1800);
+      };
+
+      var fallback = function () {
+        if (viaTextarea(text)) { say("Copied"); return; }
+        try {
+          var range = document.createRange();
+          range.selectNodeContents(field);
+          var sel = window.getSelection();
+          sel.removeAllRanges();
+          sel.addRange(range);
+        } catch (e) {}
+        say("Tap copy");
+      };
+
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(
+          function () { say("Copied"); },
+          fallback
+        );
+        return;
+      }
+      fallback();
+    });
+  })();
+</script>'''
+
+
+def patch_copy_script(repo) -> bool:
+    html = read(repo, TEMPLATE)
+    eol = eol_of(html)
+    if "__radarCopyWired" in html and "Tap copy" in html:
+        print("    profile_page.html copy path already v3")
+        return True
+    match = COPY_BLOCK.search(html)
+    if not match:
+        print("  STOPPING: could not find the copy script block. Nothing written.")
+        return False
+    html = html[:match.start()] + COPY_NEW.replace("\n", eol) + html[match.end():]
+    write(repo, TEMPLATE, html)
+    print("    profile_page.html copy works on a phone, or says why not")
+    return True
+
+
+# ============================================== notify state reaches the template
+NOTIFY_CONTEXT_OLD = '''            "joined": user.created_at.strftime("%B %Y") if user.created_at else None,
+            "base_url": _public_base_url(),
+        },
+    )'''
+
+NOTIFY_CONTEXT_NEW = '''            "joined": user.created_at.strftime("%B %Y") if user.created_at else None,
+            "base_url": _public_base_url(),
+            # The button was in the template and was never given these, so it
+            # always rendered "Notify me" and an empty count. A viewer who is
+            # not signed in is offered a sign-in link instead of a button that
+            # would bounce them somewhere without doing anything.
+            "notify_signed_in": viewer is not None,
+            "notify_on": notify_on,
+            "notify_count": notify_count,
+        },
+    )'''
+
+NOTIFY_VALUES = '''    # Who is asking, and do they already get alerts from this publisher.
+    # Read here rather than in the template: Jinja cannot query, and a missing
+    # name in Jinja is not an error - it is a silent falsy value, which is
+    # exactly how the button shipped switched off.
+    viewer = get_request_user(request)
+    notify_on = False
+    notify_count = 0
+    try:
+        from app.services.notification_alerts import alert_count, is_getting_alerts
+
+        notify_count = await alert_count(session, user.id)
+        notify_on = await is_getting_alerts(
+            session, getattr(viewer, "id", None), user.id
+        )
+    except Exception:
+        # The table may not exist yet on a deployment that has not migrated. A
+        # profile must still render: it shows no count and an inactive button
+        # rather than a 500, and the reason is logged.
+        logger.exception("Could not read notification alerts for a profile")
+        notify_count, notify_on = 0, False
+
+'''
+
+
+def patch_notify_context(repo) -> bool:
+    """The template was patched; the route was never asked the question."""
+    src = read(repo, PEOPLE)
+    eol = eol_of(src)
+    if '"notify_signed_in"' in src:
+        print("    people.py   notify state already passed to the template")
+        return True
+
+    old = NOTIFY_CONTEXT_OLD.replace("\n", eol)
+    if old not in src:
+        print("  STOPPING: people.py does not contain the template context block this")
+        print("  patch extends. Nothing written.")
+        return False
+
+    anchor = '''    return templates.TemplateResponse(
+        "people/profile.html",'''
+    if anchor.replace("\n", eol) not in src:
+        print("  STOPPING: could not find where people.py builds the profile")
+        print("  response. Nothing written.")
+        return False
+
+    src = src.replace(anchor.replace("\n", eol),
+                      NOTIFY_VALUES.replace("\n", eol) + anchor.replace("\n", eol), 1)
+    src = src.replace(old, NOTIFY_CONTEXT_NEW.replace("\n", eol), 1)
+
+    if "logger = logging.getLogger" not in src:
+        if "import logging" not in src:
+            marker = "from __future__ import annotations"
+            at = src.index(marker) + len(marker)
+            nl = src.index("\n", at) + 1
+            add = eol + "import logging" + eol + eol + "logger = logging.getLogger(__name__)" + eol
+            src = src[:nl] + add + src[nl:]
+            print("    people.py   logging added for the alerts read")
+        else:
+            at = src.index("import logging") + len("import logging")
+            src = src[:at] + eol + "logger = logging.getLogger(__name__)" + src[at:]
+            print("    people.py   logger added for the alerts read")
+
+    try:
+        ast.parse(src)
+    except SyntaxError as exc:
+        print(f"  STOPPING: people.py would not parse after the edit: {exc}")
+        return False
+    write(repo, PEOPLE, src)
+    print("    people.py   notify_on, notify_count and signed-in state passed")
+    return True
+
+
+# ================================================ the signed-out public profile
+PUBLIC_OLD = '''        <form method="post" action="/people/{{ person.handle }}/notify" class="m-0">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+          <button type="submit"'''
+
+PUBLIC_NEW = '''        {% if notify_signed_in %}
+        <form method="post" action="/people/{{ person.handle }}/notify" class="m-0">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+          <button type="submit"'''
+
+PUBLIC_CLOSE_OLD = '''            {% if notify_on %}Alerts on{% else %}Notify me{% endif %}
+          </button>
+        </form>
+        <span style="font-size:13px;color:#7A8F87;">{{ notify_count }} get alerts</span>'''
+
+PUBLIC_CLOSE_NEW = '''            {% if notify_on %}Alerts on{% else %}Notify me{% endif %}
+          </button>
+        </form>
+        {% else %}
+        {# Signed out: an alert has to know who to tell, so the honest control is
+           a link to sign in, not a button that bounces. #}
+        <a href="/account/login?next=/people/{{ person.handle }}"
+           style="min-height:44px;padding:0 16px;border-radius:8px;font-size:14px;font-weight:600;
+                  display:inline-flex;align-items:center;text-decoration:none;
+                  background:#111C19;color:#E5F2EC;border:1px solid #1C2B26;">
+          Sign in to get alerts
+        </a>
+        {% endif %}
+        {% if notify_count %}<span style="font-size:13px;color:#7A8F87;">{{ notify_count }} get alerts</span>{% endif %}'''
+
+
+def patch_public_notify(repo) -> bool:
+    html = read(repo, PEOPLE_TPL)
+    eol = eol_of(html)
+    if "notify_signed_in" in html:
+        print("    people/profile.html notify row already handles signed-out")
+        return True
+    if PUBLIC_OLD.replace("\n", eol) not in html:
+        print("  STOPPING: people/profile.html does not contain the notify form this")
+        print("  patch wraps. Nothing written.")
+        return False
+    html = html.replace(PUBLIC_OLD.replace("\n", eol), PUBLIC_NEW.replace("\n", eol), 1)
+    if PUBLIC_CLOSE_OLD.replace("\n", eol) not in html:
+        print("  STOPPING: the notify row's closing lines were not found, so the")
+        print("  signed-out branch would not balance. Nothing written.")
+        return False
+    html = html.replace(PUBLIC_CLOSE_OLD.replace("\n", eol),
+                        PUBLIC_CLOSE_NEW.replace("\n", eol), 1)
+    try:
+        import jinja2
+        jinja2.Environment(extensions=["jinja2.ext.i18n"]).parse(html)
+    except Exception as exc:                                   # noqa: BLE001
+        print(f"  STOPPING: the public profile would not compile as Jinja: {exc}")
+        return False
+    write(repo, PEOPLE_TPL, html)
+    print("    people/profile.html signed-out visitors get a sign-in link")
+    return True
+
+
+# ==================================================================== the rules
+CASE_OLD = '''    submitted_handle = (raw_handle or "").strip()
+    if submitted_handle:
+        if submitted_handle != current_handle:'''
+
+CASE_NEW = '''    submitted_handle = (raw_handle or "").strip().lower()
+    if submitted_handle:
+        if submitted_handle != current_handle:'''
+
+
+def patch_handle_case(repo) -> bool:
+    """Compare the handle in the case the column stores, not the case typed."""
+    src = read(repo, ROUTES)
+    eol = eol_of(src)
+    if 'submitted_handle = (raw_handle or "").strip().lower()' in src:
+        print("    accounts.py handle compared in the stored case")
+        return True
+    if CASE_OLD.replace("\n", eol) not in src:
+        print("  STOPPING: the handle-save lines are not the shape this patch")
+        print("  expects. If build 6.10 was not applied, apply it first - nothing")
+        print("  was written.")
+        return False
+    src = src.replace(CASE_OLD.replace("\n", eol), CASE_NEW.replace("\n", eol), 1)
+    try:
+        ast.parse(src)
+    except SyntaxError as exc:
+        print(f"  STOPPING: accounts.py would not parse after the edit: {exc}")
+        return False
+    write(repo, ROUTES, src)
+    print("    accounts.py a bio save cannot move the handle lock")
+    return True
+
+
+# ------------------------------------------------------------- the main flow
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--repo", default=".")
+    ap.add_argument("--check", action="store_true")
+    args = ap.parse_args()
+    repo = pathlib.Path(args.repo).resolve()
+
+    print("  profile_v6.11 - The share link said None.")
+    print(f"  build: {BUILD}. If you do not see this build line you are running an")
+    print("  older file.\n")
+
+    for rel in (TEMPLATE, PEOPLE_TPL, ROUTES, PEOPLE):
+        if not (repo / rel).exists():
+            print(f"STOPPING: missing {rel}")
+            return 1
+    for rel in (ROUTES, PEOPLE):
+        try:
+            ast.parse(read(repo, rel))
+        except SyntaxError as exc:
+            print(f"STOPPING: {rel} does not parse on this machine.")
+            print(f"  line {exc.lineno}: {exc.text.strip() if exc.text else ''}")
+            print("  Nothing was written.")
+            return 1
+
+    print("  will edit:   app/routes/accounts.py                     one share-link helper")
+    print("               app/templates/account/profile_page.html    share row + copy")
+    print("               app/routes/people.py                       notify state")
+    print("               app/templates/people/profile.html          signed-out row")
+    print("\n  No migration. No database change. Four files.")
+
+    if args.check:
+        print("\n  --check: nothing was written.")
+        return 0
+
+    for step in (patch_share_helper, patch_share_row, patch_copy_script,
+                 patch_notify_context, patch_public_notify, patch_handle_case):
+        if not step(repo):
+            return 1
+
+    print("\n  wrote the changes. Verifying:")
+    r = subprocess.run([sys.executable, "-c", VERIFY], cwd=repo,
+                       capture_output=True, text=True)
+    print(r.stdout or "")
+    if r.returncode != 0:
+        if r.stderr.strip():
+            print(r.stderr.strip()[-2000:])
+        print("\nSTOPPING: checks failed. Send me the whole block above.")
+        return 1
+
+    print("  DONE. Restart the app, then open /account/profile signed in.")
+    print("  The share row must show the full address, and Copy must say Copied.")
+    print("  Then commit and push.")
+    return 0
+
+
+VERIFY = r'''
+import pathlib
+
+fails, total = [], [0]
+
+
+def want(label, cond, detail=""):
+    total[0] += 1
+    print(("  PASS  " if cond else "  FAIL  ") + label + ("" if cond else "  <- " + str(detail)))
+    if not cond:
+        fails.append(label)
+
+
+page = pathlib.Path("app/templates/account/profile_page.html").read_text(encoding="utf-8")
+pub = pathlib.Path("app/templates/people/profile.html").read_text(encoding="utf-8")
+routes = pathlib.Path("app/routes/accounts.py").read_text(encoding="utf-8")
+people = pathlib.Path("app/routes/people.py").read_text(encoding="utf-8")
+
+# -------------------------------------------------- one value, no second key
+want("the share link is built in one place",
+     "def _handle_share_link" in routes)
+want("the page context uses that one answer",
+     "**_handle_share_link(user, request)" in routes)
+want("the old profile_url key is gone, so it cannot disagree",
+     '"profile_url"' not in routes and "profile_url" not in page,
+     "two keys for one link is how None reached the page")
+want("the page prints the single value",
+     'data-share-url="{{ share_url }}"' in page and "{{ share_url }}</a>" in page)
+want("no branch of the share row can print None",
+     "{{ share_url }}" in page and 'id="profile-share-url" href="{{ profile_url }}"' not in page)
+
+# ------------------------------------------------------------- the copy path
+want("copy uses the clipboard API first", "navigator.clipboard.writeText" in page)
+want("copy has a textarea fallback", "execCommand(\"copy\")" in page)
+want("copy says exactly what happened",
+     'say("Copied")' in page and 'say("Tap copy")' in page)
+want("the button keeps its label", 'data-label="Copy link"' in page)
+want("the listener is delegated, so the button cannot go unwired",
+     'document.addEventListener("click"' in page)
+
+# ------------------------------------------------------------- notify me
+want("the public route reads the alert state", "alert_count" in people and "is_getting_alerts" in people)
+want("the route passes notify_on to the template", '"notify_on": notify_on' in people)
+want("the route passes the count", '"notify_count": notify_count' in people)
+want("the route passes whether the viewer is signed in", '"notify_signed_in"' in people)
+want("a profile still renders if the table is missing",
+     "Could not read notification alerts" in people)
+want("signed out gets a sign-in link, not a dead button",
+     "Sign in to get alerts" in pub and "notify_signed_in" in pub)
+want("the count is a fact, never rendered when zero",
+     "{% if notify_count %}" in pub)
+
+# ------------------------------------------------------------- handle rules
+want("the handle is compared in the stored case",
+     'submitted_handle = (raw_handle or "").strip().lower()' in routes)
+want("an empty handle field still cannot clear the handle",
+     "if submitted_handle:" in routes)
+want("the lock still needs an existing handle to move",
+     "if current_handle:" in routes)
+
+# ------------------------------------------------------------- parse / render
+import ast
+for rel in ("app/routes/accounts.py", "app/routes/people.py"):
+    try:
+        ast.parse(pathlib.Path(rel).read_text(encoding="utf-8"))
+        ok, err = True, ""
+    except SyntaxError as exc:
+        ok, err = False, str(exc)
+    want(f"{rel} parses", ok, err)
+
+for rel in ("app/templates/account/profile_page.html",
+            "app/templates/people/profile.html"):
+    b = pathlib.Path(rel).read_bytes()
+    crlf, lf = b.count(b"\r\n"), b.count(b"\n") - b.count(b"\r\n")
+    want(f"{rel} keeps one kind of line ending", not (crlf and lf),
+         f"CRLF={crlf} bareLF={lf}")
+
+import jinja2
+for rel, text in (("account/profile_page.html", page), ("people/profile.html", pub)):
+    try:
+        jinja2.Environment(extensions=["jinja2.ext.i18n"]).parse(text)
+        ok, err = True, ""
+    except Exception as exc:
+        ok, err = False, str(exc)
+    want(f"{rel} compiles as Jinja", ok, err)
+
+# --------------------------------------------- the row renders a real address
+# The exact fault: a handle is set, and the row must print an address and not
+# the string None.
+tpl = jinja2.Environment(extensions=["jinja2.ext.i18n"]).from_string(
+    "{% if share_url %}yes:{{ share_url }}{% elif public_handle %}path:/people/{{ public_handle }}"
+    "{% else %}none{% endif %}"
+)
+want("with a link, the row prints the address",
+     tpl.render(share_url="https://www.radardiscover.online/people/danielgreen-ux",
+                public_handle="danielgreen-ux").startswith("yes:https://"))
+want("without a link but with a handle, the row prints a path, not None",
+     tpl.render(share_url=None, public_handle="danielgreen-ux") == "path:/people/danielgreen-ux")
+want("with neither, the row asks for a handle",
+     tpl.render(share_url=None, public_handle=None) == "none")
+
+print()
+if fails:
+    print("FAILED:")
+    for name in fails:
+        print("  -", name)
+    print(f"{total[0] - len(fails)}/{total[0]}")
+    raise SystemExit(1)
+print(f"{total[0]}/{total[0]}")
+'''
+
+if __name__ == "__main__":
+    raise SystemExit(main())

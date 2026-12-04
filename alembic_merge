@@ -1,0 +1,211 @@
+#!/usr/bin/env python3
+"""alembic_merge — one clean head again.
+
+    .venv312\\Scripts\\python.exe alembic_merge
+    .venv312\\Scripts\\python.exe alembic_merge --check
+    .venv312\\Scripts\\python.exe alembic_merge --versions app\\alembic\\versions
+
+WHY
+    `alembic upgrade head` fails with
+
+        Multiple head revisions are present for given argument 'head'
+
+    because two migrations grew out of the same ancestor instead of in a line:
+
+        a1b2c3d4e5f6  add_reports
+          ├── d7f1a4c92b30  add_discussion_posts
+          │     └── e9c2a7b41d10  add_notification_alerts   <- this bundle
+          ...
+          └── b8c9d0e1f2a3  add_handle_set_at               <- the other branch
+
+    Neither is wrong. Alembic simply refuses to guess which one comes first, so
+    it asks for a merge. This writes that merge revision: one file whose parent
+    is BOTH heads, which turns two heads into one without touching either
+    migration or the database.
+
+WHAT IT DOES NOT DO
+    It does not run alembic, does not touch the database, and does not edit any
+    existing migration. It reads the versions folder, works out the heads, and
+    writes one new file.
+
+AFTER IT RUNS
+    .venv312\\Scripts\\python.exe -m alembic upgrade head
+"""
+from __future__ import annotations
+
+import argparse
+import ast
+import pathlib
+import sys
+
+
+def revision_info(path: pathlib.Path):
+    """revision and down_revision, read with ast so comments cannot fool us."""
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    rev = down = None
+    for node in tree.body:
+        if isinstance(node, (ast.Assign, ast.AnnAssign)):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            for target in targets:
+                if isinstance(target, ast.Name) and target.id in ("revision", "down_revision"):
+                    try:
+                        value = ast.literal_eval(node.value)
+                    except Exception:                                  # noqa: BLE001
+                        value = None
+                    if target.id == "revision":
+                        rev = value
+                    else:
+                        down = value
+    return rev, down
+
+
+def find_versions(repo: pathlib.Path, given: str | None) -> pathlib.Path | None:
+    if given:
+        candidate = (repo / given).resolve()
+        return candidate if candidate.is_dir() else None
+    for guess in ("alembic/versions", "migrations/versions", "app/alembic/versions"):
+        candidate = repo / guess
+        if candidate.is_dir():
+            return candidate
+    matches = [p for p in repo.rglob("versions")
+               if p.is_dir() and any(p.glob("*.py")) and ".venv" not in str(p)]
+    return matches[0] if matches else None
+
+
+def scan(folder: pathlib.Path):
+    revs, downs = {}, {}
+    for path in sorted(folder.glob("*.py")):
+        rev, down = revision_info(path)
+        if not rev:
+            print(f"  WARNING  {path.name} has no revision id; ignored")
+            continue
+        revs[rev] = path.name
+        downs[rev] = down
+    parents = set()
+    for down in downs.values():
+        if not down:
+            continue
+        for parent in ([down] if isinstance(down, str) else list(down)):
+            parents.add(parent)
+    heads = [r for r in revs if r not in parents]
+    roots = [r for r in revs if not downs[r]]
+    orphans = sorted(p for p in parents if p not in revs)
+    return revs, downs, heads, roots, orphans
+
+
+MERGE_TEMPLATE = '''"""Merge {what} into a single head.
+
+Revision ID: {rev}
+Revises: {downs}
+
+Written by alembic_merge. Two migrations grew from the same ancestor, so
+`alembic upgrade head` could not choose an order. This revision has both as
+parents and changes nothing itself: an empty upgrade, so the schema is
+untouched and only the graph is repaired.
+"""
+from alembic import op
+import sqlalchemy as sa
+
+
+revision = "{rev}"
+down_revision = {down_literal}
+branch_labels = None
+depends_on = None
+
+
+def upgrade() -> None:
+    pass
+
+
+def downgrade() -> None:
+    pass
+'''
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--repo", default=".")
+    ap.add_argument("--versions", default=None,
+                    help="path to the versions folder, if it is not found automatically")
+    ap.add_argument("--check", action="store_true")
+    ap.add_argument("--revision-id", default="f0a1b2c3d4e5",
+                    help="id for the merge revision (default: f0a1b2c3d4e5)")
+    args = ap.parse_args()
+    repo = pathlib.Path(args.repo).resolve()
+
+    print("  alembic_merge - one head again. No database is touched.\n")
+
+    folder = find_versions(repo, args.versions)
+    if folder is None:
+        print("STOPPING: could not find a versions folder with migrations in it.")
+        print("  Run with the path, for example:")
+        print("      alembic_merge --versions app\\alembic\\versions")
+        return 1
+    print(f"  versions folder: {folder}")
+
+    revs, downs, heads, roots, orphans = scan(folder)
+    print(f"  migrations:      {len(revs)}")
+    print(f"  heads:           {len(heads)}")
+    for head in heads:
+        print(f"                   {head}  ({revs[head]})")
+    if orphans:
+        # In THIS repo the profile-fields migration names a parent that has never
+        # been in the folder. Alembic only walks from the revisions the database
+        # actually records, so a dangling name below the current position is
+        # harmless - but it is reported, because if the database ever needs to
+        # walk through it, the walk stops there.
+        print(f"  NOTE: these parents are named but missing: {orphans}")
+        print("  That only matters if the database has to walk through one. It is")
+        print("  reported, not repaired: guessing a parent would rewrite history.")
+
+    if len(heads) == 1:
+        print("\n  Already one head. Nothing to merge.")
+        print("  If alembic still refuses, the error is not this: send me the block.")
+        return 0
+
+    if len(heads) < 2:                                          # pragma: no cover
+        print("\nSTOPPING: no heads found. The versions folder is not what this")
+        print("  script expects: no revision is a parent of another, and none is")
+        print("  a root. Nothing written.")
+        return 1
+
+    rev = args.revision_id
+    if rev in revs:
+        print(f"\n  A revision {rev} already exists. Nothing to do: the merge was")
+        print("  written by an earlier run.")
+        return 0
+
+    down_literal = ("(" + ", ".join(f'"{h}"' for h in heads) + ")"
+                    if len(heads) > 2 else f'("{heads[0]}", "{heads[1]}")')
+    body = MERGE_TEMPLATE.format(
+        what=f"{len(heads)} heads",
+        rev=rev,
+        downs=", ".join(heads),
+        down_literal=down_literal,
+    )
+    target = folder / f"{rev}_merge_heads.py"
+
+    print(f"\n  will write: {target.name}")
+    print(f"  parents:    {', '.join(heads)}")
+    if args.check:
+        print("\n  --check: nothing was written.")
+        return 0
+
+    target.write_bytes(body.encode("utf-8"))
+
+    revs2, downs2, heads2, roots2, orphans2 = scan(folder)
+    print(f"\n  written. heads now: {len(heads2)}")
+    for head in heads2:
+        print(f"                   {head}  ({revs2[head]})")
+    if len(heads2) != 1:
+        print("\n  STOPPING: still more than one head after the merge. Send me the")
+        print("  output above - do not run upgrade yet.")
+        return 1
+
+    print("\n  DONE. Now apply it:")
+    print("      .venv312\\Scripts\\python.exe -m alembic upgrade head")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

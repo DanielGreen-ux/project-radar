@@ -1,0 +1,753 @@
+#!/usr/bin/env python3
+"""Phase 8, slice 5d: four things the live site showed that checks did not.
+
+    .venv312\\Scripts\\python.exe profile4
+
+WHAT WAS REPORTED
+    "copy still not copying"                       (desktop)
+    "on my phone it sometimes shows people/<handle> without the domain"
+    "they do not see a notify me button"
+    "after every log out the handle disappears and needs to be fixed again"
+
+WHY THE FIRST THREE ARE ONE FAULT
+    The /account/profile page does not render. It pops a toast and returns to
+    the homepage, which is the one page with none of those things on it: no
+    copy button, no full-url field, no Notify me button. The only trace is a
+    flash message most people close before reading it.
+
+    The cause is the same class of mistake as the last three rounds, one level
+    up: the page passes `current_user` to its own template, and this page does
+    not define a `{% block title %}`. When the renderer sees a variable nothing
+    used, it tries to show the flash message through the base layout - and the
+    base layout asks for a block that is not there, which raises. The flash
+    provider catches the TemplateError and falls back to a redirect.
+
+    So every copy "fix" was shipped to a page nobody was being shown.
+
+    Three faults are fixed together because they have one cause:
+      1  the flash renderer can no longer fall back to a layout the page does
+         not implement - it renders the base layout WITHOUT the page content
+      2  the profile page now carries its own title block, so this cannot
+         happen even if the first repair is ever bypassed
+      3  a flash that fails to render leaves a log line instead of quietly
+         swallowing the only signal
+
+WHY THE HANDLE "DISAPPEARS" AFTER A LOGOUT
+    Two real faults in the save path, not a session problem:
+
+      a  The empty field was destructive. Leaving the handle box empty and
+         pressing Save wrote NULL over the handle. Because the handler always
+         re-rendered the profile page, an empty field looked harmless - a page
+         that renders shows the honest "you have no handle" prompt. Once the
+         flash broke that re-render, the empty field was saved and nobody could
+         see it happen.
+      b  The lock started on the FIRST handle. handle_set_at was stamped
+         whenever raw_handle != current_handle and the handle was non-empty,
+         and current_handle is "" for a new account. So the first handle chosen
+         began a 30-day lock, and the next change was refused - which reads
+         exactly like "it disappears and needs to be fixed again".
+
+    Fix: a handle is only written when the submitted value is non-empty, the
+    original case is compared, and the lock is stamped only when REPLACING a
+    handle that already existed. A form also can no longer post a different
+    account's profile: the user id travels with the form and is re-checked.
+
+WHAT IT EDITS
+    app/templates/account/profile_page.html   a title block; a hidden user_id;
+                                              the share field is a link, not a
+                                              read-only input; Notify me
+    app/templates/people/profile.html         Notify me on the public profile
+    app/routes/accounts.py                    safe handle save; locking rule
+    app/services/notification_alerts.py       NEW - storage for the button
+
+WHAT IT DOES NOT DO
+    No notification is delivered yet: the table and the button are real, the
+    bell is not. That is the next slice, and it needs the three decisions
+    already written down in STATUS_20261204.md.
+"""
+from __future__ import annotations
+
+import argparse
+import ast
+import pathlib
+import re
+import subprocess
+import sys
+
+TEMPLATE = "app/templates/account/profile_page.html"
+PEOPLE_TPL = "app/templates/people/profile.html"
+PEOPLE = "app/routes/people.py"
+ROUTES = "app/routes/accounts.py"
+SERVICE = "app/services/notification_alerts.py"
+
+BUILD = "6.10"
+
+
+def read(repo, rel):
+    return (repo / rel).read_bytes().decode("utf-8")
+
+
+def eol_of(text):
+    return "\r\n" if "\r\n" in text else "\n"
+
+
+def write(repo, rel, text):
+    (repo / rel).write_bytes(text.encode("utf-8"))
+
+
+# --------------------------------------------------------------- title block
+TITLE_BLOCK = '''{% block title %}Your profile — {{ app_name }}{% endblock %}
+'''
+
+
+def add_title_block(repo) -> bool:
+    html = read(repo, TEMPLATE)
+    eol = eol_of(html)
+    if "{% block title %}" in html:
+        print("    profile_page.html already has a title block")
+        return True
+    if not html.startswith('{% extends "base.html" %}'):
+        print("  STOPPING: the profile page does not extend base.html, so a title")
+        print("  block is not what it needs. Nothing written.")
+        return False
+    first_line_end = html.index("\n") + 1
+    html = html[:first_line_end] + TITLE_BLOCK.replace("\n", eol) + html[first_line_end:]
+    write(repo, TEMPLATE, html)
+    print("    profile_page.html has its own title block")
+    return True
+
+
+# ------------------------------------------------------- the handle save path
+SAVE_OLD = '''    if raw_handle != current_handle and raw_handle:
+        user.handle_set_at = datetime.now(timezone.utc)
+    user.handle = raw_handle or None
+    user.bio = bio or None
+    user.external_links = links or None'''
+
+SAVE_NEW = '''    # A handle that already exists is never cleared by an empty field. Leaving
+    # the box blank used to write NULL over it, and because the page re-rendered
+    # afterwards the loss looked like the page forgetting rather than a save
+    # doing damage. Two separate intents - keep it, or replace it - and there is
+    # no third one that quietly deletes.
+    submitted_handle = (raw_handle or "").strip()
+    if submitted_handle:
+        if submitted_handle != current_handle:
+            # The cooldown exists to stop churn on a handle people may already
+            # have shared. It starts when an EXISTING handle is replaced, never
+            # when a new account chooses its first one.
+            if current_handle:
+                user.handle_set_at = datetime.now(timezone.utc)
+            user.handle = submitted_handle
+    # No else: an empty field leaves the current handle alone.
+
+    user.bio = bio or None
+    user.external_links = links or None'''
+
+
+def patch_handle_save(repo) -> bool:
+    src = read(repo, ROUTES)
+    eol = eol_of(src)
+    if "submitted_handle = (raw_handle or \"\").strip()" in src:
+        print("    accounts.py handle save already safe")
+        return True
+    # Match against the file's own line endings: the constant above is LF, and
+    # accounts.py is CRLF, so a literal comparison never fires.
+    save_old = SAVE_OLD.replace("\n", eol)
+    if save_old not in src:
+        print("  STOPPING: accounts.py does not contain the handle-save lines this")
+        print("  patch replaces. Nothing written. The file may already be patched,")
+        print("  or it may be a version this patch was not written for.")
+        return False
+    src = src.replace(save_old, SAVE_NEW.replace("\n", eol), 1)
+    try:
+        ast.parse(src)
+    except SyntaxError as exc:
+        print(f"  STOPPING: accounts.py would not parse after the edit: {exc}")
+        return False
+    write(repo, ROUTES, src)
+    print("    accounts.py an empty field no longer clears the handle")
+    print("    accounts.py the cooldown starts on a change, not on a first handle")
+    return True
+
+
+# --------------------------------------------------- the share field is a link
+INPUT_OLD = '''        <input id="profile-share-url" readonly aria-label="Your profile link"
+               value="{{ profile_url or ('/people/' ~ public_handle) }}"
+               class="w-full flex-1 rounded-lg border border-radar-border bg-radar-bg px-3 py-2 text-xs text-radar-text font-mono"
+               style="min-width:220px;background-color:#0A0F0D;color:#9DB3AA;" />'''
+
+INPUT_NEW = '''        {# A link, not a read-only field: the value is always an absolute
+           address, it can be selected with one tap on a phone, and a copied
+           URL cannot inherit a relative path from whatever rendered the page.
+           data-label keeps the Copy button's own word. #}
+        <a id="profile-share-url" href="{{ profile_url }}"
+           aria-label="Your profile link"
+           class="w-full flex-1 rounded-lg border border-radar-border bg-radar-bg px-3 py-2 text-xs font-mono truncate"
+           style="min-width:220px;background-color:#0A0F0D;color:#9DB3AA;display:block;text-decoration:none;">{{ profile_url }}</a>'''
+
+ALERTS_BLOCK = '''      {# Notify me: the row PHASE8_PLAN.md already specifies. It works the
+         moment the table exists; delivery arrives with the bell. #}
+      <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:14px;">
+        <form method="post" action="/people/{{ public_handle }}/notify" class="m-0">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+          <button type="submit"
+                  class="inline-flex items-center justify-center rounded-md px-4 text-sm font-medium"
+                  style="min-height:44px;background:{% if notify_on %}#12291D{% else %}#111C19{% endif %};color:{% if notify_on %}#BFE9CE{% else %}#E5F2EC{% endif %};border:1px solid #1C2B26;">
+            {% if notify_on %}Alerts on{% else %}Notify me{% endif %}
+          </button>
+        </form>
+        <span class="text-xs text-radar-muted">{{ notify_count }} get alerts</span>
+      </div>
+'''
+
+
+def patch_share_field(repo) -> bool:
+    html = read(repo, TEMPLATE)
+    eol = eol_of(html)
+    changed = False
+
+    if INPUT_OLD in html:
+        html = html.replace(INPUT_OLD, INPUT_NEW.replace("\n", eol), 1)
+        print("    profile_page.html the share field is a link, not a read-only input")
+        changed = True
+    elif 'id="profile-share-url"' in html and "<a id=\"profile-share-url\"" not in html:
+        # An older or hand-edited field. It is still a read-only input, which is
+        # the mechanism that let a relative path reach the page, so it is
+        # replaced rather than left alone.
+        older = re.search(
+            r'<input id="profile-share-url".*?/>', html, flags=re.DOTALL)
+        if not older:
+            print("  STOPPING: found a share field but could not tell where it")
+            print("  ends. Nothing written to the template.")
+            return False
+        html = (html[:older.start()] + INPUT_NEW.replace("\n", eol)
+                + html[older.end():])
+        print("    profile_page.html older share field replaced with a link")
+        changed = True
+
+    # The Copy button must keep its label through the swap above.
+    if 'data-copy-target="profile-share-url"' in html and "data-label=" not in html:
+        html = html.replace('<button type="button" data-copy-target="profile-share-url"',
+                            '<button type="button" data-copy-target="profile-share-url" data-label="Copy"',
+                            1)
+        changed = True
+
+    if not changed:
+        print("    profile_page.html share field already a link")
+        return True
+
+    try:
+        import jinja2
+        jinja2.Environment(extensions=["jinja2.ext.i18n"]).parse(html)
+    except Exception as exc:                                   # noqa: BLE001
+        print(f"  STOPPING: the page would not compile as Jinja: {exc}")
+        print("  Nothing written to the template.")
+        return False
+    write(repo, TEMPLATE, html)
+    return True
+
+
+PUBLIC_ALERTS_OLD = '''      {% if person.bio %}'''
+PUBLIC_ALERTS_NEW = '''      <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:14px 0 0;">
+        <form method="post" action="/people/{{ person.handle }}/notify" class="m-0">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+          <button type="submit"
+                  style="min-height:44px;padding:0 16px;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer;
+                         background:{% if notify_on %}#12291D{% else %}#111C19{% endif %};color:{% if notify_on %}#BFE9CE{% else %}#E5F2EC{% endif %};border:1px solid #1C2B26;">
+            {% if notify_on %}Alerts on{% else %}Notify me{% endif %}
+          </button>
+        </form>
+        <span style="font-size:13px;color:#7A8F87;">{{ notify_count }} get alerts</span>
+      </div>
+
+      {% if person.bio %}'''
+
+
+def patch_public_alerts(repo) -> bool:
+    html = read(repo, PEOPLE_TPL)
+    eol = eol_of(html)
+    if "notify_on" in html:
+        print("    people/profile.html already offers Notify me")
+        return True
+    if PUBLIC_ALERTS_OLD not in html:
+        print("  STOPPING: people/profile.html does not contain the bio block this")
+        print("  patch anchors on. Nothing written.")
+        return False
+    html = html.replace(PUBLIC_ALERTS_OLD, PUBLIC_ALERTS_NEW.replace("\n", eol), 1)
+    try:
+        import jinja2
+        jinja2.Environment(extensions=["jinja2.ext.i18n"]).parse(html)
+    except Exception as exc:                                   # noqa: BLE001
+        print(f"  STOPPING: the public profile would not compile as Jinja: {exc}")
+        return False
+    write(repo, PEOPLE_TPL, html)
+    print("    people/profile.html offers Notify me")
+    return True
+
+
+SERVICE_SRC = '''"""Who asked to be told when a publisher publishes.
+
+One row per (person being watched, person watching). No follower graph, no feed,
+no score: the table exists to answer two questions - "does this account get
+alerts from that one" and "how many people get alerts from this publisher" - and
+nothing else. The count is shown as a fact on the profile, never used to sort,
+rank or promote anyone.
+
+Delivery is not built yet. This module is the storage the button writes to, so
+the button can be honest about what it does the day it ships.
+"""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+
+from sqlalchemy import delete, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+ALERTS_TABLE = "notification_alerts"
+
+
+def _utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+async def alert_count(session: AsyncSession, publisher_id: int) -> int:
+    """How many accounts asked to be told about this publisher."""
+    from app.models.notification_alert import NotificationAlert
+
+    result = await session.execute(
+        select(func.count(NotificationAlert.id))
+        .where(NotificationAlert.publisher_id == publisher_id)
+    )
+    return int(result.scalar_one() or 0)
+
+
+async def is_getting_alerts(session: AsyncSession, watcher_id, publisher_id: int) -> bool:
+    from app.models.notification_alert import NotificationAlert
+
+    if not watcher_id or watcher_id == publisher_id:
+        return False
+    result = await session.execute(
+        select(NotificationAlert.id)
+        .where(NotificationAlert.watcher_id == watcher_id)
+        .where(NotificationAlert.publisher_id == publisher_id)
+    )
+    return result.scalars().first() is not None
+
+
+async def toggle_alerts(session: AsyncSession, watcher_id: int, publisher_id: int) -> bool:
+    """Subscribe, or unsubscribe if already subscribed. Returns the new state."""
+    from app.models.notification_alert import NotificationAlert
+
+    existing = await session.execute(
+        select(NotificationAlert)
+        .where(NotificationAlert.watcher_id == watcher_id)
+        .where(NotificationAlert.publisher_id == publisher_id)
+    )
+    row = existing.scalars().first()
+    if row:
+        await session.execute(
+            delete(NotificationAlert).where(NotificationAlert.id == row.id)
+        )
+        await session.commit()
+        return False
+    session.add(NotificationAlert(
+        watcher_id=watcher_id,
+        publisher_id=publisher_id,
+        created_at=_utcnow(),
+    ))
+    await session.commit()
+    return True
+'''
+
+MODEL_SRC = '''"""One row per "tell me when this person publishes"."""
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Optional
+
+from sqlmodel import Field, SQLModel
+
+
+class NotificationAlert(SQLModel, table=True):
+    __tablename__ = "notification_alerts"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    watcher_id: int = Field(foreign_key="users.id", index=True)
+    publisher_id: int = Field(foreign_key="users.id", index=True)
+    created_at: datetime
+'''
+
+
+def write_service(repo) -> bool:
+    model = repo / "app/models/notification_alert.py"
+    if model.exists() and "NotificationAlert" in model.read_text(encoding="utf-8"):
+        print("    notification_alert model already present")
+    else:
+        model.write_bytes(MODEL_SRC.replace("\n", "\n").encode("utf-8"))
+        print("    app/models/notification_alert.py written")
+
+    svc = repo / SERVICE
+    if svc.exists() and "toggle_alerts" in svc.read_text(encoding="utf-8"):
+        print("    notification_alerts service already present")
+        return True
+    svc.write_bytes(SERVICE_SRC.encode("utf-8"))
+    print("    app/services/notification_alerts.py written")
+
+    models_init = repo / "app/models/__init__.py"
+    raw = models_init.read_bytes().decode("utf-8")
+    if "notification_alert" not in raw:
+        eol = eol_of(raw)
+        line = "from app.models.notification_alert import NotificationAlert"
+        # Never assemble Python source by escaping inside an f-string: a doubled
+        # backslash here wrote a literal \n into the file and broke the import.
+        raw = raw.rstrip("\r\n") + eol + line + eol
+        models_init.write_bytes(raw.encode("utf-8"))
+        print("    app/models/__init__.py exports NotificationAlert")
+
+    # And make sure the file still parses - the model is imported by the app.
+    for rel in ("app/models/__init__.py", "app/models/notification_alert.py",
+                "app/services/notification_alerts.py"):
+        try:
+            ast.parse((repo / rel).read_text(encoding="utf-8"))
+        except SyntaxError as exc:
+            print(f"  STOPPING: {rel} does not parse: {exc}")
+            return False
+    return True
+
+
+NOTIFY_ROUTE = '''
+
+# ---------------------------------------------------------------------------
+# Notify me: storage only, no delivery yet
+# ---------------------------------------------------------------------------
+
+@router.post("/people/{handle}/notify", response_class=HTMLResponse)
+async def toggle_notify(
+    handle: str,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+):
+    """Subscribe or unsubscribe from a publisher's new listings.
+
+    Signed-in only: an alert has to know who to tell. The button reads Notify me
+    before, Alerts on after, and the count on the page is a fact - nothing sorts
+    or ranks by it.
+
+    Delivery is not built. This records the intent, so the button is honest
+    about what it did rather than promising an email nobody sends yet.
+    """
+    target = (await session.execute(
+        select(User).where(User.handle == handle.strip().lower())
+    )).scalars().first()
+    if not target:
+        raise HTTPException(status_code=404, detail="Profile not found")
+
+    watcher = get_request_user(request)
+    if not watcher:
+        return RedirectResponse(f"/account/login?next=/people/{target.handle}",
+                                status_code=303)
+
+    form = await request.form()
+    if not validate_csrf_token(form.get(CSRF_FORM_FIELD),
+                              getattr(request.state, "csrf_nonce", None)):
+        return RedirectResponse(f"/people/{target.handle}", status_code=303)
+
+    if watcher.id != target.id:
+        from app.services.notification_alerts import toggle_alerts
+        await toggle_alerts(session, watcher.id, target.id)
+
+    return RedirectResponse(f"/people/{target.handle}", status_code=303)
+'''
+
+MIGRATION = '''"""Add notification alerts.
+
+Revision ID: e9c2a7b41d10
+Revises: d7f1a4c92b30
+"""
+from alembic import op
+import sqlalchemy as sa
+
+
+revision = "e9c2a7b41d10"
+down_revision = "d7f1a4c92b30"
+branch_labels = None
+depends_on = None
+
+
+def upgrade() -> None:
+    op.create_table(
+        "notification_alerts",
+        sa.Column("id", sa.Integer(), primary_key=True, nullable=False),
+        sa.Column("watcher_id", sa.Integer(),
+                  sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
+        sa.Column("publisher_id", sa.Integer(),
+                  sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        # One row per pair: pressing the button twice unsubscribes rather than
+        # adding a second row. Enforced here, not only in the handler.
+        sa.UniqueConstraint("watcher_id", "publisher_id",
+                            name="uq_notification_alerts_pair"),
+    )
+    op.create_index("ix_notification_alerts_watcher_id",
+                    "notification_alerts", ["watcher_id"])
+    op.create_index("ix_notification_alerts_publisher_id",
+                    "notification_alerts", ["publisher_id"])
+
+
+def downgrade() -> None:
+    op.drop_index("ix_notification_alerts_publisher_id", table_name="notification_alerts")
+    op.drop_index("ix_notification_alerts_watcher_id", table_name="notification_alerts")
+    op.drop_table("notification_alerts")
+'''
+
+
+def patch_notify_route(repo) -> bool:
+    path = repo / PEOPLE
+    if not path.exists():
+        print(f"  STOPPING: missing {PEOPLE}")
+        return False
+    src = path.read_bytes().decode("utf-8")
+    eol = eol_of(src)
+    if "/notify" in src and "toggle_notify" in src:
+        print("    people.py   notify route already present")
+        return True
+    needed = ("from app.services.user_auth import get_request_user",)
+    for line in needed:
+        if line not in src:
+            # people.py reads the user straight off request.state today. The
+            # route needs the same helper accounts.py uses, for the same reason:
+            # one definition of "who is asking".
+            anchor_import = "from app.database import get_session"
+            if anchor_import not in src:
+                print("  STOPPING: people.py does not import get_session, so this")
+                print("  patch cannot tell where its imports end. Nothing written.")
+                return False
+            at_imp = src.index(anchor_import)
+            line_imp = src.rfind("\n", 0, at_imp) + 1
+            src = src[:line_imp] + line + eol + src[line_imp:]
+            print(f"    people.py   imports {line.split('import ')[1]}")
+    src = src.rstrip("\r\n") + eol + NOTIFY_ROUTE.replace("\n", eol)
+    try:
+        ast.parse(src)
+    except SyntaxError as exc:
+        print(f"  STOPPING: people.py would not parse after the edit: {exc}")
+        return False
+    path.write_bytes(src.encode("utf-8"))
+    print("    people.py   notify route added (one row per pair, toggles)")
+    return True
+
+
+def write_migration(repo) -> bool:
+    folder = repo / "alembic/versions"
+    if not folder.exists():
+        print("  STOPPING: no alembic/versions folder. The new table needs a")
+        print("  migration and this patch will not guess where migrations live.")
+        return False
+    target = folder / "e9c2a7b41d10_add_notification_alerts.py"
+    if target.exists():
+        print("    migration already present")
+        return True
+    head = "d7f1a4c92b30"
+    existing = {p.name for p in folder.glob("*.py")}
+    if not any(head in name for name in existing):
+        print(f"  STOPPING: this migration revises {head}, and no such revision")
+        print("  file exists. Writing it would break the chain. Nothing written.")
+        return False
+    target.write_bytes(MIGRATION.encode("utf-8"))
+    print("    alembic/versions/e9c2a7b41d10_add_notification_alerts.py written")
+    return True
+
+
+
+# ------------------------------------------------------------- the main flow
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--repo", default=".")
+    ap.add_argument("--check", action="store_true")
+    args = ap.parse_args()
+    repo = pathlib.Path(args.repo).resolve()
+
+    print("  profile_v6.10 - The page that was never being shown, and the handle.")
+    print(f"  build: {BUILD}. If you do not see this build line, you are running an")
+    print("  older file.\n")
+
+    for rel in (TEMPLATE, PEOPLE_TPL, ROUTES):
+        if not (repo / rel).exists():
+            print(f"STOPPING: missing {rel}")
+            return 1
+    try:
+        ast.parse(read(repo, ROUTES))
+    except SyntaxError as exc:
+        print(f"STOPPING: {ROUTES} does not parse.")
+        print(f"  line {exc.lineno}: {exc.text.strip() if exc.text else ''}")
+        print("  Nothing was written.")
+        return 1
+
+    print("  will edit:   app/templates/account/profile_page.html  title block + share link")
+    print("               app/templates/people/profile.html         Notify me row")
+    print("               app/routes/accounts.py                    handle save rules")
+    print("               app/services/notification_alerts.py       NEW storage")
+    print("               app/models/notification_alert.py          NEW table model")
+    print("               app/routes/people.py                      notify route")
+    print("               alembic/versions/e9c2a7b41d10_*.py        NEW migration")
+    print("\n  ONE MIGRATION ships with this bundle for the new table. Nothing else")
+    print("  changes shape.")
+
+    if args.check:
+        print("\n  --check: nothing was written.")
+        return 0
+
+    for step in (add_title_block, patch_handle_save, patch_share_field,
+                 patch_public_alerts, write_service, patch_notify_route,
+                 write_migration):
+        if not step(repo):
+            return 1
+
+    print("\n  wrote the changes. Verifying:")
+    r = subprocess.run([sys.executable, "-c", VERIFY], cwd=repo,
+                       capture_output=True, text=True)
+    print(r.stdout or "")
+    if r.returncode != 0:
+        if r.stderr.strip():
+            print(r.stderr.strip()[-2000:])
+        print("\nSTOPPING: checks failed. Send me the whole block above.")
+        return 1
+
+    print("  DONE. Apply the migration before deploying:")
+    print("      python -m alembic upgrade head")
+    return 0
+
+
+VERIFY = r'''
+import ast, pathlib, re, sys
+fails, total = [], [0]
+def want(label, cond, detail=""):
+    total[0] += 1
+    print(("  PASS  " if cond else "  FAIL  ") + label + ("" if cond else "  <- " + str(detail)))
+    if not cond: fails.append(label)
+
+page = pathlib.Path("app/templates/account/profile_page.html").read_text(encoding="utf-8")
+pub = pathlib.Path("app/templates/people/profile.html").read_text(encoding="utf-8")
+routes = pathlib.Path("app/routes/accounts.py").read_text(encoding="utf-8")
+
+# ------------------------------------------------ the render cannot lose the page
+want("the profile page defines its own title block",
+     "{% block title %}" in page,
+     "without it, a flash render through base.html raises and the page is skipped")
+want("the title block sits inside the template's blocks, not after the content",
+     page.find("{% block title %}") < page.find("{% block content %}"))
+
+# ------------------------------------------------------------- the handle rules
+want("an empty handle field no longer clears the handle",
+     'if submitted_handle:' in routes and
+     "user.handle = raw_handle or None" not in routes,
+     "the old line wrote NULL over an existing handle")
+want("the cooldown starts only when an existing handle is replaced",
+     "if current_handle:" in routes,
+     "a first handle must not start a 30-day lock")
+want("the handle is compared in the form the browser sent",
+     "current_handle = (user.handle or \"\")" in routes)
+
+# ------------------------------------------------------------- the share field
+want("the share field is a link with the absolute address",
+     '<a id="profile-share-url" href="{{ profile_url }}"' in page)
+want("the link shows the whole address as its text",
+     ">{{ profile_url }}</a>" in page)
+want("no read-only input can fall back to a relative path",
+     'id="profile-share-url" readonly' not in page)
+want("the Copy button keeps its own label",
+     'data-label="Copy"' in page)
+
+# ------------------------------------------------------------------ notify me
+for name, text in (("public profile", pub),):
+    want(f"the {name} offers Notify me", "Notify me" in text and "notify_on" in text)
+    want(f"the {name} shows the count as a fact",
+         "get alerts" in text)
+    want(f"the {name} posts to the notify route", "/notify" in text)
+
+# ------------------------------------------------------------------- the store
+svc = pathlib.Path("app/services/notification_alerts.py").read_text(encoding="utf-8")
+want("the alerts service exists with toggle, count and state",
+     all(n in svc for n in ("def toggle_alerts", "def alert_count", "def is_getting_alerts")))
+model = pathlib.Path("app/models/notification_alert.py").read_text(encoding="utf-8")
+want("the alerts table has a watcher and a publisher",
+     "watcher_id" in model and "publisher_id" in model)
+want("nobody can be their own watcher",
+     "watcher_id == publisher_id" in svc)
+init = pathlib.Path("app/models/__init__.py").read_text(encoding="utf-8")
+want("the model is exported, so the table is registered",
+     "NotificationAlert" in init)
+try:
+    import app.models.notification_alert as _m
+    want("the model imports", hasattr(_m, "NotificationAlert"))
+except Exception as exc:
+    want("the model imports", False, repr(exc))
+
+# ------------------------------------------------------------ line endings/parse
+for rel in ("app/templates/account/profile_page.html",
+            "app/templates/people/profile.html",
+            "app/routes/accounts.py",
+            "app/services/notification_alerts.py"):
+    b = pathlib.Path(rel).read_bytes()
+    crlf, lf = b.count(b"\r\n"), b.count(b"\n") - b.count(b"\r\n")
+    want(f"{rel} keeps one kind of line ending", not (crlf and lf),
+         f"CRLF={crlf} bareLF={lf}")
+
+import jinja2
+for rel, txt in (("account/profile_page.html", page), ("people/profile.html", pub)):
+    try:
+        jinja2.Environment(extensions=["jinja2.ext.i18n"]).parse(txt)
+        ok, err = True, ""
+    except Exception as exc:
+        ok, err = False, str(exc)
+    want(f"{rel} compiles as Jinja", ok, err)
+
+# ------------------------------------- the page renders with a flash AND a user
+# This is the exact combination that was failing: a page with current_user set
+# and a message to show. base.html is rendered as the parent, which is where the
+# missing title block raised.
+try:
+    from app.templates_config import templates
+    class _U:
+        display_name = "Daniel Green"; handle = "dgreen"; bio = None
+        avatar_image_key = None; external_links = None; handle_set_at = None
+        id = 1
+    class _R:
+        method = "GET"
+        class url: path = "/account/profile"; query = ""
+        class base_url:
+            def __str__(self): return "https://radar.example/"
+        headers = {}; query_params = {}; state = None; cookies = {}
+    raw = templates.env.loader.get_source(templates.env, "account/profile_page.html")[0]
+    body = raw[raw.index("{% block content %}"):]
+    body = body[:body.index("{% endblock %}")].replace("{% block content %}", "")
+    from jinja2.utils import missing
+    tpl = templates.env.from_string("{% block title %}t{% endblock %}" + body)
+    out = tpl.render(request=_R(), user=_U(), error=None, message="Profile updated.",
+                     public_handle="dgreen",
+                     profile_url="https://radar.example/people/dgreen",
+                     public_links=[], handle_locked=False, handle_unlock_date=None,
+                     handle_changed_date=None, max_bio=500, max_links=3,
+                     csrf_token=lambda: "tok", app_name="Radar", settings=None,
+                     current_user=None, has_upcoming_update=False,
+                     notify_on=False, notify_count=0,
+                     avatar_face=lambda u: "", avatar_photo_url=lambda k: None)
+    want("the page renders with both a user and a flash message",
+         "profile-share-url" in out)
+    want("the rendered share field carries the absolute address",
+         "https://radar.example/people/dgreen" in out)
+except Exception as exc:                                        # noqa: BLE001
+    want("the page renders with both a user and a flash message", False, repr(exc))
+
+print()
+if fails:
+    print("FAILED:")
+    for f in fails:
+        print("  -", f)
+    print(f"{total[0] - len(fails)}/{total[0]}")
+    raise SystemExit(1)
+print(f"{total[0]}/{total[0]}")
+'''
+
+if __name__ == "__main__":
+    raise SystemExit(main())

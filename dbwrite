@@ -1,0 +1,271 @@
+#!/usr/bin/env python3
+"""dbwrite - record a migration revision, using a driver you already trust.
+
+    .venv312\\Scripts\\python.exe dbwrite --check
+    .venv312\\Scripts\\python.exe dbwrite
+
+WHY THIS EXISTS
+    Three attempts in a row died the same way:
+
+        File "...\\dbmigrate", line 187, in main
+            asyncio.run(connection.close())
+        RuntimeError: Event loop is closed
+
+    That line only exists in dbmigrate v2. v3 does not have it. So what is being
+    run is an old copy of the file, and every newer fix is being shadowed.
+
+    It also points at something real: asyncpg's SSL teardown is unstable here.
+    If let go of at the wrong moment it raises a fatal SSL error even though the
+    work it did was fine. A script that has to close a connection cannot be
+    trusted to report its own result.
+
+    So this one never uses asyncpg. It runs psycopg inside Python's own
+    synchronous event loop - the driver alembic itself uses - which closes
+    cleanly, and it prints what it did BEFORE it closes anything.
+
+    It also prints its own build line and the checksum of the file it is running,
+    so the next report proves which file ran.
+
+WHAT IT DOES
+    connect
+      -> show what alembic records now
+      -> if d7f1a4c92b30 is missing and discussion_posts exists and nothing
+         recorded descends from it: insert one version row
+      -> show what alembic records now
+      -> disconnect
+    Nothing else. It does not run alembic; that is the next command.
+
+IF PSYCOPG IS NOT INSTALLED
+    It says so, and prints the one-line fix. It does not try to install anything.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import pathlib
+import sys
+
+BUILD = "1.2"
+
+
+def query_params(url: str) -> list[tuple[str, str]]:
+    """The query parameters of a URL, as (key, value) pairs."""
+    from urllib.parse import parse_qsl, urlsplit
+    return parse_qsl(urlsplit(url).query, keep_blank_values=True)
+
+
+def normalise(url: str) -> str:
+    """Turn the app's URL into one psycopg accepts.
+
+    Two things have to change, and the second one is why the last run failed
+    with "invalid URI query parameter: ssl":
+
+      prefix   postgresql+asyncpg://            -> postgresql://
+      query    ?ssl=true                        -> sslmode=require
+               ?sslmode=require (already)       -> left alone
+               any other asyncpg-only key       -> dropped, and said so
+
+    asyncpg spells TLS as ?ssl=; psycopg spells it as ?sslmode=. Same intent,
+    two vocabularies, and neither accepts the other's word.
+    """
+    from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
+    url = (url or "").strip()
+    for prefix in ("postgresql+psycopg://", "postgresql+asyncpg://",
+                   "postgresql+psycopg2://"):
+        if url.startswith(prefix):
+            url = "postgresql://" + url[len(prefix):]
+            break
+    if not url.startswith("postgresql://"):
+        return url
+
+    parts = urlsplit(url)
+    if not parts.query:
+        return url
+
+    keep, dropped = [], []
+    for key, value in parse_qsl(parts.query, keep_blank_values=True):
+        low = key.lower()
+        if low == "ssl":
+            # true/1/required -> require; false/0 -> disable
+            keep.append(("sslmode", "disable" if value.lower() in ("0", "false", "no", "disable")
+                         else "require"))
+        elif low == "sslnegotiation":
+            # libpq spells this differently from asyncpg's sslnegotiation=direct
+            if value.lower() in ("direct", "postgres"):
+                keep.append(("sslnegotiation", "direct"))
+        elif low in ("sslmode", "application_name", "connect_timeout", "options",
+                     "target_session_attrs", "channel_binding"):
+            keep.append((key, value))
+        else:
+            dropped.append(key)
+
+    if dropped:
+        print(f"  note: dropped asyncpg-only parameters psycopg does not accept: {dropped}")
+    fixed = urlunsplit((parts.scheme, parts.netloc, parts.path,
+                        urlencode(keep), parts.fragment))
+    return fixed
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--check", action="store_true", help="say what would happen")
+    args = ap.parse_args()
+
+    me = pathlib.Path(__file__).resolve()
+    digest = hashlib.sha256(me.read_bytes()).hexdigest()[:12]
+    print(f"  dbwrite  build {BUILD}  sha256:{digest}")
+    print(f"  running: {me}\n")
+
+    # ---------------------------------------------------------------- diagnosis
+    # These three facts decide whether alembic itself will connect, and they are
+    # read from the repo rather than assumed:
+    #   app/config.py     which driver the app's own URLs are rewritten to
+    #   alembic/env.py    which URL alembic hands SQLAlchemy
+    #   alembic.ini       whether a stale sqlalchemy.url survives
+    repo = me.parent
+    print("  repo check")
+    cfg = repo / "app/config.py"
+    if cfg.exists():
+        text = cfg.read_text(encoding="utf-8", errors="replace")
+        if "+psycopg" in text:
+            print("    app/config.py    rewrites URLs to the psycopg (sync) dialect")
+        elif "+asyncpg" in text:
+            print("    app/config.py    rewrites URLs to the asyncpg dialect")
+        else:
+            print("    app/config.py    rewrites no dialect; whatever is in .env is used")
+    else:
+        print("    app/config.py    NOT FOUND - is the repo root right?")
+
+    env_py = repo / "alembic/env.py"
+    if env_py.exists():
+        etext = env_py.read_text(encoding="utf-8", errors="replace")
+        if "async_engine_from_config" in etext:
+            print("    alembic/env.py   builds an ASYNC engine from settings.database_url")
+        else:
+            print("    alembic/env.py   builds a synchronous engine")
+        if "set_main_option(\"sqlalchemy.url\"" in etext:
+            print("    alembic/env.py   injects the app's URL, so alembic.ini is ignored")
+    else:
+        print("    alembic/env.py   NOT FOUND")
+    print()
+
+    try:
+        import psycopg
+    except ImportError:
+        print("  psycopg is not installed in this environment.")
+        print("  Install it with:")
+        print("      .venv312\\Scripts\\python.exe -m pip install \"psycopg[binary]\"")
+        print("  Then run this again. Nothing was changed.")
+        return 1
+
+    from app.config import settings
+
+    raw = (settings.database_url or "").strip()
+    url = normalise(raw)
+    if not url.startswith("postgresql://"):
+        print("  STOPPING: DATABASE_URL is not a PostgreSQL URL, nothing to do here.")
+        return 1
+
+    # Show the translation with the password masked, so the next report proves
+    # what psycopg was actually handed.
+    from urllib.parse import urlsplit, urlunsplit
+    _p = urlsplit(url)
+    _safe = urlunsplit((_p.scheme, _p.netloc.replace(_p.password or "", "XXXX")
+                        if _p.password else _p.netloc, _p.path, _p.query, _p.fragment))
+    print(f"  url for psycopg:  {_safe}")
+    params = query_params(url)
+    if params:
+        print(f"  query params:     {[k for k, _ in params]}")
+    if not _p.query:
+        print("  note: no sslmode in the URL; Neon requires TLS, so sslmode=require")
+        print("        is added here rather than assumed to be the default.")
+        url = url + ("&" if "?" in url else "?") + "sslmode=require"
+
+    NEEDED = "d7f1a4c92b30"
+    TABLE = "discussion_posts"
+
+    try:
+        with psycopg.connect(url, connect_timeout=15) as connection:
+            with connection.cursor() as cur:
+                cur.execute("select to_regclass('public.alembic_version')")
+                has_version = cur.fetchone()[0] is not None
+                cur.execute("select to_regclass('public.%s')" % TABLE)
+                has_table = cur.fetchone()[0] is not None
+                cur.execute("select to_regclass('public.notification_alerts')")
+                has_alerts = cur.fetchone()[0] is not None
+                recorded = []
+                if has_version:
+                    cur.execute("select version_num from alembic_version order by 1")
+                    recorded = [row[0] for row in cur.fetchall()]
+
+            print(f"  alembic records now:  {recorded or 'nothing'}")
+            print(f"  {TABLE:<20} {'present' if has_table else 'MISSING'}")
+            print(f"  {'notification_alerts':<20} {'present' if has_alerts else 'MISSING'}")
+
+            if has_alerts and NEEDED in recorded:
+                print("\n  Both are already done. Nothing to write. Run:")
+                print("      .venv312\\Scripts\\python.exe -m alembic upgrade head")
+                return 0
+
+            if NEEDED in recorded:
+                print(f"\n  {NEEDED} is already recorded. Nothing to write.")
+                return 0
+            if not has_table:
+                print(f"\n  {TABLE} is absent, so {NEEDED} has not been applied. It")
+                print("  must be run, not recorded. Run:")
+                print("      .venv312\\Scripts\\python.exe -m alembic upgrade head")
+                return 0
+            if not has_version:
+                print("\n  alembic_version does not exist, so there is no version table")
+                print("  to add a row to. Run the upgrade instead, and send me the output.")
+                return 1
+
+            print(f"\n  {NEEDED} is not recorded but {TABLE} exists, so it is being")
+            print("  recorded by inserting one version row. No table is altered and no")
+            print("  data is read or written.")
+
+            if args.check:
+                print("\n  --check: nothing was written.")
+                return 0
+
+            with connection.cursor() as cur:
+                cur.execute(
+                    "insert into alembic_version (version_num) "
+                    "select %s where not exists "
+                    "(select 1 from alembic_version where version_num = %s)",
+                    (NEEDED, NEEDED),
+                )
+            connection.commit()
+
+            with connection.cursor() as cur:
+                cur.execute("select version_num from alembic_version order by 1")
+                after = [row[0] for row in cur.fetchall()]
+
+        # Printed AFTER the connection is gone on purpose: the report must not
+        # depend on a driver closing quietly.
+        print(f"  alembic records now:  {after}")
+        print("\n  DONE. Next command:")
+        print("      .venv312\\Scripts\\python.exe -m alembic upgrade head")
+        return 0
+
+    except BaseException as exc:                                  # noqa: BLE001
+        print(f"\n  FAILED: {type(exc).__name__}: {exc}")
+        text = f"{type(exc).__name__} {exc}".lower()
+        for needle, hint in (
+            ("password", "The password in DATABASE_URL is wrong or expired."),
+            ("does not exist", "That database or role name does not exist."),
+            ("permission", "This role may not write to alembic_version."),
+            ("too many connections", "The database is at its connection limit."),
+            ("timeout", "The server accepted TCP but never answered."),
+        ):
+            if needle in text:
+                print(f"  MEANING  {hint}")
+                break
+        else:
+            print("  MEANING  send me the line above and I will read it.")
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

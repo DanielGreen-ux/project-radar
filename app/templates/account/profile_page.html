@@ -224,10 +224,14 @@
     {% if public_handle %}
       <p class="text-sm text-radar-muted mt-1 mb-3">Anyone with this link can open your profile.</p>
       <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
-        <input id="profile-share-url" readonly aria-label="Your profile link"
-               value="{{ profile_url or ('/people/' ~ public_handle) }}"
-               class="w-full flex-1 rounded-lg border border-radar-border bg-radar-bg px-3 py-2 text-xs text-radar-text font-mono"
-               style="min-width:220px;background-color:#0A0F0D;color:#9DB3AA;" />
+        {# A link, not a read-only field: the value is always an absolute
+           address, it can be selected with one tap on a phone, and a copied
+           URL cannot inherit a relative path from whatever rendered the page.
+           data-label keeps the Copy button's own word. #}
+        <a id="profile-share-url" href="{{ profile_url }}"
+           aria-label="Your profile link"
+           class="w-full flex-1 rounded-lg border border-radar-border bg-radar-bg px-3 py-2 text-xs font-mono truncate"
+           style="min-width:220px;background-color:#0A0F0D;color:#9DB3AA;display:block;text-decoration:none;">{{ profile_url }}</a>
         <button type="button" data-copy-target="profile-share-url" data-label="Copy"
                 class="inline-flex items-center justify-center rounded-md border border-radar-border px-4 text-xs text-radar-muted"
                 style="min-height:44px;">

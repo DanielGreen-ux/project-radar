@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+"""dbcheck3 - why alembic cannot reach the database, without printing secrets.
+
+    .venv312\\Scripts\\python.exe dbcheck3
+
+Reads DATABASE_URL through the app's own settings, then:
+  - shows scheme, host, port and database name (never the user or password)
+  - resolves the host
+  - opens a TCP connection to the port
+  - says which of the two is the problem
+
+It writes nothing and changes nothing.
+"""
+import socket
+import sys
+from urllib.parse import urlsplit
+
+print("  dbcheck3 - what alembic is trying to connect to.\n")
+
+try:
+    from app.config import settings
+except Exception as exc:                                            # noqa: BLE001
+    print("  STOPPING: app.config did not import:", repr(exc))
+    raise SystemExit(1)
+
+raw = (settings.database_url or "").strip()
+if not raw:
+    print("  DATABASE_URL is empty. Put it in .env or the environment.")
+    raise SystemExit(1)
+
+clean = raw.replace("postgresql+asyncpg://", "postgresql://")
+parts = urlsplit(clean)
+host = parts.hostname or ""
+port = parts.port or 5432
+database = (parts.path or "/").lstrip("/") or "(none)"
+driver = "asyncpg" if "+asyncpg" in raw else ("psycopg" if "postgresql" in raw else "other")
+
+print(f"  driver:    {driver}")
+print(f"  host:      {host or '(none)'}")
+print(f"  port:      {port}")
+print(f"  database:  {database}")
+print(f"  scheme:    {parts.scheme}")
+print()
+
+if not host:
+    print("  The URL has no host. That is the whole problem.")
+    raise SystemExit(1)
+
+if host.endswith(".railway.internal"):
+    print("  This is a Railway INTERNAL hostname. It only resolves inside Railway,")
+    print("  never from your laptop. Run the migration on Railway instead:")
+    print("      Railway -> your service -> Shell -> python -m alembic upgrade head")
+    raise SystemExit(2)
+
+if host in ("localhost", "127.0.0.1", "::1"):
+    print("  This points at a local database. If you meant production, the URL is")
+    print("  the wrong one.")
+
+print("  resolving ...")
+try:
+    infos = socket.getaddrinfo(host, port, proto=socket.IPPROTO_TCP)
+    addresses = sorted({i[4][0] for i in infos})
+    print(f"  resolved:  {', '.join(addresses)}")
+except socket.gaierror as exc:
+    print(f"  DOES NOT RESOLVE: {exc}")
+    print()
+    print("  So the name is wrong, or DNS is not answering from this machine.")
+    print("  - copy the host again from the Neon dashboard (the 'Host' line),")
+    print("    without the -pooler suffix first: the pooler host is a different")
+    print("    name and is not always reachable for migrations.")
+    print("  - or run the migration on Railway, where the host is reachable.")
+    raise SystemExit(3)
+
+print("  connecting ...")
+try:
+    with socket.create_connection((host, port), timeout=8):
+        print("  TCP open. The network path is fine.")
+except OSError as exc:
+    print(f"  TCP FAILED: {exc}")
+    print("  The name resolves but the port is not reachable. Usual causes: an")
+    print("  IP allow-list on the database, or egress blocked on this network.")
+    raise SystemExit(4)
+
+print()
+print("  Both checks pass, so alembic should be able to connect. If it still")
+print("  fails, the credentials are wrong - run the upgrade again and send me the")
+print("  first line that mentions 'password' or 'does not exist'.")

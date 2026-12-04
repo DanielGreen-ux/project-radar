@@ -1079,9 +1079,22 @@ async def update_public_details(request: Request,
         if link_problem:
             return bounce(link_problem)
 
-    if raw_handle != current_handle and raw_handle:
-        user.handle_set_at = datetime.now(timezone.utc)
-    user.handle = raw_handle or None
+    # A handle that already exists is never cleared by an empty field. Leaving
+    # the box blank used to write NULL over it, and because the page re-rendered
+    # afterwards the loss looked like the page forgetting rather than a save
+    # doing damage. Two separate intents - keep it, or replace it - and there is
+    # no third one that quietly deletes.
+    submitted_handle = (raw_handle or "").strip()
+    if submitted_handle:
+        if submitted_handle != current_handle:
+            # The cooldown exists to stop churn on a handle people may already
+            # have shared. It starts when an EXISTING handle is replaced, never
+            # when a new account chooses its first one.
+            if current_handle:
+                user.handle_set_at = datetime.now(timezone.utc)
+            user.handle = submitted_handle
+    # No else: an empty field leaves the current handle alone.
+
     user.bio = bio or None
     user.external_links = links or None
     user.updated_at = datetime.now(timezone.utc)

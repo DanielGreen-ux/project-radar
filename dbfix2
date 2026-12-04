@@ -1,0 +1,187 @@
+#!/usr/bin/env python3
+"""dbfix2 - remove the version row I should not have added.
+
+    .venv312\\Scripts\\python.exe dbfix2 --check
+    .venv312\\Scripts\\python.exe dbfix2
+
+WHAT WENT WRONG, EXACTLY
+    A previous script (dbwrite) added the row d7f1a4c92b30 because its table
+    existed but the revision was not recorded. That reasoning was wrong for THIS
+    graph, and alembic's source says why:
+
+        sqlalchemy/alembic  script/revision.py
+            required_node_set = ancestors(targets, check=True)  # targets = HEAD
+            current_node_set  = ancestors(current_revisions, check=True)
+            if per_target.intersection(targets).difference([target]):
+                raise RevisionError("Requested revision %s overlaps with ...")
+
+    The check fires when one recorded revision is an ANCESTOR of another. Your
+    graph is a single line ending in a merge revision:
+
+        base -> a1b2c3d4e5f6 -> d7f1a4c92b30 -> ... -> b8c9d0e1f2a3
+                               (and f0a1b2c3d4e5 merges the two ends)
+
+    d7f1a4c92b30 is therefore older than b8c9d0e1f2a3. Recording both is the
+    error: alembic is told to start from a revision that is 'head' AND from one
+    of its own ancestors. Its message names the ancestor first, then the newer
+    revision - which is why the ids looked reversed to me.
+
+    With the single row b8c9d0e1f2a3 it worked; my addition broke it.
+
+WHAT THIS DOES
+    Deletes exactly one row, d7f1a4c92b30, and prints the table before and after.
+    It refuses to delete anything else, and it refuses if the row is absent.
+
+    Then it runs the upgrade. alembic only needs to apply the revisions that are
+    NOT ancestors of b8c9d0e1f2a3 - which is e9c2a7b41d10 (notification_alerts)
+    and the merge. d7f1a4c92b30's table already exists and alembic never
+    re-runs an ancestor.
+
+    No table is created, altered or dropped. One row is removed from
+    alembic_version, the row this project never put there.
+"""
+from __future__ import annotations
+
+import argparse
+import pathlib
+import subprocess
+import sys
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
+BUILD = "1.0"
+REMOVE = "d7f1a4c92b30"
+
+
+def pg_url() -> str:
+    from app.config import settings
+
+    url = (settings.database_url or "").strip()
+    for prefix in ("postgresql+psycopg://", "postgresql+asyncpg://",
+                   "postgresql+psycopg2://"):
+        if url.startswith(prefix):
+            url = "postgresql://" + url[len(prefix):]
+            break
+    parts = urlsplit(url)
+    keep = []
+    for key, value in parse_qsl(parts.query, keep_blank_values=True):
+        low = key.lower()
+        if low == "ssl":
+            keep.append(("sslmode", "disable" if value.lower() in ("0", "false", "no") else "require"))
+        elif low in ("sslmode", "channel_binding", "sslnegotiation", "options",
+                     "target_session_attrs", "application_name"):
+            keep.append((key, value))
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(keep), parts.fragment))
+
+
+def read_rows(url: str):
+    import psycopg
+
+    with psycopg.connect(url, connect_timeout=15) as connection:
+        with connection.cursor() as cur:
+            cur.execute("select to_regclass('public.alembic_version')")
+            if cur.fetchone()[0] is None:
+                return None
+            cur.execute("select version_num from alembic_version order by 1")
+            return [row[0] for row in cur.fetchall()]
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--check", action="store_true")
+    ap.add_argument("--repo", default=".")
+    args = ap.parse_args()
+    repo = pathlib.Path(args.repo).resolve()
+
+    print(f"  dbfix2  build {BUILD}\n")
+
+    try:
+        import psycopg                                               # noqa: F401
+    except ImportError:
+        print('  psycopg is missing:  .venv312\\Scripts\\python.exe -m pip install "psycopg[binary]"')
+        return 1
+
+    try:
+        url = pg_url()
+    except Exception as exc:                                        # noqa: BLE001
+        print("  STOPPING: could not read settings:", repr(exc))
+        return 1
+
+    try:
+        rows = read_rows(url)
+    except BaseException as exc:                                     # noqa: BLE001
+        print(f"  STOPPING: could not read alembic_version: {type(exc).__name__}: {exc}")
+        return 1
+
+    if rows is None:
+        print("  STOPPING: alembic_version does not exist. Nothing to undo.")
+        return 1
+
+    print(f"  recorded now:  {rows}")
+    if REMOVE not in rows:
+        print(f"  {REMOVE} is not recorded, so there is nothing to remove.")
+        print("  If the upgrade still refuses, send me the new error.")
+        return 0
+    remaining = [row for row in rows if row != REMOVE]
+    print(f"  will remove:   {REMOVE}")
+    print(f"  will leave:    {remaining}")
+    print("\n  One row in alembic_version. No table is created, altered or dropped.")
+
+    if args.check:
+        print("\n  --check: nothing was written.")
+        return 0
+
+    try:
+        import psycopg
+
+        with psycopg.connect(url, connect_timeout=15) as connection:
+            with connection.cursor() as cur:
+                cur.execute("delete from alembic_version where version_num = %s", (REMOVE,))
+            connection.commit()
+        rows_after = read_rows(url)
+    except BaseException as exc:                                     # noqa: BLE001
+        print(f"\n  FAILED: {type(exc).__name__}: {exc}")
+        return 1
+
+    print(f"\n  recorded now:  {rows_after}")
+    if rows_after != remaining:
+        print("  STOPPING: the table does not look like what was intended. Send this.")
+        return 1
+
+    print("\n  running: python -m alembic upgrade head")
+    print("  " + "-" * 60)
+    code = subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"],
+                          cwd=repo).returncode
+    print("  " + "-" * 60)
+    if code != 0:
+        print("\n  alembic refused again. Send me the lines between the dashes.")
+        return 1
+
+    try:
+        import psycopg
+
+        with psycopg.connect(url, connect_timeout=15) as connection:
+            with connection.cursor() as cur:
+                cur.execute("select to_regclass('public.notification_alerts')")
+                exists = cur.fetchone()[0] is not None
+                cur.execute("select version_num from alembic_version order by 1")
+                final = [row[0] for row in cur.fetchall()]
+        print(f"\n  notification_alerts: {'present' if exists else 'MISSING'}")
+        print(f"  recorded now:        {final}")
+        if not exists:
+            print("\n  Alembic finished but the table is absent. Send me this.")
+            return 1
+    except BaseException as exc:                                     # noqa: BLE001
+        print(f"\n  could not re-check ({type(exc).__name__}: {exc})")
+        print("  run:  .venv312\\Scripts\\python.exe -m alembic current")
+
+    print("\n  DONE. notification_alerts exists.")
+    print("\n  Now commit everything, including the two migration files:")
+    print("      git status --short")
+    print("      git add -A")
+    print('      git commit -m "Add notification_alerts; repair revision graph"')
+    print("      git push origin HEAD:staging/vercel-hobby")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

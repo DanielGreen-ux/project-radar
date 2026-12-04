@@ -59,6 +59,18 @@
         </p>
       {% endif %}
 
+      <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:14px 0 0;">
+        <form method="post" action="/people/{{ person.handle }}/notify" class="m-0">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+          <button type="submit"
+                  style="min-height:44px;padding:0 16px;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer;
+                         background:{% if notify_on %}#12291D{% else %}#111C19{% endif %};color:{% if notify_on %}#BFE9CE{% else %}#E5F2EC{% endif %};border:1px solid #1C2B26;">
+            {% if notify_on %}Alerts on{% else %}Notify me{% endif %}
+          </button>
+        </form>
+        <span style="font-size:13px;color:#7A8F87;">{{ notify_count }} get alerts</span>
+      </div>
+
       {% if person.bio %}
         <p style="margin: 12px 0 0; font-size: 14.5px; color: #CBD8D1; max-width: 60ch;">
           {{ person.bio }}

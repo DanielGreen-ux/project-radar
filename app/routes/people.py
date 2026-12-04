@@ -27,6 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.config import settings
+from app.services.user_auth import get_request_user
 from app.database import get_session
 from app.models import Opportunity, User
 from app.models.discussion_post import DiscussionPost
@@ -357,3 +358,45 @@ async def edit_profile_submit(
     await session.refresh(user)
 
     return RedirectResponse(f"/people/{user.handle}", status_code=303)
+
+
+# ---------------------------------------------------------------------------
+# Notify me: storage only, no delivery yet
+# ---------------------------------------------------------------------------
+
+@router.post("/people/{handle}/notify", response_class=HTMLResponse)
+async def toggle_notify(
+    handle: str,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+):
+    """Subscribe or unsubscribe from a publisher's new listings.
+
+    Signed-in only: an alert has to know who to tell. The button reads Notify me
+    before, Alerts on after, and the count on the page is a fact - nothing sorts
+    or ranks by it.
+
+    Delivery is not built. This records the intent, so the button is honest
+    about what it did rather than promising an email nobody sends yet.
+    """
+    target = (await session.execute(
+        select(User).where(User.handle == handle.strip().lower())
+    )).scalars().first()
+    if not target:
+        raise HTTPException(status_code=404, detail="Profile not found")
+
+    watcher = get_request_user(request)
+    if not watcher:
+        return RedirectResponse(f"/account/login?next=/people/{target.handle}",
+                                status_code=303)
+
+    form = await request.form()
+    if not validate_csrf_token(form.get(CSRF_FORM_FIELD),
+                              getattr(request.state, "csrf_nonce", None)):
+        return RedirectResponse(f"/people/{target.handle}", status_code=303)
+
+    if watcher.id != target.id:
+        from app.services.notification_alerts import toggle_alerts
+        await toggle_alerts(session, watcher.id, target.id)
+
+    return RedirectResponse(f"/people/{target.handle}", status_code=303)

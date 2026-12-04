@@ -1,0 +1,274 @@
+#!/usr/bin/env python3
+"""dbmigrate - apply the pending migrations against a database whose version
+table is behind its schema.
+
+    .venv312\\Scripts\\python.exe dbmigrate --check
+    .venv312\\Scripts\\python.exe dbmigrate
+
+WHY NOT `alembic stamp`
+    v1 of this script planned `alembic stamp d7f1a4c92b30`. That is wrong here,
+    and the reason is worth writing down: stamping writes ONE version row and
+    replaces the one already there. The database currently records
+    b8c9d0e1f2a3, which sits on a PARALLEL branch:
+
+        a1b2c3d4e5f6 add_reports
+          ├── d7f1a4c92b30 discussions      (tables exist, not recorded)
+          └── ... a7b8c9d0e1f2 -> b8c9d0e1f2a3 handle_set_at  (recorded)
+
+    Replacing that row loses b8c9d0e1f2a3, so the next upgrade would try to add
+    the handle_set_at column a second time and stop.
+
+    So this records the missing revision by INSERTING a row, which is how
+    alembic represents two heads. Both branches stay recorded, the merge
+    revision joins them, and the upgrade then applies only what is really
+    missing.
+
+    It only records a revision when BOTH are true:
+      - its tables are already in the database, and
+      - it is not an ancestor of anything already recorded.
+
+    Anything else is left to alembic, which will refuse rather than guess.
+"""
+from __future__ import annotations
+
+import argparse
+import ast
+import asyncio
+import pathlib
+import subprocess
+import sys
+
+CREATES = {
+    "d7f1a4c92b30": ["discussion_posts"],
+    "e9c2a7b41d10": ["notification_alerts"],
+}
+
+
+# --------------------------------------------------------------- version graph
+def read_graph(repo: pathlib.Path):
+    """revision -> down_revision, from the migrations themselves."""
+    for guess in ("alembic/versions", "migrations/versions", "app/alembic/versions"):
+        folder = repo / guess
+        if folder.is_dir() and any(folder.glob("*.py")):
+            break
+    else:
+        return None
+    graph = {}
+    for path in folder.glob("*.py"):
+        try:
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+        except SyntaxError:
+            continue
+        rev = down = None
+        for node in tree.body:
+            if isinstance(node, (ast.Assign, ast.AnnAssign)):
+                targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+                for target in targets:
+                    if isinstance(target, ast.Name) and target.id in ("revision", "down_revision"):
+                        try:
+                            value = ast.literal_eval(node.value)
+                        except Exception:                       # noqa: BLE001
+                            value = None
+                        if target.id == "revision":
+                            rev = value
+                        else:
+                            down = value
+        if rev:
+            graph[rev] = down
+    return graph or None
+
+
+def ancestors(graph, rev, seen=None):
+    """Every revision reachable from rev by walking down_revision."""
+    seen = set() if seen is None else seen
+    down = graph.get(rev)
+    if not down:
+        return seen
+    for parent in ([down] if isinstance(down, str) else list(down)):
+        if parent in seen:
+            continue
+        seen.add(parent)
+        ancestors(graph, parent, seen)
+    return seen
+
+
+# ------------------------------------------------------------------- database
+async def state():
+    import asyncpg
+    from urllib.parse import urlsplit
+    from app.config import settings
+
+    url = (settings.database_url or "").strip()
+    if "+asyncpg" not in url:
+        raise RuntimeError("DATABASE_URL is not an asyncpg URL; cannot probe.")
+    parts = urlsplit(url.replace("postgresql+asyncpg://", "postgresql://"))
+    connection = await asyncpg.connect(
+        host=parts.hostname, port=parts.port or 5432, user=parts.username,
+        password=parts.password,
+        database=(parts.path or "/").lstrip("/") or "neondb",
+        timeout=15, statement_cache_size=0,
+    )
+    try:
+        tables = {r["table_name"] for r in await connection.fetch(
+            "select table_name from information_schema.tables "
+            "where table_schema = 'public'")}
+        rows = []
+        if "alembic_version" in tables:
+            rows = [r["version_num"] for r in await connection.fetch(
+                "select version_num from alembic_version")]
+        return rows, tables, connection
+    except BaseException:
+        await connection.close()
+        raise
+
+
+async def record(rev: str) -> None:
+    """Insert a version row. This is what a second head looks like."""
+    import asyncpg
+    from urllib.parse import urlsplit
+    from app.config import settings
+
+    url = (settings.database_url or "").strip()
+    parts = urlsplit(url.replace("postgresql+asyncpg://", "postgresql://"))
+    connection = await asyncpg.connect(
+        host=parts.hostname, port=parts.port or 5432, user=parts.username,
+        password=parts.password,
+        database=(parts.path or "/").lstrip("/") or "neondb",
+        timeout=15, statement_cache_size=0,
+    )
+    try:
+        await connection.execute(
+            "insert into alembic_version (version_num) values ($1)", rev)
+    finally:
+        await connection.close()
+
+
+def explain(exc: BaseException) -> None:
+    text = f"{type(exc).__name__} {exc}".lower()
+    for needle, hint in (
+        ("password", "The password in DATABASE_URL is wrong or expired."),
+        ("does not exist", "That database or role name does not exist."),
+        ("too many connections", "The database is at its connection limit. Try again."),
+        ("timeout", "The server accepted TCP but never answered."),
+    ):
+        if needle in text:
+            print(f"  MEANING  {hint}")
+            return
+    print("  MEANING  not one of the usual ones - send me the line above.")
+
+
+def run(*command: str) -> int:
+    print("      > " + " ".join(command))
+    return subprocess.run(list(command), cwd=pathlib.Path.cwd()).returncode
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--check", action="store_true", help="print the plan, run nothing")
+    ap.add_argument("--repo", default=".")
+    args = ap.parse_args()
+
+    print("  dbmigrate - record what exists, then apply what does not.\n")
+
+    repo = pathlib.Path(args.repo).resolve()
+    graph = read_graph(repo)
+    if graph is None:
+        print("  STOPPING: could not find the migrations folder, so this cannot")
+        print("  tell which revisions are ancestors of others. Nothing was changed.")
+        return 1
+
+    try:
+        rows, tables, connection = asyncio.run(state())
+    except BaseException as exc:                                     # noqa: BLE001
+        print("  STOPPING: could not read the database.")
+        print(f"  {type(exc).__name__}: {exc}")
+        explain(exc)
+        return 1
+    asyncio.run(connection.close())
+
+    recorded = [r for r in rows if r]
+    print(f"  alembic records:  {recorded or 'nothing'}")
+    print(f"  public tables:    {len(tables)}")
+    for rev, created in CREATES.items():
+        for table in created:
+            print(f"  {table:<20} {'present' if table in tables else 'MISSING'}")
+    print()
+
+    already_behind = set()
+    for current in recorded:
+        already_behind |= ancestors(graph, current)
+
+    plan = []
+    for rev, created in CREATES.items():
+        if rev in recorded:
+            continue
+        if rev in already_behind:
+            print(f"  {rev} is an ancestor of what is recorded; left to alembic.")
+            continue
+        missing = [t for t in created if t not in tables]
+        if missing:
+            print(f"  {rev} creates {', '.join(missing)} - alembic will run it.")
+            continue
+        missing_from_graph = [t for t in created if t in tables]
+        plan.append(("record", rev, missing_from_graph))
+
+    if plan:
+        print("  These revisions are not recorded, but their tables already exist.")
+        print("  They will be RECORDED by adding a version row - no SQL is run")
+        print("  against your tables, and nothing already recorded is replaced:")
+        for _, rev, created in plan:
+            print(f"      {rev}  ->  {', '.join(created)}")
+        print()
+    else:
+        print("  Nothing to record.\n")
+
+    if args.check:
+        print("  --check: the commands would have been:")
+        for kind, rev, _ in plan:
+            print(f"      record {rev}  (insert into alembic_version)")
+        print("      alembic upgrade head")
+        return 0
+
+    for kind, rev, _ in plan:
+        print(f"  recording {rev} ...")
+        try:
+            asyncio.run(record(rev))
+        except BaseException as exc:                                 # noqa: BLE001
+            print("  STOPPING: could not record that revision.")
+            print(f"  {type(exc).__name__}: {exc}")
+            explain(exc)
+            return 1
+
+    print()
+    code = run(sys.executable, "-m", "alembic", "upgrade", "head")
+    if code != 0:
+        print("\n  STOPPING: `alembic upgrade head` failed.")
+        print("  Send me the block above - it names the migration that stopped.")
+        return 1
+
+    print("\n  verifying ...")
+    try:
+        rows2, tables2, connection2 = asyncio.run(state())
+    except BaseException as exc:                                     # noqa: BLE001
+        print("  Could not re-read the database:", repr(exc))
+        return 1
+    asyncio.run(connection2.close())
+
+    ok = "notification_alerts" in tables2
+    print(f"  alembic records:  {rows2}")
+    print(f"  notification_alerts: {'present' if ok else 'MISSING'}")
+    if not ok:
+        print("\n  STOPPING: the table is still missing. Send me the output above.")
+        return 1
+
+    print("\n  DONE. notification_alerts exists; the recorded head is:")
+    print(f"      {rows2}")
+    print("\n  Now push:")
+    print("      git add -A")
+    print('      git commit -m "Merge alembic heads; notification_alerts table"')
+    print("      git push origin HEAD:staging/vercel-hobby")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

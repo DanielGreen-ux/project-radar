@@ -1,0 +1,284 @@
+#!/usr/bin/env python3
+"""dbfinish - repair the revision graph, then let alembic apply what is left.
+
+    .venv312\\Scripts\\python.exe dbfinish --check
+    .venv312\\Scripts\\python.exe dbfinish
+
+WHY THE LAST ERROR HAPPENED
+    ERROR [alembic.util.messaging] Requested revision b8c9d0e1f2a3 overlaps
+                                  with other requested revisions d7f1a4c92b30
+
+    Recording the missing revision was right. It left the database with two
+    recorded revisions, and from then on alembic has to work out where the two
+    branches meet. It cannot, because one of your migration files names a parent
+    that is not in the folder:
+
+        a7b8c9d0e1f2  add_profile_fields   down_revision = "f1a2b3c4d5e6"
+                                          and there is no f1a2b3c4d5e6 file
+
+    With a single recorded head alembic never needs to walk that way, which is
+    why it worked for months. With two heads it must, finds nothing, and reports
+    the two "requested revisions" as overlapping.
+
+    So the missing file is not cosmetic any more. It is the blocker.
+
+WHAT THIS DOES, IN ORDER
+    1  writes a stub for the missing revision, linking it to the one place it
+       can belong: the base chain. Its upgrade() is empty and it will never
+       run - alembic treats the ancestors of a recorded revision as applied,
+       and a7b8c9d0e1f2 is recorded by descent.
+    2  writes the merge revision if the graph still has more than one head.
+    3  runs `alembic upgrade head` and shows you its output.
+    4  verifies notification_alerts exists afterwards.
+
+    Step 1 changes no database state at all. It is a .py file in alembic/versions.
+
+IF YOU WOULD RATHER NOT ADD A STUB
+    Say so and the alternative is to create the table by hand and record it -
+    which leaves the broken graph in place for the next migration. The stub is
+    the repair; the workaround is not.
+"""
+from __future__ import annotations
+
+import argparse
+import ast
+import pathlib
+import subprocess
+import sys
+
+BUILD = "1.0"
+MISSING = "f1a2b3c4d5e6"
+STUB_PARENT = "a1b2c3d4e5f6"
+MERGE_ID = "f0a1b2c3d4e5"
+
+STUB = '''"""Reconstructed stub for a revision that was referenced but missing.
+
+Revision ID: {rev}
+Revises: {parent}
+
+a7b8c9d0e1f2 names this revision as its parent, but no file for it was ever in
+alembic/versions. That went unnoticed while the database had a single recorded
+head, because alembic only walks upwards in that case. With two heads it has to
+find where the branches meet, and the absent file made that impossible:
+"Requested revision ... overlaps with other requested revisions ...".
+
+This file restores the link so the graph is walkable again. It is empty on
+purpose:
+
+  - alembic never executes it. Ancestors of a recorded revision are treated as
+    applied, and a7b8c9d0e1f2, which descends from it, is recorded by descent.
+  - it changes no table and no data.
+
+If the original revision is ever recovered, replace this file with it.
+"""
+from alembic import op
+import sqlalchemy as sa
+
+
+revision = "{rev}"
+down_revision = "{parent}"
+branch_labels = None
+depends_on = None
+
+
+def upgrade() -> None:
+    pass
+
+
+def downgrade() -> None:
+    pass
+'''
+
+MERGE = '''"""Merge heads into one.
+
+Revision ID: {rev}
+Revises: {parents}
+
+Two migrations grew from the same ancestor. This revision lists both as
+parents and changes nothing itself, so the graph has one head again.
+"""
+from alembic import op
+import sqlalchemy as sa
+
+
+revision = "{rev}"
+down_revision = {parents_literal}
+branch_labels = None
+depends_on = None
+
+
+def upgrade() -> None:
+    pass
+
+
+def downgrade() -> None:
+    pass
+'''
+
+
+def versions_folder(repo: pathlib.Path):
+    for guess in ("alembic/versions", "migrations/versions", "app/alembic/versions"):
+        folder = repo / guess
+        if folder.is_dir() and any(folder.glob("*.py")):
+            return folder
+    return None
+
+
+def graph_of(folder: pathlib.Path):
+    graph = {}
+    for path in folder.glob("*.py"):
+        try:
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+        except SyntaxError:
+            continue
+        rev = down = None
+        for node in tree.body:
+            if isinstance(node, (ast.Assign, ast.AnnAssign)):
+                targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+                for target in targets:
+                    if isinstance(target, ast.Name) and target.id in ("revision", "down_revision"):
+                        try:
+                            value = ast.literal_eval(node.value)
+                        except Exception:                        # noqa: BLE001
+                            value = None
+                        if target.id == "revision":
+                            rev = value
+                        else:
+                            down = value
+        if rev:
+            graph[rev] = (down, path.name)
+    return graph
+
+
+def analyse(graph):
+    parents, heads, roots = set(), [], []
+    for rev, (down, _) in graph.items():
+        if not down:
+            roots.append(rev)
+            continue
+        for parent in ([down] if isinstance(down, str) else list(down)):
+            parents.add(parent)
+    heads = [rev for rev in graph if rev not in parents]
+    dangling = sorted(p for p in parents if p not in graph)
+    return heads, roots, dangling
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--check", action="store_true")
+    ap.add_argument("--repo", default=".")
+    args = ap.parse_args()
+    repo = pathlib.Path(args.repo).resolve()
+
+    print(f"  dbfinish  build {BUILD}")
+    print(f"  repo: {repo}\n")
+
+    folder = versions_folder(repo)
+    if folder is None:
+        print("STOPPING: no alembic/versions folder with migrations in it.")
+        return 1
+
+    graph = graph_of(folder)
+    heads, roots, dangling = analyse(graph)
+    print(f"  migrations: {len(graph)}   roots: {len(roots)}   heads: {len(heads)}")
+    for head in heads:
+        print(f"      head: {head}  ({graph[head][1]})")
+    if dangling:
+        print(f"      MISSING PARENTS: {dangling}")
+    print()
+
+    actions = []
+
+    if dangling:
+        for rev in dangling:
+            path = folder / f"{rev}_reconstructed.py"
+            if path.exists():
+                continue
+            actions.append(("stub", rev, path))
+
+    if len(heads) > 1 and (folder / f"{MERGE_ID}_merge_heads.py").exists() is False:
+        actions.append(("merge", MERGE_ID, folder / f"{MERGE_ID}_merge_heads.py"))
+
+    if not actions:
+        print("  graph is walkable: nothing to write.")
+    for kind, rev, path in actions:
+        print(f"  will write ({kind}): {path.name}")
+
+    if args.check:
+        print("\n  --check: nothing was written, alembic was not run.")
+        return 0
+
+    for kind, rev, path in actions:
+        if kind == "stub":
+            path.write_bytes(STUB.format(rev=rev, parent=STUB_PARENT).encode("utf-8"))
+        else:
+            parents = heads
+            literal = ("(" + ", ".join(f'"{h}"' for h in parents) + ")")
+            path.write_bytes(MERGE.format(rev=rev, parents=", ".join(parents),
+                                          parents_literal=literal).encode("utf-8"))
+        print(f"  wrote {path.name}")
+
+    graph = graph_of(folder)
+    heads, roots, dangling = analyse(graph)
+    print(f"\n  after the repair: heads={len(heads)} {heads}  dangling={dangling}")
+    if len(heads) != 1 or dangling:
+        print("\n  STOPPING: the graph is still not walkable. Send me the output")
+        print("  above; alembic was not run.")
+        return 1
+
+    print("\n  running: python -m alembic upgrade head")
+    print("  " + "-" * 60)
+    code = subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"],
+                          cwd=repo).returncode
+    print("  " + "-" * 60)
+    if code != 0:
+        print("\n  alembic refused. Send me the lines between the dashes.")
+        return 1
+
+    print("\n  alembic finished. Checking the table:")
+    try:
+        import psycopg
+        from app.config import settings
+        from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
+        url = (settings.database_url or "").strip()
+        for prefix in ("postgresql+psycopg://", "postgresql+asyncpg://",
+                       "postgresql+psycopg2://"):
+            if url.startswith(prefix):
+                url = "postgresql://" + url[len(prefix):]
+        parts = urlsplit(url)
+        keep = []
+        for key, value in parse_qsl(parts.query, keep_blank_values=True):
+            if key.lower() == "ssl":
+                keep.append(("sslmode", "require" if value.lower() not in ("0", "false") else "disable"))
+            elif key.lower() in ("sslmode", "channel_binding", "sslnegotiation",
+                                 "options", "target_session_attrs"):
+                keep.append((key, value))
+        url = urlunsplit((parts.scheme, parts.netloc, parts.path,
+                          urlencode(keep), parts.fragment))
+
+        with psycopg.connect(url, connect_timeout=15) as connection:
+            with connection.cursor() as cur:
+                cur.execute("select to_regclass('public.notification_alerts')")
+                exists = cur.fetchone()[0] is not None
+                cur.execute("select version_num from alembic_version order by 1")
+                recorded = [row[0] for row in cur.fetchall()]
+        print(f"  notification_alerts: {'present' if exists else 'MISSING'}")
+        print(f"  alembic records:     {recorded}")
+        if not exists:
+            print("\n  Alembic reported success but the table is absent. Send me this.")
+            return 1
+    except BaseException as exc:                                  # noqa: BLE001
+        print(f"  could not re-check ({type(exc).__name__}: {exc})")
+        print("  alembic itself said the upgrade finished, so run:")
+        print("      .venv312\\Scripts\\python.exe -m alembic current")
+
+    print("\n  DONE. Now push:")
+    print("      git add -A")
+    print('      git commit -m "Repair revision graph; notification_alerts table"')
+    print("      git push origin HEAD:staging/vercel-hobby")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

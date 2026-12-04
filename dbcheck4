@@ -1,0 +1,100 @@
+#!/usr/bin/env python3
+"""dbcheck4 - alembic's connection attempt, with the exception that actually
+happened.
+
+    .venv312\\Scripts\\python.exe dbcheck4
+
+dbcheck3 proved DNS resolves and the port is open: the resolution problem is
+gone. What is left is what Postgres itself said when asked to log in, and
+asyncio's getaddrinfo traceback was hiding it.
+
+Prints nothing secret: no host, no user, no password, no connection string.
+"""
+import asyncio
+import socket
+import sys
+
+ASYNCPG_HINTS = {
+    "password": "The password in DATABASE_URL is wrong or expired.",
+    "does not exist": "That database or role name does not exist on this server.",
+    "pg_hba": "This address is not allowed to connect (IP allow-list on the DB).",
+    "too many connections": "The database is at its connection limit.",
+    "timeout": "The server accepted TCP but never answered. Usually a firewall.",
+}
+
+
+def explain(exc: BaseException) -> None:
+    print("  WHAT POSTGRES SAID")
+    print(f"  {type(exc).__name__}: {exc}")
+    text = f"{type(exc).__name__} {exc}".lower()
+    for needle, hint in ASYNCPG_HINTS.items():
+        if needle in text:
+            print(f"\n  MEANING  {hint}")
+            break
+    else:
+        print("\n  MEANING  not one of the usual ones - send me the line above.")
+
+
+def main() -> int:
+    print("  dbcheck4 - connect to the database the way alembic does.\n")
+    try:
+        from app.config import settings
+    except Exception as exc:                                        # noqa: BLE001
+        print("  STOPPING: app.config did not import:", repr(exc))
+        return 1
+
+    url = (settings.database_url or "").strip()
+    if not url:
+        print("  DATABASE_URL is empty.")
+        return 1
+    if "+asyncpg" not in url:
+        print("  This URL does not use asyncpg, so alembic's env.py is not using")
+        print("  it directly. Send me the first line of the traceback instead.")
+        return 1
+
+    async def probe():
+        import asyncpg
+        from urllib.parse import urlsplit
+        parts = urlsplit(url.replace("postgresql+asyncpg://", "postgresql://"))
+        try:
+            connection = await asyncpg.connect(
+                host=parts.hostname,
+                port=parts.port or 5432,
+                user=parts.username,
+                password=parts.password,
+                database=(parts.path or "/").lstrip("/") or "neondb",
+                timeout=15,
+                statement_cache_size=0,          # the pooler refuses prepared statements
+            )
+        except BaseException as exc:                             # noqa: BLE001
+            explain(exc)
+            return 1
+        try:
+            version = await connection.fetchval("select version()")
+            tables = await connection.fetch(
+                "select table_name from information_schema.tables "
+                "where table_schema = 'public' order by 1")
+            revisions = await connection.fetch(
+                "select version_num from alembic_version order by 1") \
+                if any(r["table_name"] == "alembic_version" for r in tables) else []
+            print("  CONNECTED")
+            print(f"  server:            {str(version).split(',')[0]}")
+            print(f"  public tables:     {len(tables)}")
+            print(f"  alembic_version:   {[r['version_num'] for r in revisions] or 'table missing'}")
+            names = {r["table_name"] for r in tables}
+            print(f"  notification_alerts: {'present' if 'notification_alerts' in names else 'MISSING'}")
+            if "notification_alerts" in names:
+                print("\n  The table already exists - alembic only needs its version")
+                print("  row. Run:  python -m alembic upgrade head")
+            else:
+                print("\n  The table is missing, so the connection is the only thing")
+                print("  standing between you and it. Run the upgrade.")
+        finally:
+            await connection.close()
+        return 0
+
+    return asyncio.run(probe())
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

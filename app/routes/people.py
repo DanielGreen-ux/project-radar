@@ -26,11 +26,28 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.config import settings
 from app.database import get_session
 from app.models import Opportunity, User
 from app.models.discussion_post import DiscussionPost
 from app.models.enums import DiscussionModeration, OpportunityStatus
 from app.templates_config import templates
+
+def _public_base_url() -> str:
+    """The site's own address, for links that people will share.
+
+    Defined here rather than imported from app.routes.accounts: this module is
+    imported by the router registry, and importing another router module is how
+    the last circular import started. Same precedence as accounts.py - the
+    PUBLIC_BASE_URL setting wins, and an empty string keeps a local run honest
+    instead of guessing the domain.
+    """
+    for attr in ("public_base_url", "site_url", "base_url"):
+        value = getattr(settings, attr, None)
+        if value:
+            return str(value).rstrip("/")
+    return ""
+
 
 router = APIRouter(tags=["people"])
 

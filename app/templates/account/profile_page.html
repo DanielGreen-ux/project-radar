@@ -7,39 +7,45 @@
 
 
 <script>
-  // Copy buttons. The synchronous command runs FIRST: it is the only one that
-  // works without a permission prompt, and on a page served through a proxy the
-  // async clipboard can refuse while still looking like it worked. Success is
-  // only reported when a copy really happened; if neither route works the text
-  // stays selected so Ctrl+C is one keystroke away, and the button says so.
+  // Copy buttons, v2. Two changes from v1, both learned from a live click that
+  // did nothing:
+  //   1. The listener is DELEGATED from the document. A direct listener is
+  //      bound once, when this script runs; anything on the page that rewrites
+  //      or moves the button afterwards leaves a button with no handler, which
+  //      looks exactly like a button that was never wired.
+  //   2. The element is read at click time, not at bind time, so it does not
+  //      matter whether this script runs before or after the markup.
+  // The synchronous command runs first: it is the only route that works without
+  // a permission prompt. Success is reported only when a copy really happened.
   (function () {
-    var buttons = document.querySelectorAll("[data-copy-target]");
-    for (var i = 0; i < buttons.length; i++) {
-      buttons[i].addEventListener("click", function () {
-        var btn = this;
-        var field = document.getElementById(btn.getAttribute("data-copy-target"));
-        if (!field) { return; }
-        var was = btn.getAttribute("data-label") || btn.textContent;
-        var said = function (text) {
-          btn.textContent = text;
-          setTimeout(function () { btn.textContent = was; }, 1600);
-        };
-        field.focus();
-        field.select();
-        field.setSelectionRange(0, field.value.length);
-        var copied = false;
-        try { copied = document.execCommand("copy"); } catch (err) { copied = false; }
-        if (copied) { said("Copied"); return; }
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(field.value).then(
-            function () { said("Copied"); },
-            function () { said("Press Ctrl+C"); }
-          );
-          return;
-        }
-        said("Press Ctrl+C");
-      });
-    }
+    if (window.__radarCopyWired) { return; }
+    window.__radarCopyWired = true;
+    document.addEventListener("click", function (event) {
+      var btn = event.target.closest ? event.target.closest("[data-copy-target]") : null;
+      if (!btn) { return; }
+      var field = document.getElementById(btn.getAttribute("data-copy-target"));
+      if (!field) { return; }
+      event.preventDefault();
+      var was = btn.getAttribute("data-label") || btn.textContent;
+      var said = function (text) {
+        btn.textContent = text;
+        setTimeout(function () { btn.textContent = was; }, 1600);
+      };
+      try { field.focus(); } catch (e) {}
+      try { field.select(); } catch (e) {}
+      try { field.setSelectionRange(0, field.value.length); } catch (e) {}
+      var copied = false;
+      try { copied = document.execCommand("copy"); } catch (err) { copied = false; }
+      if (copied) { said("Copied"); return; }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(field.value).then(
+          function () { said("Copied"); },
+          function () { said("Ctrl+C to copy"); }
+        );
+        return;
+      }
+      said("Ctrl+C to copy");
+    });
   })();
 </script>
 
@@ -222,7 +228,7 @@
                value="{{ profile_url or ('/people/' ~ public_handle) }}"
                class="w-full flex-1 rounded-lg border border-radar-border bg-radar-bg px-3 py-2 text-xs text-radar-text font-mono"
                style="min-width:220px;background-color:#0A0F0D;color:#9DB3AA;" />
-        <button type="button" data-copy-target="profile-share-url"
+        <button type="button" data-copy-target="profile-share-url" data-label="Copy"
                 class="inline-flex items-center justify-center rounded-md border border-radar-border px-4 text-xs text-radar-muted"
                 style="min-height:44px;">
           Copy

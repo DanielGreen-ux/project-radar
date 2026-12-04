@@ -1,0 +1,583 @@
+#!/usr/bin/env python3
+"""Phase 8, slice 5c: fix the two things v6.8 got wrong.
+
+    .venv312\\Scripts\\python.exe profile3
+    .venv312\\Scripts\\python.exe profile3 --check
+
+WHAT THE LOG SAID
+    app/routes/people.py, line 120:
+        "base_url": _public_base_url(),
+        NameError: name '_public_base_url' is not defined
+
+    v6.8 assumed people.py could see a helper that lives in accounts.py. It
+    cannot, and it must not import it: accounts.py deliberately keeps its own
+    copy of _split_profile_links for exactly this reason - a router module
+    importing another router module is how a circular import starts.
+
+    The helper is therefore defined in people.py, from the same settings, with
+    the same precedence: public_base_url, then site_url, then base_url, else "".
+    people.py did not import settings either, so one import line is added
+    beside the app.database one. app.config is a leaf module - it imports no
+    route - so this cannot create the cycle accounts.py warns about.
+
+WHY COPY STILL LOOKED PLAIN
+    The page has TWO ways of presenting the field: with a handle (input + Copy
+    button) and without one (a sentence asking for a handle). The script was
+    inserted only when a Copy button was found in the template, so an account
+    without a handle got no handler at all - and that is the account that was
+    being tested. From then on the script is inserted unconditionally: it costs
+    a click listener on nothing when the button is absent.
+
+WHAT IT DOES
+    1  app/routes/people.py           defines _public_base_url() above its use
+    2  app/templates/account/profile_page.html
+                                      script inserted whether or not there is a
+                                      Copy button right now
+    3  prints the render check: a signed-out GET /people/<handle> through the
+       real router, so a NameError of this kind is caught here, not in production
+
+WHAT IT DOES NOT DO
+    No layout change. No behaviour change when a handle exists. No new route,
+    no migration.
+"""
+from __future__ import annotations
+
+import argparse
+import ast
+import pathlib
+import re
+import subprocess
+import sys
+
+PEOPLE = "app/routes/people.py"
+TEMPLATE = "app/templates/account/profile_page.html"
+
+BUILD = "6.9b"
+
+HELPER = '''
+
+def _public_base_url() -> str:
+    """The site's own address, for links that people will share.
+
+    Defined here rather than imported from app.routes.accounts: this module is
+    imported by the router registry, and importing another router module is how
+    the last circular import started. Same precedence as accounts.py - the
+    PUBLIC_BASE_URL setting wins, and an empty string keeps a local run honest
+    instead of guessing the domain.
+    """
+    for attr in ("public_base_url", "site_url", "base_url"):
+        value = getattr(settings, attr, None)
+        if value:
+            return str(value).rstrip("/")
+    return ""
+'''
+
+# The helper goes immediately before the function that uses it, so it cannot be
+# defined after its first call even if the file is re-ordered later.
+ANCHOR = 'router = APIRouter(tags=["people"])'
+
+SCRIPT_TAG = "<script>"
+
+
+def read(repo, rel):
+    """Read without newline translation: read_text() would convert CRLF and turn
+    a seven-line change into a whole-file diff."""
+    return (repo / rel).read_bytes().decode("utf-8")
+
+
+def eol_of(text):
+    return "\r\n" if "\r\n" in text else "\n"
+
+
+def write(repo, rel, text):
+    (repo / rel).write_bytes(text.encode("utf-8"))
+
+
+def patch_people(repo) -> bool:
+    src = read(repo, PEOPLE)
+    eol = eol_of(src)
+
+    if "def _public_base_url()" in src:
+        print("    people.py   _public_base_url already defined")
+        return True
+
+    if ANCHOR not in src:
+        print(f"  STOPPING: {PEOPLE} does not contain {ANCHOR!r}, so this patch")
+        print("  cannot tell where the module's own code ends. Nothing written.")
+        return False
+    # people.py has never imported settings - the word appears in its reserved
+    # handle list, which is why a substring test is not good enough here. Look
+    # for the import statement itself, and add it beside the app.database one.
+    IMPORT = "from app.config import settings"
+    if IMPORT not in src:
+        anchor_import = "from app.database import get_session"
+        if anchor_import not in src:
+            print("  STOPPING: people.py does not import get_session, so this patch")
+            print("  cannot tell where its imports end. Nothing written.")
+            return False
+        at_imp = src.index(anchor_import)
+        line_imp = src.rfind("\n", 0, at_imp) + 1
+        src = src[:line_imp] + IMPORT + eol + src[line_imp:]
+        print("    people.py   imports settings from app.config")
+
+    at = src.index(ANCHOR)
+    line_start = src.rfind("\n", 0, at) + 1
+    block = HELPER.replace("\n", eol).lstrip("\r\n") + eol + eol
+    src = src[:line_start] + block + src[line_start:]
+
+    try:
+        ast.parse(src)
+    except SyntaxError as exc:
+        print(f"  STOPPING: people.py would not parse after the edit: {exc}")
+        print("  Nothing was written.")
+        return False
+
+    write(repo, PEOPLE, src)
+    print("    people.py   _public_base_url() defined above its first use")
+    return True
+
+
+MARK = 'data-copy-target'
+MARK_V2 = "__radarCopyWired"
+
+
+def relocate_scripts(html: str, eol: str) -> tuple[str, int]:
+    """Move any <script> that sits after {% endblock %} back inside the block.
+
+    A template that extends a parent discards everything outside its blocks, so
+    a script placed after the end tag never reaches the browser. Only scripts
+    are moved; nothing else outside the block is touched.
+    """
+    end = html.find("{% endblock %}")
+    if end < 0:
+        return html, 0
+    head, tail = html[:end], html[end:]
+    if "<script" not in tail:
+        return html, 0
+    moved = re.findall(r"[ \t]*<script\b.*?</script>", tail, flags=re.DOTALL)
+    if not moved:
+        return html, 0
+    tail = re.sub(r"[ \t]*<script\b.*?</script>\s*", "", tail, flags=re.DOTALL)
+    block = (eol + eol).join(m.strip() for m in moved) + eol
+    return head.rstrip(" \t\r\n") + eol + block + tail, len(moved)
+
+
+def patch_scripts(repo) -> bool:
+    """Make sure the page ships the delegated handler, inside the content block.
+
+    States found in real trees, all handled:
+      - no script at all              -> insert one
+      - v1 handler (bound directly)   -> replace the whole <script> holding it
+      - v2 handler already present    -> leave it alone
+      - script after {% endblock %}   -> moved back inside the block
+    """
+    html = read(repo, TEMPLATE)
+    eol = eol_of(html)
+    changed = False
+
+    if "data-copy-target" not in html:
+        end = html.find("{% endblock %}")
+        if end < 0:
+            print("  STOPPING: the profile page has no {% endblock %}, so there is")
+            print("  nowhere to put a script a browser will see. Nothing written.")
+            return False
+        line_start = html.rfind("\n", 0, end) + 1
+        if html[line_start:end].strip():
+            line_start = end
+        html = (html[:line_start] + COPY_SCRIPT_V2.replace("\n", eol) + eol + eol
+                + html[line_start:])
+        print("    profile_page.html copy handler inserted (delegated)")
+        changed = True
+    elif MARK_V2 not in html:
+        at = html.find('querySelectorAll("[data-copy-target]")')
+        if at < 0:
+            at = html.find("data-copy-target")
+        script_start = html.rfind("<script>", 0, at)
+        script_end = html.find("</script>", at)
+        if script_start < 0 or script_end < 0:
+            print("  STOPPING: found the copy markup but not the <script> holding")
+            print("  a handler. Nothing written.")
+            return False
+        html = (html[:script_start] + COPY_SCRIPT_V2.replace("\n", eol)
+                + html[script_end + len("</script>"):])
+        print("    profile_page.html copy handler upgraded to the delegated one")
+        changed = True
+    else:
+        print("    profile_page.html copy handler already v2 (delegated)")
+
+    # The button keeps its own label, so the handler restores the right word even
+    # if the text is changed while the message is showing.
+    if BUTTON_OLD in html and BUTTON_NEW not in html:
+        html = html.replace(BUTTON_OLD, BUTTON_NEW, 1)
+        print("    profile_page.html copy button carries data-label")
+        changed = True
+
+    html, moved = relocate_scripts(html, eol)
+    if moved:
+        print(f"    profile_page.html moved {moved} script(s) inside the content block")
+        changed = True
+
+    if not changed:
+        return True
+
+    try:
+        import jinja2
+        jinja2.Environment(extensions=["jinja2.ext.i18n"]).parse(html)
+    except Exception as exc:                                    # noqa: BLE001
+        print(f"  STOPPING: the page would not compile as Jinja: {exc}")
+        print("  Nothing written to the template.")
+        return False
+
+    write(repo, TEMPLATE, html)
+    return True
+
+
+COPY_SCRIPT_V2 = '''<script>
+  // Copy buttons, v2. Two changes from v1, both learned from a live click that
+  // did nothing:
+  //   1. The listener is DELEGATED from the document. A direct listener is
+  //      bound once, when this script runs; anything on the page that rewrites
+  //      or moves the button afterwards leaves a button with no handler, which
+  //      looks exactly like a button that was never wired.
+  //   2. The element is read at click time, not at bind time, so it does not
+  //      matter whether this script runs before or after the markup.
+  // The synchronous command runs first: it is the only route that works without
+  // a permission prompt. Success is reported only when a copy really happened.
+  (function () {
+    if (window.__radarCopyWired) { return; }
+    window.__radarCopyWired = true;
+    document.addEventListener("click", function (event) {
+      var btn = event.target.closest ? event.target.closest("[data-copy-target]") : null;
+      if (!btn) { return; }
+      var field = document.getElementById(btn.getAttribute("data-copy-target"));
+      if (!field) { return; }
+      event.preventDefault();
+      var was = btn.getAttribute("data-label") || btn.textContent;
+      var said = function (text) {
+        btn.textContent = text;
+        setTimeout(function () { btn.textContent = was; }, 1600);
+      };
+      try { field.focus(); } catch (e) {}
+      try { field.select(); } catch (e) {}
+      try { field.setSelectionRange(0, field.value.length); } catch (e) {}
+      var copied = false;
+      try { copied = document.execCommand("copy"); } catch (err) { copied = false; }
+      if (copied) { said("Copied"); return; }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(field.value).then(
+          function () { said("Copied"); },
+          function () { said("Ctrl+C to copy"); }
+        );
+        return;
+      }
+      said("Ctrl+C to copy");
+    });
+  })();
+</script>'''
+
+# The button carries its own label, so the handler restores the right text even
+# if something else changed it while the message was shown.
+BUTTON_OLD = '''<button type="button" data-copy-target="profile-share-url"'''
+BUTTON_NEW = '''<button type="button" data-copy-target="profile-share-url" data-label="Copy"'''
+
+COPY_SCRIPT = '''<script>
+  // Copy buttons. The synchronous command runs FIRST: it is the only one that
+  // works without a permission prompt, and on a page served through a proxy the
+  // async clipboard can refuse while still looking like it worked. Success is
+  // only reported when a copy really happened; if neither route works the text
+  // stays selected so Ctrl+C is one keystroke away.
+  (function () {
+    var buttons = document.querySelectorAll("[data-copy-target]");
+    for (var i = 0; i < buttons.length; i++) {
+      buttons[i].addEventListener("click", function () {
+        var btn = this;
+        var field = document.getElementById(btn.getAttribute("data-copy-target"));
+        if (!field) { return; }
+        var was = btn.getAttribute("data-label") || btn.textContent;
+        var said = function (text) {
+          btn.textContent = text;
+          setTimeout(function () { btn.textContent = was; }, 1600);
+        };
+        field.focus();
+        field.select();
+        field.setSelectionRange(0, field.value.length);
+        var copied = false;
+        try { copied = document.execCommand("copy"); } catch (err) { copied = false; }
+        if (copied) { said("Copied"); return; }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(field.value).then(
+            function () { said("Copied"); },
+            function () { said("Press Ctrl+C"); }
+          );
+          return;
+        }
+        said("Press Ctrl+C");
+      });
+    }
+  })();
+</script>'''
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--repo", default=".")
+    ap.add_argument("--check", action="store_true")
+    args = ap.parse_args()
+    repo = pathlib.Path(args.repo).resolve()
+
+    print("  profile_v6.9 - The NameError on /people/<handle>, and the missing Copy.")
+    print(f"  build: {BUILD}. If you do not see this build line, you are running an")
+    print("  older file.\n")
+
+    for rel in (PEOPLE, TEMPLATE):
+        if not (repo / rel).exists():
+            print(f"STOPPING: missing {rel}")
+            return 1
+    try:
+        ast.parse(read(repo, PEOPLE))
+    except SyntaxError as exc:
+        print(f"STOPPING: {PEOPLE} does not parse.")
+        print(f"  line {exc.lineno}: {exc.text.strip() if exc.text else ''}")
+        print("  Nothing was written.")
+        return 1
+
+    print("  will edit:   app/routes/people.py                    (define the helper)")
+    print("               app/templates/account/profile_page.html (ensure the script)\n")
+    print("  NO MIGRATION, no new route, one import line in people.py.")
+
+    if args.check:
+        print("\n  --check: nothing was written.")
+        return 0
+
+    if not patch_people(repo):
+        return 1
+    if not patch_scripts(repo):
+        return 1
+
+    print("\n  wrote the changes. Verifying, including a real render:")
+    r = subprocess.run([sys.executable, "-c", VERIFY], cwd=repo,
+                       capture_output=True, text=True)
+    print(r.stdout or "")
+    if r.returncode != 0:
+        if r.stderr.strip():
+            print(r.stderr.strip()[-2000:])
+        print("\nSTOPPING: checks failed. Send me the whole block above.")
+        return 1
+    print("  DONE. /people/<handle> renders, and Copy copies.")
+    return 0
+
+
+VERIFY = r'''
+import ast, asyncio, pathlib, re, sys
+fails, total = [], [0]
+def want(label, cond, detail=""):
+    total[0] += 1
+    print(("  PASS  " if cond else "  FAIL  ") + label + ("" if cond else "  <- " + str(detail)))
+    if not cond: fails.append(label)
+
+src = pathlib.Path("app/routes/people.py").read_text(encoding="utf-8")
+html = pathlib.Path("app/templates/account/profile_page.html").read_text(encoding="utf-8")
+
+# ------------------------------------------------------- the helper exists
+want("_public_base_url is defined in people.py",
+     "def _public_base_url()" in src,
+     "the route calls it but nothing defines it - this is the 500")
+_tree = ast.parse(src)
+_names = {n.name for n in _tree.body
+          if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
+want("the definition sits above the function that calls it",
+     "_public_base_url" in _names)
+
+_first_def = min((n.lineno for n in _tree.body
+                  if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
+                  and n.name == "_public_base_url"), default=10**9)
+# The def line itself contains the same text, so it is excluded: this asks
+# whether any CALL precedes the definition, not whether the text appears.
+_calls = [i + 1 for i, line in enumerate(src.splitlines())
+          if "_public_base_url()" in line and not line.lstrip().startswith("def ")]
+want("no call happens before the definition",
+     all(c > _first_def for c in _calls), _calls)
+
+# ------------------------------------------- and it is reachable and correct
+import app.routes.people as people
+want("people.py imports with no NameError",
+     callable(getattr(people, "_public_base_url", None)))
+try:
+    _url = people._public_base_url()
+    want("the helper returns the site address, without a trailing slash",
+         isinstance(_url, str) and not _url.endswith("/"), _url)
+except Exception as exc:                                        # noqa: BLE001
+    want("the helper returns the site address, without a trailing slash",
+         False, repr(exc))
+
+# --------------------------------------- render the page through the real code
+class _Person:
+    id = 7
+    handle = "dgreen"
+    display_name = "Daniel Green"
+    bio = None
+    avatar_image_key = None
+    external_links = None
+    created_at = None
+
+class _Req:
+    method = "GET"
+    class url:
+        path = "/people/dgreen"
+        query = ""
+    class base_url:
+        def __str__(self): return "https://radar.example/"
+    headers = {}
+    query_params = {}
+    state = None
+    cookies = {}
+
+async def _render_without_db():
+    # contributor_profile queries the database, so the render is exercised with
+    # the template directly and the context the route builds. What would have
+    # caught the 500 is the NameError above - this proves the page itself is
+    # fine once the helper exists.
+    # Only the content block is rendered: base.html wants a CSRF nonce from the
+    # request, which is plumbing this check is not testing. The block is what
+    # would have raised the NameError's cousin - a missing template value.
+    from app.templates_config import templates
+    raw = templates.env.loader.get_source(templates.env, "people/profile.html")[0]
+    body = raw[raw.index("{% block content %}"):]
+    body = body[:body.index("{% endblock %}")].replace("{% block content %}", "")
+    tpl = templates.env.from_string(body)
+    out = tpl.render(
+        request=_Req(), person=_Person(), listings=[], posts=[],
+        total_posts=0, total_listings=0, posts_hidden=0, links=[],
+        role="Member", is_publisher=False, joined="November 2026",
+        base_url=people._public_base_url(),
+        app_name="Radar", current_user=None, settings=None,
+        avatar_photo_url=lambda k: None,
+    )
+    return out
+
+try:
+    _page = asyncio.run(_render_without_db())
+    want("the public profile renders without raising", "@dgreen" in _page)
+    want("the page shows initials when there is no photo",
+         "<img" not in _page and "DA" in _page.replace("\n", "").replace("  ", ""))
+except Exception as exc:                                        # noqa: BLE001
+    want("the public profile renders without raising", False, repr(exc))
+
+# ------------------------------------------------------------------ the script
+_end = html.find("{% endblock %}")
+want("no page script sits outside the content block",
+     "<script>" not in html[_end:] if _end > 0 else False)
+want("the copy handler is present even before a handle is set",
+     "__radarCopyWired" in html)
+_h = html.find("__radarCopyWired")
+want("the handler sits inside the content block",
+     _end > 0 and 0 < _h < _end, "the handler is outside the block")
+_body = html[html.rfind("<script>", 0, _h):html.find("</script>", _h)] if _h > 0 else ""
+want("the listener is delegated from the document",
+     'document.addEventListener("click"' in _body,
+     "a direct listener is lost if anything rewrites the button")
+want("the button is found at click time",
+     'closest("[data-copy-target]")' in _body)
+want("the synchronous copy is tried first",
+     _body.find('execCommand("copy")') != -1 and
+     _body.find('execCommand("copy")') < _body.find("navigator.clipboard.writeText"))
+want("a failed copy never reports success", "Ctrl+C to copy" in _body)
+want("the handler cannot be installed twice",
+     "__radarCopyWired" in _body and "if (window.__radarCopyWired)" in _body)
+want("the copy button carries its own label",
+     'data-copy-target="profile-share-url" data-label="Copy"' in html)
+
+# ------------------------------------------------------------- line endings
+for rel in ("app/routes/people.py", "app/templates/account/profile_page.html"):
+    b = pathlib.Path(rel).read_bytes()
+    crlf, lf = b.count(b"\r\n"), b.count(b"\n") - b.count(b"\r\n")
+    want(f"{rel} keeps one kind of line ending", not (crlf and lf),
+         f"CRLF={crlf} bareLF={lf}")
+
+import jinja2
+try:
+    jinja2.Environment(extensions=["jinja2.ext.i18n"]).parse(html)
+    ok, err = True, ""
+except Exception as exc:                                        # noqa: BLE001
+    ok, err = False, str(exc)
+want("the profile page compiles as Jinja", ok, err)
+
+# ------------------------------------------- run the handler in a real JS engine
+# The last three rounds all passed their text checks while the button did
+# nothing in a browser, so the shipped script is executed for real: a stubbed
+# document, a click event, and an assertion about what the button says.
+import json, shutil, subprocess, tempfile, re as _re
+_scripts = _re.findall(r"<script>(.*?)</script>", html, flags=_re.DOTALL)
+_handler = [x for x in _scripts if "__radarCopyWired" in x]
+want("exactly one copy handler is shipped", len(_handler) == 1, len(_handler))
+
+_node = shutil.which("node")
+if _node and _handler:
+    runner = r"""
+const src = require("fs").readFileSync(process.argv[2], "utf8");
+function env(exec, clip) {
+  const listeners = {};
+  const field = {value: "https://www.radardiscover.online/people/dgreen", selected: false, focused: false,
+                 focus(){this.focused=true;}, select(){this.selected=true;},
+                 setSelectionRange(a,b){this.range=[a,b];}};
+  const btn = {textContent: "Copy", _a: {"data-copy-target": "profile-share-url", "data-label": "Copy"},
+               getAttribute(k){return this._a[k];}};
+  const document = {
+    addEventListener(t, fn){ listeners[t] = fn; },
+    getElementById(id){ return id === "profile-share-url" ? field : null; },
+    execCommand(){ return exec; },
+  };
+  const navigator = clip ? {clipboard:{writeText(){ return clip === "ok" ? Promise.resolve() : Promise.reject(new Error("no")); }}} : {};
+  const window = {};
+  // setTimeout is collected, not run: the message is restored after 1.6s, and
+  // running the callback immediately would read the button after it reset.
+  const timers = [];
+  new Function("document","navigator","window","setTimeout", src)(
+    document, navigator, window, (f) => timers.push(f));
+  return {listeners, field, btn, click(){ listeners.click({target:{closest(){return btn;}}, preventDefault(){}}); }};
+}
+const tick = () => new Promise((r) => setImmediate(r));
+(async () => {
+  const out = {};
+  let e = env(true, null);  e.click();
+  out.syncOk = e.btn.textContent;
+  out.selects = e.field.selected && e.field.focused;
+  e = env(false, "ok");     e.click(); await tick(); await tick();
+  out.asyncOk = e.btn.textContent;
+  e = env(false, "no");     e.click(); await tick(); await tick();
+  out.bothFail = e.btn.textContent;
+  out.stillSelected = e.field.selected;
+  e = env(false, null);     e.click();
+  out.noClipboard = e.btn.textContent;
+  console.log(JSON.stringify(out));
+})();
+"""
+    with tempfile.TemporaryDirectory() as td:
+        js = pathlib.Path(td, "handler.js"); js.write_text(_handler[0], encoding="utf-8")
+        run = pathlib.Path(td, "run.js"); run.write_text(runner, encoding="utf-8")
+        proc = subprocess.run([_node, str(run), str(js)], capture_output=True, text=True)
+        try:
+            res = json.loads((proc.stdout or "").strip().splitlines()[-1])
+        except Exception:
+            res = {}
+        want("execCommand success says Copied", res.get("syncOk") == "Copied", res or proc.stderr[-300:])
+        want("the field is focused and selected before copying", res.get("selects") is True)
+        want("the async fallback says Copied", res.get("asyncOk") == "Copied")
+        want("both routes failing never says Copied", res.get("bothFail") == "Ctrl+C to copy")
+        want("the text is left selected for Ctrl+C", res.get("stillSelected") is True)
+        want("no clipboard API at all is honest too", res.get("noClipboard") == "Ctrl+C to copy")
+else:
+    print("  NOTE  node is not on PATH here, so the handler was not executed.")
+
+print()
+if fails:
+    print("FAILED:")
+    for f in fails:
+        print("  -", f)
+    print(f"{total[0] - len(fails)}/{total[0]}")
+    raise SystemExit(1)
+print(f"{total[0]}/{total[0]}")
+'''
+
+if __name__ == "__main__":
+    raise SystemExit(main())

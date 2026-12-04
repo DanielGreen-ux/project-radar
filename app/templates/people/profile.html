@@ -6,12 +6,20 @@
 
   {# --- identity, TikTok-shaped: name, handle, three numbers --- #}
   <div style="display: flex; gap: 20px; align-items: flex-start; flex-wrap: wrap;">
+    {#- The photo when there is one, initials when there is not: the same rule
+        the header uses, so the public page cannot disagree with it. -#}
     <div style="width: 96px; height: 96px; border-radius: 50%; flex: none;
-                display: flex; align-items: center; justify-content: center;
-                font-weight: 700; font-size: 32px; background: #1B3226;
-                color: #B9E7C9; border: 1px solid #1C2B26;">
-      {%- set _name = (person.display_name or "Contributor") | trim -%}
-      {{ (_name[:2] if _name|length > 1 else _name) | upper }}
+                overflow: hidden; display: flex; align-items: center;
+                justify-content: center; font-weight: 700; font-size: 32px;
+                background: #1B3226; color: #B9E7C9; border: 1px solid #1C2B26;">
+      {%- set _photo = avatar_photo_url(person.avatar_image_key) -%}
+      {%- if _photo -%}
+        <img src="{{ _photo }}" alt="" width="96" height="96"
+             style="width: 96px; height: 96px; object-fit: cover; display: block;">
+      {%- else -%}
+        {%- set _name = (person.display_name or "Contributor") | trim -%}
+        {{ (_name[:2] if _name|length > 1 else _name) | upper }}
+      {%- endif -%}
     </div>
 
     <div style="min-width: 0; flex: 1;">

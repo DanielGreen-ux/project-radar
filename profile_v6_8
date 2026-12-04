@@ -1,0 +1,475 @@
+#!/usr/bin/env python3
+"""Phase 8, slice 5b: make Copy actually copy, and show the photo in public.
+
+    .venv312\\Scripts\\python.exe profile3
+    .venv312\\Scripts\\python.exe profile3 --check
+
+WHY
+    Two faults found by using the live site, both small, both invisible to the
+    checks that were supposed to cover them.
+
+    COPY DID NOT COPY
+        The handler selected the field and then called
+        navigator.clipboard.writeText(...).then(done, done). Two things went
+        wrong at once: the promise's failure path is the same as its success
+        path, so a refusal printed "Copied" anyway; and the selection is made
+        before any copy is attempted, so on a browser that refuses the async
+        clipboard there is nothing left to do but lie. On the live site the
+        button said "Copied" and the clipboard held the previous contents.
+
+        The fix is ordering, not features: try the synchronous command first
+        (it is the one that works without permission), and only claim success
+        when a copy actually happened. If both routes fail, say so plainly and
+        leave the text selected so Ctrl+C finishes the job.
+
+    THE PUBLIC PROFILE NEVER SHOWED AN UPLOADED PICTURE
+        app/templates/people/profile.html builds its own circle and prints
+        initials inside it. It does not call avatar_face() or
+        avatar_photo_url(), so /people/<handle> renders "DG" even when the
+        account has a photo - the header avatar and the account page showed the
+        photo; this page could not.
+
+WHAT IT DOES
+    1  app/templates/account/profile_page.html
+         replaces the copy handler block with a version that reports truly,
+         and moves any <script> sitting after {% endblock %} back inside it -
+         a server-rendered template that extends a parent drops those, which is
+         why the button did nothing rather than copying the wrong thing
+    2  app/templates/people/profile.html
+         the initials circle becomes the same markup the header uses:
+         photo when avatar_image_key is set, initials otherwise
+    3  app/routes/people.py
+         the route now passes base_url, because this page writes absolute
+         links and must not learn them from a request behind a proxy
+
+WHAT IT DOES NOT DO
+    No layout change to the public profile. The circle is the same 96px on the
+    same baseline; only what is inside it changes.
+    No change to upload, storage, re-encoding or the remove path.
+"""
+from __future__ import annotations
+
+import argparse
+import ast
+import pathlib
+import re
+import sys
+
+TEMPLATE = "app/templates/account/profile_page.html"
+PEOPLE_TPL = "app/templates/people/profile.html"
+PEOPLE = "app/routes/people.py"
+
+BUILD = "6.8"
+
+# --------------------------------------------------------------- copy handler
+COPY_MARK_OLD = 'querySelectorAll("[data-copy-target]")'
+COPY_MARK_NEW = 'querySelectorAll("[data-copy-target]")'
+COPY_SCRIPT_NEW = '''<script>
+  // Copy buttons. The synchronous command runs FIRST: it is the only one that
+  // works without a permission prompt, and on a page served through a proxy the
+  // async clipboard can refuse while still looking like it worked. Success is
+  // only reported when a copy really happened; if neither route works the text
+  // stays selected so Ctrl+C is one keystroke away, and the button says so.
+  (function () {
+    var buttons = document.querySelectorAll("[data-copy-target]");
+    for (var i = 0; i < buttons.length; i++) {
+      buttons[i].addEventListener("click", function () {
+        var btn = this;
+        var field = document.getElementById(btn.getAttribute("data-copy-target"));
+        if (!field) { return; }
+        var was = btn.getAttribute("data-label") || btn.textContent;
+        var said = function (text) {
+          btn.textContent = text;
+          setTimeout(function () { btn.textContent = was; }, 1600);
+        };
+        field.focus();
+        field.select();
+        field.setSelectionRange(0, field.value.length);
+        var copied = false;
+        try { copied = document.execCommand("copy"); } catch (err) { copied = false; }
+        if (copied) { said("Copied"); return; }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(field.value).then(
+            function () { said("Copied"); },
+            function () { said("Press Ctrl+C"); }
+          );
+          return;
+        }
+        said("Press Ctrl+C");
+      });
+    }
+  })();
+</script>'''
+
+# ------------------------------------------------------------- public avatar
+AVATAR_OLD = '''    <div style="width: 96px; height: 96px; border-radius: 50%; flex: none;
+                display: flex; align-items: center; justify-content: center;
+                font-weight: 700; font-size: 32px; background: #1B3226;
+                color: #B9E7C9; border: 1px solid #1C2B26;">
+      {%- set _name = (person.display_name or "Contributor") | trim -%}
+      {{ (_name[:2] if _name|length > 1 else _name) | upper }}
+    </div>'''
+
+AVATAR_NEW = '''    {#- The photo when there is one, initials when there is not: the same rule
+        the header uses, so the public page cannot disagree with it. -#}
+    <div style="width: 96px; height: 96px; border-radius: 50%; flex: none;
+                overflow: hidden; display: flex; align-items: center;
+                justify-content: center; font-weight: 700; font-size: 32px;
+                background: #1B3226; color: #B9E7C9; border: 1px solid #1C2B26;">
+      {%- set _photo = avatar_photo_url(person.avatar_image_key) -%}
+      {%- if _photo -%}
+        <img src="{{ _photo }}" alt="" width="96" height="96"
+             style="width: 96px; height: 96px; object-fit: cover; display: block;">
+      {%- else -%}
+        {%- set _name = (person.display_name or "Contributor") | trim -%}
+        {{ (_name[:2] if _name|length > 1 else _name) | upper }}
+      {%- endif -%}
+    </div>'''
+
+# The route's context: absolute URLs must come from the setting, not the request.
+PEOPLE_CTX_OLD = '"joined": user.created_at.strftime("%B %Y") if user.created_at else None,'
+PEOPLE_CTX_NEW = ('"joined": user.created_at.strftime("%B %Y") if user.created_at else None,\n'
+                  '            "base_url": _public_base_url(),')
+
+
+def read(repo, rel):
+    """Read without newline translation: read_text() would convert CRLF and turn
+    a six-line change into a whole-file diff."""
+    return (repo / rel).read_bytes().decode("utf-8")
+
+
+def eol_of(text):
+    return "\r\n" if "\r\n" in text else "\n"
+
+
+def write(repo, rel, text):
+    (repo / rel).write_bytes(text.encode("utf-8"))
+
+
+def _jinja_ok(text):
+    try:
+        import jinja2
+        jinja2.Environment(extensions=["jinja2.ext.i18n"]).parse(text)
+        return True, ""
+    except Exception as exc:                                   # noqa: BLE001
+        return False, str(exc)
+
+
+def relocate_scripts(html: str, eol: str) -> tuple[str, int]:
+    """Move any <script> that sits after {% endblock %} back inside the block.
+
+    A template that extends a parent discards everything outside its blocks. The
+    scripts here were written after the end tag, so the browser never received
+    them - which is why the Copy button on the live site did nothing at all.
+    Only scripts are moved; nothing else outside the block is touched.
+    """
+    end = html.find("{% endblock %}")
+    if end < 0:
+        return html, 0
+    head, tail = html[:end], html[end:]
+    if "<script" not in tail:
+        return html, 0
+    moved = re.findall(r"[ \t]*<script\b.*?</script>", tail, flags=re.DOTALL)
+    if not moved:
+        return html, 0
+    tail = re.sub(r"[ \t]*<script\b.*?</script>\s*", "", tail, flags=re.DOTALL)
+    block = (eol + eol).join(m.strip() for m in moved) + eol
+    return head.rstrip(" \t\r\n") + eol + block + tail, len(moved)
+
+
+def patch_copy(repo) -> bool:
+    html = read(repo, TEMPLATE)
+    eol = eol_of(html)
+
+    if COPY_MARK_NEW not in html:
+        print("  STOPPING: the profile page has no copy button, so there is no")
+        print("  handler to repair. Expected a button marked data-copy-target.")
+        return False
+
+    # Replace the whole <script> that defines the handler. Anchored on the call
+    # that only this handler makes, then widened to the enclosing tags - a
+    # partial replace would leave half of the old body behind.
+    at = html.find(COPY_MARK_OLD)
+    script_start = html.rfind("<script>", 0, at)
+    script_end = html.find("</script>", at)
+    if script_start < 0 or script_end < 0:
+        print("  STOPPING: found the handler but could not tell where its")
+        print("  <script> starts and ends.")
+        return False
+    script_end += len("</script>")
+    old = html[script_start:script_end]
+
+    if "document.execCommand(\"copy\")" in old and "Press Ctrl+C" in old:
+        print("    profile_page.html copy handler already correct")
+        return True
+
+    new = COPY_SCRIPT_NEW.replace("\n", eol)
+    html = html[:script_start] + new + html[script_end:]
+
+    # Then make sure the handler is somewhere the browser will see it.
+    html, moved = relocate_scripts(html, eol)
+    if moved:
+        print(f"    profile_page.html moved {moved} script(s) inside the content block")
+
+    ok, err = _jinja_ok(html)
+    if not ok:
+        print("  STOPPING: the template would not compile as Jinja after the")
+        print(f"  handler repair: {err}")
+        return False
+    write(repo, TEMPLATE, html)
+    print("    profile_page.html copy handler replaced: reports only a real copy")
+    return True
+
+
+def patch_public_avatar(repo) -> bool:
+    path = repo / PEOPLE_TPL
+    if not path.exists():
+        print(f"  STOPPING: missing {PEOPLE_TPL}")
+        return False
+    html = read(repo, PEOPLE_TPL)
+    eol = eol_of(html)
+
+    if "avatar_photo_url(person.avatar_image_key)" in html:
+        print("    people/profile.html already shows the photo")
+        return True
+    if AVATAR_OLD not in html:
+        # Not fatal on its own, but the page has been edited by something this
+        # slice does not know about, and guessing where the circle is would be
+        # how the last four attempts at this kind of edit went wrong.
+        print("  STOPPING: people/profile.html does not contain the initials")
+        print("  block this patch was written for. Nothing was written.")
+        print("  Expected the 96px circle that prints the first two letters of")
+        print("  the display name.")
+        return False
+
+    html = html.replace(AVATAR_OLD, AVATAR_NEW.replace("\n", eol), 1)
+    ok, err = _jinja_ok(html)
+    if not ok:
+        print("  STOPPING: the public profile would not compile as Jinja after")
+        print(f"  the avatar change: {err}")
+        return False
+    write(repo, PEOPLE_TPL, html)
+    print("    people/profile.html shows the uploaded photo, initials as fallback")
+    return True
+
+
+def patch_people_route(repo) -> bool:
+    path = repo / PEOPLE
+    if not path.exists():
+        print(f"  STOPPING: missing {PEOPLE}")
+        return False
+    src = read(repo, PEOPLE)
+    eol = eol_of(src)
+
+    if '"base_url": _public_base_url()' in src:
+        print("    people.py   already passes base_url")
+        return True
+    if PEOPLE_CTX_OLD not in src:
+        print("  STOPPING: people.py does not contain the context line this")
+        print("  patch extends. Nothing was written.")
+        return False
+
+    src = src.replace(PEOPLE_CTX_OLD, PEOPLE_CTX_NEW.replace("\n", eol), 1)
+    try:
+        ast.parse(src)
+    except SyntaxError as exc:
+        print(f"  STOPPING: people.py would not parse after the edit: {exc}")
+        return False
+    write(repo, PEOPLE, src)
+    print("    people.py   passes base_url from the setting")
+    return True
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--repo", default=".")
+    ap.add_argument("--check", action="store_true")
+    args = ap.parse_args()
+    repo = pathlib.Path(args.repo).resolve()
+
+    print(f"  profile_v6.8 - Copy really copies; the public profile shows the photo.")
+    print(f"  build: {BUILD}. If you do not see this build line, you are running an")
+    print("  older file.\n")
+
+    for rel in (TEMPLATE, PEOPLE_TPL, PEOPLE):
+        if not (repo / rel).exists():
+            print(f"STOPPING: missing {rel}")
+            print("  This slice repairs all three files. Run the earlier profile")
+            print("  slices first if any of them is absent.")
+            return 1
+
+    # Refuse to work on a file that is already broken: the last run's own error
+    # is a better clue than anything this script would produce afterwards.
+    for rel in (PEOPLE,):
+        try:
+            ast.parse(read(repo, rel))
+        except SyntaxError as exc:
+            print(f"STOPPING: {rel} does not parse.")
+            print(f"  line {exc.lineno}: {exc.text.strip() if exc.text else ''}")
+            print("  Nothing was written.")
+            return 1
+
+    print("  will edit:   app/templates/account/profile_page.html  (copy handler)")
+    print("               app/templates/people/profile.html        (photo or initials)")
+    print("               app/routes/people.py                     (base_url)\n")
+    print("  NO MIGRATION, no new column, no new route.")
+
+    if args.check:
+        print("\n  --check: nothing was written.")
+        return 0
+
+    if not patch_copy(repo):
+        return 1
+    if not patch_public_avatar(repo):
+        return 1
+    if not patch_people_route(repo):
+        return 1
+
+    print("\n  wrote the changes. Verifying:")
+    import subprocess
+    r = subprocess.run([sys.executable, "-c", VERIFY], cwd=repo,
+                       capture_output=True, text=True)
+    print(r.stdout or "")
+    if r.returncode != 0:
+        if r.stderr.strip():
+            print(r.stderr.strip()[-1500:])
+        print("\nSTOPPING: checks failed. Send me the whole block above.")
+        return 1
+    print("  DONE. Open /account/profile, press Copy, then open your own public")
+    print("  link - the picture you uploaded is there.")
+    return 0
+
+
+VERIFY = r'''
+import pathlib, re, sys
+fails, total = [], [0]
+def want(label, cond, detail=""):
+    total[0] += 1
+    print(("  PASS  " if cond else "  FAIL  ") + label + ("" if cond else "  <- " + str(detail)))
+    if not cond: fails.append(label)
+
+page = pathlib.Path("app/templates/account/profile_page.html").read_text(encoding="utf-8")
+pub = pathlib.Path("app/templates/people/profile.html").read_text(encoding="utf-8")
+route = pathlib.Path("app/routes/people.py").read_text(encoding="utf-8")
+
+# ---------------------------------------------------------------- copy handler
+start = page.find('querySelectorAll("[data-copy-target]")')
+want("the page still carries a copy handler", start > 0)
+if start > 0:
+    body = page[start:page.find("</script>", start)]
+    want("the synchronous copy command is tried first",
+         body.find('execCommand("copy")') != -1 and
+         body.find('execCommand("copy")') < body.find("navigator.clipboard.writeText"),
+         "the async clipboard still runs before execCommand")
+    want("a failed copy does not print 'Copied'",
+         "Press Ctrl+C" in body and ".then(done, done)" not in body,
+         "the promise still reports success for a failure")
+    want("the text is selected before the attempt",
+         body.find(".select()") < body.find('execCommand("copy")'),
+         "nothing is selected when the copy runs")
+    want("the handler still targets the share field",
+         '"profile-share-url"' in page)
+
+# ------------------------------------------------------- the script placement
+end_block = page.find("{% endblock %}")
+want("no page script sits outside the content block (Jinja discards those)",
+     "<script>" not in page[end_block:] if end_block > 0 else False)
+want("the copy handler sits inside the content block",
+     start > 0 and start < end_block, "the handler is outside the block")
+
+# ------------------------------------------------------------ public profile
+want("the public profile asks for the photo",
+     "avatar_photo_url(person.avatar_image_key)" in pub,
+     "it still prints initials only")
+want("the initials remain the fallback",
+     "else" in pub and "| upper" in pub)
+want("the photo cannot overflow the circle",
+     "overflow: hidden" in pub and "object-fit: cover" in pub)
+want("the circle is still 96px",
+     "width: 96px; height: 96px" in pub)
+# An <img> with no alt is right here (decorative, name is beside it) but it must
+# not carry a broken src when there is no photo - which is why the whole tag is
+# inside the {% if %}.
+want("no <img> is rendered when there is no photo",
+     "{%- if _photo -%}" in pub and "{%- endif -%}" in pub)
+
+# ----------------------------------------------------------------- the route
+want("the route passes base_url from the setting, not the request",
+     '"base_url": _public_base_url()' in route)
+want("no absolute link is built from request.base_url or request.url",
+     "request.base_url" not in pub and "request.url" not in pub)
+
+# ------------------------------------------------------------- line endings
+for rel in ("app/templates/account/profile_page.html",
+            "app/templates/people/profile.html",
+            "app/routes/people.py"):
+    b = pathlib.Path(rel).read_bytes()
+    crlf = b.count(b"\r\n")
+    lf = b.count(b"\n") - crlf
+    want(f"{rel} keeps one kind of line ending", not (crlf and lf),
+         f"CRLF={crlf} bareLF={lf}")
+
+# --------------------------------------------------- still valid templates
+import jinja2
+for rel, txt in (("account/profile_page.html", page), ("people/profile.html", pub)):
+    try:
+        jinja2.Environment(extensions=["jinja2.ext.i18n"]).parse(txt)
+        ok, err = True, ""
+    except Exception as exc:
+        ok, err = False, str(exc)
+    want(f"{rel} compiles as Jinja", ok, err)
+
+# ----------------------------------------------------- rendered for real
+# A string check cannot tell whether the branch runs. These render the page's
+# own content block twice: once with no photo, once with one.
+from app.templates_config import templates as _t
+_src = pathlib.Path("app/templates/people/profile.html").read_text(encoding="utf-8")
+_body = _src[_src.index("{% block content %}"):]
+_body = _body[:_body.index("{% endblock %}")].replace("{% block content %}", "")
+_tpl = _t.env.from_string(_body)
+
+class _Person:
+    display_name = "Daniel Green"
+    handle = "dgreen"
+    bio = None
+    avatar_image_key = None
+
+_ctx = dict(person=_Person(), listings=[], posts=[], total_posts=2, total_listings=0,
+            posts_hidden=0, links=[], role="Member", is_publisher=False,
+            joined="November 2026", base_url="https://radar.example",
+            app_name="Radar", request=None, current_user=None, settings=None)
+
+def _photo(key):
+    return ("https://cdn.example/" + key) if key else None
+
+try:
+    _nophoto = _tpl.render(avatar_photo_url=_photo, **_ctx)
+    want("with no photo the page prints initials and no image",
+         "<img" not in _nophoto and "DA" in _nophoto.replace("\n", "").replace("  ", ""))
+except Exception as exc:                                       # noqa: BLE001
+    want("with no photo the page prints initials and no image", False, repr(exc))
+
+try:
+    _Person.avatar_image_key = "avatars/dgreen.webp"
+    _withphoto = _tpl.render(avatar_photo_url=_photo, **_ctx)
+    want("with a photo the page renders that photo",
+         '<img src="https://cdn.example/avatars/dgreen.webp"' in _withphoto)
+    want("the photo sits inside the 96px circle",
+         "width: 96px; height: 96px; object-fit: cover" in _withphoto)
+    want("initials are not printed underneath the photo",
+         "DA" not in _withphoto.replace("\n", "").replace("  ", ""))
+except Exception as exc:                                       # noqa: BLE001
+    want("with a photo the page renders that photo", False, repr(exc))
+
+print()
+if fails:
+    print("FAILED:")
+    for f in fails:
+        print("  -", f)
+    print(f"{total[0] - len(fails)}/{total[0]}")
+    raise SystemExit(1)
+print(f"{total[0]}/{total[0]}")
+'''
+
+if __name__ == "__main__":
+    raise SystemExit(main())

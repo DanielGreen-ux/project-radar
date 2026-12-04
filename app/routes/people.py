@@ -117,6 +117,7 @@ async def contributor_profile(
             "role": "Publisher" if total_listings else "Member",
             "is_publisher": bool(total_listings),
             "joined": user.created_at.strftime("%B %Y") if user.created_at else None,
+            "base_url": _public_base_url(),
         },
     )
 

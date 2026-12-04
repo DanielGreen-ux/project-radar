@@ -84,7 +84,7 @@
               style="resize:vertical;background-color:#0A0F0D;color:#E5F2EC;"
               placeholder="Optional">{{ user.bio or '' }}</textarea>
     <p class="mt-2 flex flex-wrap items-center gap-x-3 text-xs text-radar-muted">
-      <span id="bio-count">0 / {{ max_bio | default(500) }}</span>
+      <span id="bio-count">{{ (user.bio or '') | length }} / {{ max_bio | default(500) }}</span>
       <span>Up to {{ max_bio | default(500) }} characters. No links, phone numbers or
       email addresses &mdash; those go in the next field.</span>
     </p>
@@ -155,11 +155,11 @@
       <span class="ml-2 rounded px-2 py-0.5 text-[11px] font-medium text-radar-accent align-middle"
             style="background:#12291D;border:1px solid #1E4231;">Public</span>
     </h2>
-    {% if profile_url %}
+    {% if public_handle %}
       <p class="text-sm text-radar-muted mt-1 mb-3">Anyone with this link can open your profile.</p>
       <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
         <input id="profile-share-url" readonly aria-label="Your profile link"
-               value="{{ profile_url }}"
+               value="{{ profile_url or ('/people/' ~ public_handle) }}"
                class="w-full flex-1 rounded-lg border border-radar-border bg-radar-bg px-3 py-2 text-xs text-radar-text font-mono"
                style="min-width:220px;background-color:#0A0F0D;color:#9DB3AA;" />
         <button type="button" data-copy-target="profile-share-url"
@@ -180,6 +180,7 @@
     {% endif %}
   </section>
 {# rd-profile-sections:end #}
+
 
 
 

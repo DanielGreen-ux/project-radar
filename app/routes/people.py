@@ -293,14 +293,6 @@ def _as_utc(value):
     return value
 
 
-def _can_change_handle(user, now) -> bool:
-    """Handles are stable for other people's shared links."""
-    changed = _as_utc(getattr(user, "handle_set_at", None))
-    if not changed:
-        return True
-    return (_as_utc(now) - changed) >= HANDLE_CHANGE_COOLDOWN
-
-
 @router.get("/people/me/edit", response_class=HTMLResponse)
 async def edit_profile_page(
     request: Request,
@@ -354,18 +346,20 @@ async def edit_profile_submit(
     if problem:
         return bounce(problem)
 
-    if raw_handle != (user.handle or ""):
-        if not _can_change_handle(user, datetime.now(timezone.utc)):
-            return bounce(
-                "Your handle was changed recently. It can change again 30 days "
-                "after the last change, because other people may have shared it."
-            )
+    # Same rule as /account/profile, from app/services/handle_rules.py. An empty
+    # field leaves the handle alone; it does not delete it. This route used to
+    # write user.handle unconditionally, which is how a handle vanished after a
+    # save and left its owner staring at a 404.
+    from app.services.handle_rules import desired_handle, handle_is_taken
+
+    want_handle = desired_handle(raw_handle, user.handle)
+    if want_handle != (user.handle or ""):
+        problem = _handle_problem(want_handle)
+        if problem:
+            return bounce(problem)
         # Uniqueness, case-insensitively. The database index is the real guard;
         # this turns a 500 into a sentence.
-        taken = await session.execute(
-            select(User.id).where(func.lower(User.handle) == raw_handle)
-        )
-        if taken.scalars().first():
+        if await handle_is_taken(session, User, want_handle, getattr(user, "id", None)):
             return bounce("That handle is taken. Choose another.")
 
     try:
@@ -379,9 +373,8 @@ async def edit_profile_submit(
         if link_problem:
             return bounce(link_problem)
 
-    if raw_handle != (user.handle or ""):
-        user.handle_set_at = datetime.now(timezone.utc)
-    user.handle = raw_handle
+    # No stamp, and no write when the field was left empty.
+    user.handle = want_handle
     user.bio = bio or None
     user.external_links = links or None
     user.updated_at = datetime.now(timezone.utc)
@@ -389,7 +382,7 @@ async def edit_profile_submit(
     await session.commit()
     await session.refresh(user)
 
-    return RedirectResponse(f"/people/{user.handle}", status_code=303)
+    return RedirectResponse("/account/profile", status_code=303)
 
 
 # ---------------------------------------------------------------------------

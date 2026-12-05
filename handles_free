@@ -1,0 +1,479 @@
+#!/usr/bin/env python3
+"""handles_free: no lock, one save path, nothing clears a handle.
+
+    .venv312\\Scripts\\python.exe handles_free --check
+    .venv312\\Scripts\\python.exe handles_free
+
+WHY THE HANDLE KEEPS GOING AWAY - the actual cause
+
+    There are TWO forms in this app that write a handle:
+
+        /account/profile        -> app/routes/accounts.py  update_public_details
+        /people/me/edit         -> app/routes/people.py    edit_profile_submit
+
+    6.10 taught the first one not to clear a handle with an empty field. The
+    second one still does it unconditionally:
+
+        if raw_handle != (user.handle or ""):
+            user.handle_set_at = datetime.now(timezone.utc)
+        user.handle = raw_handle          <-- empty field writes NULL
+
+    That route is reachable, it posts, and it redirects to /people/<handle>
+    afterwards - which is where "it goes off" and the 404 meet. The lock was a
+    second, smaller cause: 30 days, stamped on any change, so a save that
+    changed nothing could still start one.
+
+    Nothing is locked after this build, and neither form can wipe a handle.
+
+WHAT THIS CHANGES
+
+    1  THE LOCK IS GONE. Not shortened, not configurable - gone. The 30-day
+       rule came from a design note about shared links; it is being removed at
+       your instruction now that the site is live. The column stays in the
+       database (dropping it is a migration, and this build has none); nothing
+       reads it and nothing writes it. Accounts already locked are free the
+       moment this runs.
+
+    2  ONE RULE FOR A HANDLE, IN BOTH PLACES. Written once in
+       app/services/handle_rules.py and used by both handlers:
+
+           empty      -> leave the handle exactly as it is
+           unchanged  -> leave it, and stamp nothing
+           changed    -> validate, check it is not taken, save it
+           removed    -> only through a separate, explicit act, never a blank box
+
+       /people/me/edit keeps working; it just stops being able to delete a
+       handle by leaving a field empty.
+
+    3  EVERY SAVE STAMP IS GONE. handle_set_at is no longer written, so no new
+       row can be born locked.
+
+WHAT THIS DOES NOT DO
+    No migration. The database keeps its columns; they are simply no longer
+    used. Safe to run twice. If it stops, nothing was written.
+
+WHAT IT CANNOT FIX
+    The live 404 and the live copy button. Both are already fixed on disk and
+    are waiting for a push - the deployed build is from before the people
+    router was mounted. A patch cannot change what Railway is running.
+"""
+from __future__ import annotations
+
+import argparse
+import ast
+import pathlib
+import re
+import subprocess
+import sys
+
+ROUTES = "app/routes/accounts.py"
+PEOPLE = "app/routes/people.py"
+SERVICE = "app/services/handle_rules.py"
+
+BUILD = "1.0"
+
+STAGED: dict[str, str] = {}
+ORIGINAL: dict[str, str] = {}
+
+
+def read(repo, rel):
+    return STAGED.get(rel, (repo / rel).read_bytes().decode("utf-8"))
+
+
+def eol_of(text):
+    return "\r\n" if "\r\n" in text else "\n"
+
+
+def write(repo, rel, text):
+    """Stage an edit. A file that does not exist yet is recorded as absent, so a
+    rollback can delete it rather than restore something that was never there."""
+    if rel not in ORIGINAL:
+        path = repo / rel
+        ORIGINAL[rel] = path.read_bytes().decode("utf-8") if path.exists() else None
+    STAGED[rel] = text
+
+
+def flush(repo):
+    for rel, text in STAGED.items():
+        (repo / rel).write_bytes(text.encode("utf-8"))
+
+
+def rollback(repo):
+    for rel, text in ORIGINAL.items():
+        if text is None:
+            path = repo / rel
+            if path.exists():
+                path.unlink()
+        else:
+            (repo / rel).write_bytes(text.encode("utf-8"))
+
+
+# ================================================================== 1. the rule
+RULE_SRC = '''"""One rule for a handle, in one place.
+
+Both forms in this app wrote a handle and they did not agree. /account/profile
+was taught not to clear one with an empty field; /people/me/edit still did,
+unconditionally. A handle that disappears after a save is not a session problem
+and never was.
+
+    empty      -> the handle is left exactly as it is
+    unchanged  -> left alone, and nothing is stamped
+    changed    -> validated, checked for uniqueness, saved
+    removed    -> only by an explicit act, never by a blank text box
+
+There is no cooldown. It was a design note about shared links; it is removed at
+the owner's instruction now that the site is live, and handle_set_at is no
+longer written by anything.
+"""
+from __future__ import annotations
+
+from sqlalchemy import func, select
+
+HANDLE_RE = r"^[a-z0-9_-]{3,30}$"
+
+
+def desired_handle(submitted, current) -> str:
+    """The handle this save wants, in the form the column stores.
+
+    An empty submission means "leave it", never "remove it". That single
+    sentence is the whole reason the handle used to vanish.
+    """
+    value = (submitted or "").strip().lower()
+    return value or (current or "")
+
+
+async def handle_is_taken(session, model, value: str, my_id=None) -> bool:
+    """Somebody else already holds this handle, case-insensitively."""
+    query = select(model.id).where(func.lower(model.handle) == value)
+    if my_id is not None:
+        query = query.where(model.id != my_id)
+    return (await session.execute(query)).scalars().first() is not None
+
+
+def handle_is_a_change(submitted, current) -> bool:
+    """True only when the stored value would actually move."""
+    return bool((submitted or "").strip().lower()) and \\
+        (submitted or "").strip().lower() != (current or "")
+'''
+
+
+def write_service(repo) -> bool:
+    path = repo / SERVICE
+    if path.exists() and "desired_handle" in path.read_text(encoding="utf-8"):
+        print(f"    {SERVICE} already present")
+        return True
+    if not (repo / "app/services").is_dir():
+        print("  STOPPING: app/services is not a directory here. Nothing written.")
+        return False
+    write(repo, SERVICE, RULE_SRC)
+    print(f"    {SERVICE} written - one rule, used by both forms")
+    return True
+
+
+# ============================================== 2. the lock is gone, everywhere
+LOCK_OLD = '''    if raw_handle != current_handle:
+        if raw_handle and _profile_handle_locked_until(user):
+            return bounce(
+                "Your handle was changed recently. It can change again 30 days "
+                "after the last change, because other people may have shared it."
+            )
+        if raw_handle:'''
+
+LOCK_NEW = '''    if raw_handle != current_handle:
+        if raw_handle:'''
+
+
+def drop_dead_helper(src: str, name: str, eol: str) -> str:
+    """Remove a module-level helper nothing calls any more.
+
+    The cooldown lived in two functions. Once their call sites are gone the
+    functions are dead, and leaving them behind is how the next reader concludes
+    the rule still exists. Removal is guarded: if the name appears anywhere
+    outside its own definition after the block is cut, nothing is removed.
+    """
+    marker = f"def {name}("
+    at = src.find(marker)
+    if at < 0:
+        return src
+    # Walk back to the start of the line, and forward to the next top-level
+    # definition or decorator.
+    start = src.rfind("\n", 0, at) + 1
+    candidates = []
+    for anchor in ("\ndef ", "\n@", f"{eol}def ", f"{eol}@"):
+        found = src.find(anchor.replace("\n", "\n", 1), at + len(marker))
+        if found > 0:
+            candidates.append(found + 1 if anchor.startswith("\n") else found)
+    end = min(candidates) if candidates else len(src)
+    cut = src[:start] + src[end:]
+    if name in cut:
+        return src                      # still referenced: leave it alone
+    return cut
+
+
+def remove_lock_accounts(repo) -> bool:
+    src = read(repo, ROUTES)
+    eol = eol_of(src)
+    if "_profile_handle_locked_until(user):" not in src:
+        print("    accounts.py no cooldown check remains")
+    else:
+        if LOCK_OLD.replace("\n", eol) not in src:
+            print("  STOPPING: accounts.py has a cooldown check in a shape this")
+            print("  patch does not recognise. Nothing written. Send me the block.")
+            return False
+        src = src.replace(LOCK_OLD.replace("\n", eol), LOCK_NEW.replace("\n", eol), 1)
+        print("    accounts.py cooldown check removed")
+
+    # Nothing stamps a change any more.
+    before = src.count("user.handle_set_at =")
+    src = re.sub(r"[ \t]*user\.handle_set_at = datetime\.now\(timezone\.utc\)\r?\n", "", src)
+    # Removing that line can leave a comment describing a cooldown that no
+    # longer exists above an empty block, and an if with nothing inside it does
+    # not parse. Both of these exist only to explain the deleted rule.
+    src = src.replace(
+        "            # The cooldown exists to stop churn on a handle people may already\r\n"
+        "            # have shared. It starts when an EXISTING handle is replaced, never\r\n"
+        "            # when a new account chooses its first one.\r\n"
+        "            if current_handle:\r\n", "")
+    src = src.replace(
+        "            # The cooldown exists to stop churn on a handle people may already\n"
+        "            # have shared. It starts when an EXISTING handle is replaced, never\n"
+        "            # when a new account chooses its first one.\n"
+        "            if current_handle:\n", "")
+    if before:
+        print(f"    accounts.py {before} stamp(s) removed - nothing can be born locked")
+
+    # The lock existed to explain itself on the page; that copy has to go too.
+    if "_profile_handle_locked_until" in src:
+        src = src.replace("locked_until = _profile_handle_locked_until(user)",
+                          "locked_until = None")
+        print("    accounts.py the page no longer asks whether a handle is locked")
+        trimmed = drop_dead_helper(src, "_profile_handle_locked_until", eol)
+        if trimmed != src:
+            src = trimmed
+            print("    accounts.py the dead cooldown helper is gone")
+
+    write(repo, ROUTES, src)
+    return True
+
+
+def remove_lock_people(repo) -> bool:
+    src = read(repo, PEOPLE)
+    eol = eol_of(src)
+
+    old = '''    if raw_handle != (user.handle or ""):
+        if not _can_change_handle(user, datetime.now(timezone.utc)):
+            return bounce(
+                "Your handle was changed recently. It can change again 30 days "
+                "after the last change, because other people may have shared it."
+            )
+        # Uniqueness, case-insensitively. The database index is the real guard;
+        # this turns a 500 into a sentence.
+        taken = await session.execute(
+            select(User.id).where(func.lower(User.handle) == raw_handle)
+        )
+        if taken.scalars().first():
+            return bounce("That handle is taken. Choose another.")
+'''
+    new = '''    # Same rule as /account/profile, from app/services/handle_rules.py. An empty
+    # field leaves the handle alone; it does not delete it. This route used to
+    # write user.handle unconditionally, which is how a handle vanished after a
+    # save and left its owner staring at a 404.
+    from app.services.handle_rules import desired_handle, handle_is_taken
+
+    want_handle = desired_handle(raw_handle, user.handle)
+    if want_handle != (user.handle or ""):
+        problem = _handle_problem(want_handle)
+        if problem:
+            return bounce(problem)
+        # Uniqueness, case-insensitively. The database index is the real guard;
+        # this turns a 500 into a sentence.
+        if await handle_is_taken(session, User, want_handle, getattr(user, "id", None)):
+            return bounce("That handle is taken. Choose another.")
+'''
+    if old.replace("\n", eol) not in src:
+        print("  STOPPING: /people/me/edit is not in the shape this patch")
+        print("  recognises. Nothing written. Send me that handler.")
+        return False
+    src = src.replace(old.replace("\n", eol), new.replace("\n", eol), 1)
+
+    write_old = '''    if raw_handle != (user.handle or ""):
+        user.handle_set_at = datetime.now(timezone.utc)
+    user.handle = raw_handle
+    user.bio = bio or None'''
+    write_new = '''    # No stamp, and no write when the field was left empty.
+    user.handle = want_handle
+    user.bio = bio or None'''
+    if write_old.replace("\n", eol) not in src:
+        print("  STOPPING: the save block of /people/me/edit is not in the shape")
+        print("  this patch recognises. Nothing written.")
+        return False
+    src = src.replace(write_old.replace("\n", eol), write_new.replace("\n", eol), 1)
+    print("    people.py   /people/me/edit can no longer clear a handle")
+
+    # The redirect must not build a URL from a handle that could be empty.
+    src = src.replace('return RedirectResponse(f"/people/{user.handle}", status_code=303)',
+                      'return RedirectResponse("/account/profile", status_code=303)')
+    print("    people.py   saves land on the profile page, not on a possibly empty URL")
+    trimmed = drop_dead_helper(src, "_can_change_handle", eol)
+    if trimmed != src:
+        src = trimmed
+        print("    people.py   the dead cooldown helper is gone")
+
+    write(repo, PEOPLE, src)
+    return True
+
+
+# ------------------------------------------------------------- the main flow
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--repo", default=".")
+    ap.add_argument("--check", action="store_true")
+    args = ap.parse_args()
+    repo = pathlib.Path(args.repo).resolve()
+
+    print("  handles_free - no lock, one rule, nothing clears a handle.")
+    print(f"  build: {BUILD}. If you do not see this build line you are running an")
+    print("  older file.\n")
+
+    for rel in (ROUTES, PEOPLE):
+        if not (repo / rel).exists():
+            print(f"STOPPING: missing {rel}")
+            return 1
+        try:
+            ast.parse(read(repo, rel))
+        except SyntaxError as exc:
+            print(f"STOPPING: {rel} does not parse before the patch.")
+            print(f"  line {exc.lineno}: {exc.text.strip() if exc.text else ''}")
+            return 1
+
+    src_accounts = read(repo, ROUTES)
+    src_people = read(repo, PEOPLE)
+    print("  what is there now:")
+    print(f"    accounts.py cooldown check : "
+          f"{'present' if '_profile_handle_locked_until(user):' in src_accounts else 'gone'}")
+    print(f"    people.py   unconditional write : "
+          f"{'present' if 'user.handle = raw_handle' in src_people else 'gone'}")
+    print("\n  will edit:   app/services/handle_rules.py   NEW, the one rule")
+    print("               app/routes/accounts.py          cooldown + stamps removed")
+    print("               app/routes/people.py            same rule, no clearing")
+    print("\n  No migration. The handle_set_at column stays and is simply unused.")
+
+    if args.check:
+        print("\n  --check: nothing was written.")
+        return 0
+
+    for step in (write_service, remove_lock_accounts, remove_lock_people):
+        if not step(repo):
+            print("\n  Nothing was written: the edits were held in memory and have")
+            print("  been discarded.")
+            return 1
+
+    flush(repo)
+    print("\n  wrote the changes. Verifying:")
+    r = subprocess.run([sys.executable, "-c", VERIFY], cwd=repo,
+                       capture_output=True, text=True)
+    print(r.stdout or "")
+    if r.returncode != 0:
+        if r.stderr.strip():
+            print(r.stderr.strip()[-2000:])
+        rollback(repo)
+        print("\nSTOPPING: checks failed, so the files were put back exactly as they")
+        print("  were. Send me the block above.")
+        return 1
+
+    print("  DONE. Restart the app. Then:")
+    print("      save the profile with the handle box empty  ->  the handle stays")
+    print("      save it with a new handle                   ->  it changes, once,")
+    print("                                                     and stays changed")
+    print("  Nothing in the app locks a handle any more.")
+    return 0
+
+
+VERIFY = r'''
+import ast, pathlib
+
+fails, total = [], [0]
+
+
+def want(label, cond, detail=""):
+    total[0] += 1
+    print(("  PASS  " if cond else "  FAIL  ") + label + ("" if cond else "  <- " + str(detail)))
+    if not cond:
+        fails.append(label)
+
+
+accounts = pathlib.Path("app/routes/accounts.py").read_text(encoding="utf-8")
+people = pathlib.Path("app/routes/people.py").read_text(encoding="utf-8")
+service = pathlib.Path("app/services/handle_rules.py").read_text(encoding="utf-8")
+
+# ------------------------------------------------------------------ the lock
+want("accounts.py no longer refuses a change on a cooldown",
+     'It can change again 30 days' not in accounts)
+want("accounts.py no longer stamps a change", "user.handle_set_at =" not in accounts)
+want("people.py no longer refuses a change on a cooldown",
+     'It can change again 30 days' not in people)
+want("people.py no longer stamps a change", "user.handle_set_at =" not in people)
+want("the cooldown helper is gone from people.py", "_can_change_handle" not in people)
+want("the cooldown helper is gone from accounts.py",
+     "_profile_handle_locked_until" not in accounts)
+
+# ------------------------------------------------------- nothing clears a handle
+want("people.py does not write the raw field straight to the column",
+     "user.handle = raw_handle" not in people)
+want("people.py uses the shared rule", "desired_handle(raw_handle, user.handle)" in people)
+want("accounts.py still refuses to clear on an empty field",
+     "if submitted_handle:" in accounts)
+
+# ------------------------------------------------------------- the shared rule
+want("the rule treats an empty submission as 'leave it'",
+     "return value or (current or \"\")" in service)
+want("the rule lowercases", ".strip().lower()" in service)
+want("the rule checks uniqueness case-insensitively", "func.lower(model.handle)" in service)
+
+# --------------------------------------------------------------- parse/render
+for rel, text in (("app/routes/accounts.py", accounts),
+                  ("app/routes/people.py", people),
+                  ("app/services/handle_rules.py", service)):
+    try:
+        ast.parse(text)
+        ok, err = True, ""
+    except SyntaxError as exc:
+        ok, err = False, str(exc)
+    want(f"{rel} parses", ok, err)
+
+# The rule itself, executed.
+import sys
+sys.path.insert(0, ".")
+sys.path.insert(0, "app/services")
+try:
+    from app.services.handle_rules import desired_handle, handle_is_a_change
+    want("empty submission keeps the handle",
+         desired_handle("", "danielgreen-ux") == "danielgreen-ux")
+    want("whitespace-only keeps the handle",
+         desired_handle("   ", "danielgreen-ux") == "danielgreen-ux")
+    want("None keeps the handle", desired_handle(None, "danielgreen-ux") == "danielgreen-ux")
+    want("a new value is taken, lowercased",
+         desired_handle("  DanielNew  ", "danielgreen-ux") == "danielnew")
+    want("an unchanged value is not a change",
+         handle_is_a_change("danielgreen-ux", "danielgreen-ux") is False)
+    want("same value in other case is not a change",
+         handle_is_a_change("DanielGreen-UX", "danielgreen-ux") is False)
+    want("a different value is a change",
+         handle_is_a_change("other", "danielgreen-ux") is True)
+    want("an empty value is never a change",
+         handle_is_a_change("", "danielgreen-ux") is False)
+except Exception as exc:                                       # noqa: BLE001
+    want("the shared rule imports and behaves", False, repr(exc))
+
+print()
+if fails:
+    print("FAILED:")
+    for name in fails:
+        print("  -", name)
+    print(f"{total[0] - len(fails)}/{total[0]}")
+    raise SystemExit(1)
+print(f"{total[0]}/{total[0]}")
+'''
+
+if __name__ == "__main__":
+    raise SystemExit(main())

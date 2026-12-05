@@ -941,16 +941,6 @@ def format_day(value) -> str:
     return f"{int(value.strftime('%d'))} {value.strftime('%B %Y')}"
 
 
-def _profile_handle_locked_until(user):
-    """When the handle may next change, or None if it may change now."""
-    changed = _profile_as_utc(getattr(user, "handle_set_at", None))
-    if not changed:
-        return None
-    unlock = changed + PROFILE_HANDLE_COOLDOWN
-    if _profile_as_utc(datetime.now(timezone.utc)) >= unlock:
-        return None
-    return unlock
-
 
 def _page_context(user, request=None) -> dict:
     """Extra values the profile page needs, for a call site to merge in.
@@ -1061,7 +1051,7 @@ def _handle_share_link(user, request=None) -> dict:
 def _profile_public_context(user, request=None) -> dict:
     """What the page needs to render the public-details sections."""
     links = _split_profile_links(getattr(user, "external_links", None))
-    locked_until = _profile_handle_locked_until(user)
+    locked_until = None
     handle = getattr(user, "handle", None)
     return {
         "public_links": links,
@@ -1133,11 +1123,6 @@ async def update_public_details(request: Request,
             return bounce(problem)
 
     if raw_handle != current_handle:
-        if raw_handle and _profile_handle_locked_until(user):
-            return bounce(
-                "Your handle was changed recently. It can change again 30 days "
-                "after the last change, because other people may have shared it."
-            )
         if raw_handle:
             taken = await session.execute(
                 select(User.id).where(func.lower(User.handle) == raw_handle)
@@ -1164,11 +1149,6 @@ async def update_public_details(request: Request,
     submitted_handle = (raw_handle or "").strip().lower()
     if submitted_handle:
         if submitted_handle != current_handle:
-            # The cooldown exists to stop churn on a handle people may already
-            # have shared. It starts when an EXISTING handle is replaced, never
-            # when a new account chooses its first one.
-            if current_handle:
-                user.handle_set_at = datetime.now(timezone.utc)
             user.handle = submitted_handle
     # No else: an empty field leaves the current handle alone.
 

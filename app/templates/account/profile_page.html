@@ -282,13 +282,22 @@
            it, and the copy button has one absolute string to copy. #}
         <a id="profile-share-url" href="{{ _share_link }}"
            aria-label="Your profile link"
-           class="w-full flex-1 rounded-lg border border-radar-border bg-radar-bg px-3 py-2 text-xs font-mono truncate"
-           style="min-width:220px;background-color:#0A0F0D;color:#9DB3AA;display:block;text-decoration:none;">{{ _share_link }}</a>
+           class="text-xs font-mono"
+           style="flex:1 1 180px;min-width:0;max-width:100%;padding:10px 12px;
+                  border-radius:8px;border:1px solid #1C2B26;
+                  background-color:#0A0F0D;color:#9DB3AA;
+                  display:block;text-decoration:none;
+                  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+                  line-height:1.4;">{{ _share_link }}</a>
         {# "Copy link" is the word the approved mockup uses. #}
         <button type="button" id="profile-copy-button" data-copy-source="profile-share-url"
                 data-label="Copy link"
-                class="inline-flex items-center justify-center rounded-md border border-radar-border px-4 text-xs text-radar-muted"
-                style="min-height:44px;">
+                class="text-xs"
+                style="flex:0 0 auto;min-height:44px;padding:0 18px;border-radius:8px;
+                       border:1px solid #2A3B34;background:#16241F;color:#C8D8D1;
+                       font-size:13px;font-weight:600;line-height:1;
+                       cursor:pointer;white-space:nowrap;
+                       display:inline-flex;align-items:center;justify-content:center;">
           Copy link
         </button>
       </div>
@@ -297,8 +306,7 @@
          printing None, which is what this row used to do. #}
       <p class="text-sm text-radar-muted mt-1 mb-3">Anyone with this link can open your profile.</p>
       <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
-        <span class="w-full flex-1 rounded-lg border border-radar-border bg-radar-bg px-3 py-2 text-xs font-mono truncate"
-              style="min-width:220px;background-color:#0A0F0D;color:#9DB3AA;display:block;">/people/{{ public_handle }}</span>
+        <span class="text-xs font-mono" style="flex:1 1 180px;min-width:0;padding:10px 12px;border-radius:8px;border:1px solid #1C2B26;background-color:#0A0F0D;color:#9DB3AA;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">/people/{{ public_handle }}</span>
       </div>
       <p class="text-xs text-radar-muted mt-2">
         The site address is not set on this deployment, so only the path is known.

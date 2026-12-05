@@ -1,0 +1,447 @@
+#!/usr/bin/env python3
+"""Profile slice 5f: the address, on every render path.
+
+    .venv312\\Scripts\\python.exe profile_v6_13 --check
+    .venv312\\Scripts\\python.exe profile_v6_13
+
+WHAT THE SCREENSHOT SHOWED
+
+    Share your profile
+        /people/danielgreen-ux
+        The site address is not set on this deployment, so only the path is known.
+
+    That note only exists in build 6.12's template, so the template was new. But
+    the row took its "no address" branch, which 6.12 only takes when share_url
+    is not a value - and on that render path the route always passes one. So the
+    page was new and the process rendering it was not: a template and a route
+    from two different builds, which is what a not-yet-restarted process or a
+    push that skipped a file looks like.
+
+    I could have asked you to restart and left it there. That would have hidden
+    a real fault: the page's correctness depended on the route and the template
+    being deployed together. One of them being stale should never turn a link
+    into a path.
+
+TWO FIXES, AND THEY ARE INDEPENDENT
+
+    1  THE PAGE CAN BUILD THE ROW BY ITSELF.
+       The share row now resolves the address in the template as well:
+       share_url if it was passed, otherwise base_url plus /people/<handle>,
+       otherwise request.base_url. Only when all three are absent does it say
+       anything about a missing address. A stale route can no longer produce a
+       path where an address belongs.
+
+    2  THE ADDRESS IS CORRECT BEHIND A PROXY.
+       The route used to go from PUBLIC_BASE_URL straight to request.base_url.
+       On Railway, TLS ends at the edge and the app is reached over plain http,
+       so request.base_url is http://<internal host>. The forwarded headers are
+       what the visitor actually typed. Order is now:
+
+           PUBLIC_BASE_URL  ->  X-Forwarded-Proto + X-Forwarded-Host  ->  base_url
+
+       PUBLIC_BASE_URL still wins, so nothing changes for a deployment that
+       sets it - and yours can stay unset rather than needing a variable.
+
+WHAT THIS EDITS
+    app/routes/accounts.py                    _public_origin, used by the share helper
+    app/templates/account/profile_page.html   the row resolves its own address
+
+WHAT IT DOES NOT DO
+    No migration, no database change, no new file. It runs on top of 6.12 and
+    is safe to run twice. If it stops, nothing was written.
+"""
+from __future__ import annotations
+
+import argparse
+import ast
+import pathlib
+import subprocess
+import sys
+
+TEMPLATE = "app/templates/account/profile_page.html"
+ROUTES = "app/routes/accounts.py"
+
+BUILD = "6.13"
+
+# Edits are staged in memory and written only after every step passes. A build
+# that wrote one file and then stopped left half a change behind once; this one
+# cannot, and puts the files back if verification fails.
+STAGED: dict[str, str] = {}
+ORIGINAL: dict[str, str] = {}
+
+
+def read(repo, rel):
+    if rel in STAGED:
+        return STAGED[rel]
+    return (repo / rel).read_bytes().decode("utf-8")
+
+
+def eol_of(text):
+    return "\r\n" if "\r\n" in text else "\n"
+
+
+def write(repo, rel, text):
+    if rel not in ORIGINAL:
+        ORIGINAL[rel] = (repo / rel).read_bytes().decode("utf-8")
+    STAGED[rel] = text
+
+
+def flush(repo):
+    for rel, text in STAGED.items():
+        (repo / rel).write_bytes(text.encode("utf-8"))
+
+
+def rollback(repo):
+    for rel, text in ORIGINAL.items():
+        (repo / rel).write_bytes(text.encode("utf-8"))
+
+
+# ==================================================== 1. the origin, in the route
+ORIGIN_FN = '''def _public_origin(request=None) -> str:
+    """The address this site is reached at, as a visitor would type it.
+
+    Three sources, in order, and the order matters:
+
+      1  PUBLIC_BASE_URL. The canonical domain, set deliberately. Wins always,
+         so a deployment that sets it is unaffected by anything below.
+      2  The forwarded headers. Railway ends TLS at its edge and proxies to the
+         app over plain http, so inside the process the request looks like
+         http://<internal host>. X-Forwarded-Proto and X-Forwarded-Host carry
+         what the visitor actually typed.
+      3  request.base_url. Correct in a local run, and the honest last resort.
+
+    An empty string means the request told us nothing at all, and the one caller
+    treats that as "cannot build an address" rather than pretending a path is
+    one. Only the host is ever read; no header is trusted for anything else.
+    """
+    base = _public_base_url()
+    if base:
+        return base
+
+    if request is None:
+        return ""
+
+    try:
+        proto = (request.headers.get("x-forwarded-proto") or "").split(",")[0].strip()
+        host = (request.headers.get("x-forwarded-host") or "").split(",")[0].strip()
+        if not host:
+            host = (request.headers.get("host") or "").split(",")[0].strip()
+        if not proto:
+            proto = getattr(request.url, "scheme", "") or "https"
+        if host:
+            return f"{proto}://{host}".rstrip("/")
+    except Exception:                                          # noqa: BLE001
+        pass
+
+    try:
+        return str(request.base_url).rstrip("/")
+    except Exception:                                          # noqa: BLE001
+        return ""
+
+
+'''
+
+BASE_OLD = '''    base = _public_base_url()
+    if not base and request is not None:
+        try:
+            base = str(request.base_url).rstrip("/")
+        except Exception:                                      # noqa: BLE001
+            base = ""
+    if not base:'''
+
+BASE_NEW = '''    base = _public_origin(request)
+    if not base:'''
+
+CONTEXT_OLD = '''        "max_bio": PROFILE_MAX_BIO,'''
+CONTEXT_NEW = '''        # The same origin the share link uses, so anything else on the page
+        # that needs an absolute address agrees with it.
+        "base_url": _public_origin(request),
+        "max_bio": PROFILE_MAX_BIO,'''
+
+
+def patch_origin(repo) -> bool:
+    src = read(repo, ROUTES)
+    eol = eol_of(src)
+
+    if "def _public_origin(" in src:
+        print("    accounts.py origin already resolved from setting, then headers")
+        return True
+
+    if "def _handle_share_link(" not in src:
+        print("  STOPPING: accounts.py has no _handle_share_link, so build 6.12")
+        print("  is not applied in this repo. Apply 6.12 first. Nothing written.")
+        return False
+
+    if BASE_OLD.replace("\n", eol) not in src:
+        print("  STOPPING: the share helper's base lookup is not the shape 6.12")
+        print("  left. Nothing written. Send me the _handle_share_link function.")
+        return False
+
+    src = src.replace(BASE_OLD.replace("\n", eol), BASE_NEW.replace("\n", eol), 1)
+    src = src.replace("def _handle_share_link(user, request=None) -> dict:",
+                      ORIGIN_FN.replace("\n", eol)
+                      + "def _handle_share_link(user, request=None) -> dict:", 1)
+
+    if '"base_url": _public_origin(request),' not in src:
+        if CONTEXT_OLD.replace("\n", eol) not in src:
+            print("  STOPPING: the profile context does not contain max_bio, so")
+            print("  this patch cannot tell where to add base_url. Nothing written.")
+            return False
+        src = src.replace(CONTEXT_OLD.replace("\n", eol), CONTEXT_NEW.replace("\n", eol), 1)
+
+    try:
+        ast.parse(src)
+    except SyntaxError as exc:
+        print(f"  STOPPING: accounts.py would not parse after the edit: {exc}")
+        return False
+
+    write(repo, ROUTES, src)
+    print("    accounts.py origin: setting, then forwarded headers, then the request")
+    return True
+
+
+# ================================================= 2. the row can stand alone
+ROW_OLD = '''    {% if share_url %}
+      <p class="text-sm text-radar-muted mt-1 mb-3">Anyone with this link can open your profile.</p>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">'''
+
+ROW_NEW = '''    {# The address is resolved here as well as in the route, on purpose. The
+       screenshot that prompted this build showed the "only a path is known"
+       branch with a handle set: the template was new and the process rendering
+       it was not, so share_url did not exist on that response. A page must not
+       depend on two halves of a deploy agreeing with each other.
+
+       share_url (the route) -> base_url + path -> request.base_url + path.
+       Only when all three are absent does the page say the address is unknown. #}
+    {%- set _share_path = '/people/' ~ (public_handle or '') -%}
+    {%- set _share_base = ((base_url or '') | string | trim).rstrip('/') -%}
+    {%- if not _share_base and request is defined -%}
+      {%- set _share_base = (request.base_url | string | trim).rstrip('/') -%}
+    {%- endif -%}
+    {# A base that is not an address is not a base. This is the difference
+       between saying "the address is not set" and printing a broken link. #}
+    {%- if _share_base[:4] != 'http' -%}{%- set _share_base = '' -%}{%- endif -%}
+    {%- set _share_link = share_url or ((_share_base ~ _share_path)
+                                        if (_share_base and public_handle) else None) -%}
+    {% if _share_link %}
+      <p class="text-sm text-radar-muted mt-1 mb-3">Anyone with this link can open your profile.</p>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">'''
+
+MARK = "{%- set _share_path"
+
+
+def patch_row(repo) -> bool:
+    html = read(repo, TEMPLATE)
+    eol = eol_of(html)
+
+    if MARK in html:
+        print("    profile_page.html share row already resolves its own address")
+        return True
+
+    if "data-share-url" not in html:
+        print("  STOPPING: the share row is not build 6.12's. Apply 6.12 first.")
+        print("  Nothing written.")
+        return False
+
+    if ROW_OLD.replace("\n", eol) not in html:
+        print("  STOPPING: the share row's opening branch is not the shape 6.12")
+        print("  left. Nothing written. Send me the Share your profile block.")
+        return False
+
+    html = html.replace(ROW_OLD.replace("\n", eol), ROW_NEW.replace("\n", eol), 1)
+    html = html.replace('href="{{ share_url }}" data-share-url="{{ share_url }}"',
+                        'href="{{ _share_link }}" data-share-url="{{ _share_link }}"')
+    html = html.replace('text-decoration:none;">{{ share_url }}</a>',
+                        'text-decoration:none;">{{ _share_link }}</a>')
+
+    if 'data-share-url="{{ share_url }}"' in html or "{{ share_url }}</a>" in html:
+        print("  STOPPING: a share_url reference survived the edit, so the row")
+        print("  could still print an empty address. Nothing written.")
+        return False
+
+    if html.count("<section") != (read_original(repo, TEMPLATE).count("<section")):
+        print("  STOPPING: the section count changed. Nothing written.")
+        return False
+
+    try:
+        import jinja2
+        jinja2.Environment(extensions=["jinja2.ext.i18n"]).parse(html)
+    except Exception as exc:                                   # noqa: BLE001
+        print(f"  STOPPING: the page would not compile as Jinja: {exc}")
+        print("  Nothing written.")
+        return False
+
+    write(repo, TEMPLATE, html)
+    print("    profile_page.html share row prints an absolute address by itself")
+    return True
+
+
+def read_original(repo, rel):
+    return ORIGINAL.get(rel) or (repo / rel).read_bytes().decode("utf-8")
+
+
+# ------------------------------------------------------------- the main flow
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--repo", default=".")
+    ap.add_argument("--check", action="store_true")
+    args = ap.parse_args()
+    repo = pathlib.Path(args.repo).resolve()
+
+    print("  profile_v6.13 - The address, on every render path.")
+    print(f"  build: {BUILD}. If you do not see this build line you are running an")
+    print("  older file.\n")
+
+    for rel in (TEMPLATE, ROUTES):
+        if not (repo / rel).exists():
+            print(f"STOPPING: missing {rel}")
+            return 1
+    try:
+        ast.parse(read(repo, ROUTES))
+    except SyntaxError as exc:
+        print(f"STOPPING: {ROUTES} does not parse on this machine.")
+        print(f"  line {exc.lineno}: {exc.text.strip() if exc.text else ''}")
+        print("  Nothing was written.")
+        return 1
+
+    print("  will edit:   app/routes/accounts.py                    _public_origin")
+    print("               app/templates/account/profile_page.html   row resolves itself")
+    print("\n  Runs on top of 6.12. No migration. No database change. Two files.")
+
+    if args.check:
+        print("\n  --check: nothing was written.")
+        return 0
+
+    for step in (patch_origin, patch_row):
+        if not step(repo):
+            print("\n  Nothing was written: the edits were held in memory and have")
+            print("  been discarded.")
+            return 1
+
+    flush(repo)
+    print("\n  wrote the changes. Verifying:")
+    r = subprocess.run([sys.executable, "-c", VERIFY], cwd=repo,
+                       capture_output=True, text=True)
+    print(r.stdout or "")
+    if r.returncode != 0:
+        if r.stderr.strip():
+            print(r.stderr.strip()[-2000:])
+        rollback(repo)
+        print("\nSTOPPING: checks failed, so the files were put back exactly as they")
+        print("  were. Send me the whole block above.")
+        return 1
+
+    print("  DONE. Restart the app - the Python changed, so a reload is not")
+    print("  enough - then open /account/profile signed in and check:")
+    print("      Share your profile shows https://www.radardiscover.online/people/<handle>")
+    print("      Copy link says Copied")
+    print("  Then restart once more and confirm it still does, now from the route.")
+    return 0
+
+
+VERIFY = r'''
+import pathlib
+
+fails, total = [], [0]
+
+
+def want(label, cond, detail=""):
+    total[0] += 1
+    print(("  PASS  " if cond else "  FAIL  ") + label + ("" if cond else "  <- " + str(detail)))
+    if not cond:
+        fails.append(label)
+
+
+page = pathlib.Path("app/templates/account/profile_page.html").read_text(encoding="utf-8")
+routes = pathlib.Path("app/routes/accounts.py").read_text(encoding="utf-8")
+
+# ------------------------------------------------------------------ the route
+want("one helper decides the origin", routes.count("def _public_origin(") == 1)
+want("PUBLIC_BASE_URL still wins",
+     routes.index("base = _public_base_url()") < routes.index("x-forwarded-proto"))
+
+want("the forwarded headers are read", "x-forwarded-proto" in routes and "x-forwarded-host" in routes)
+want("the request is the last resort", "return str(request.base_url).rstrip(\"/\")" in routes)
+want("the share helper uses it", "base = _public_origin(request)" in routes)
+want("the old setting-then-request jump is gone",
+     "base = _public_base_url()\n" not in routes.split("def _handle_share_link")[1][:400])
+want("the page context carries the same origin", '"base_url": _public_origin(request),' in routes)
+
+# --------------------------------------------------------------- the template
+want("the row resolves its own address", "{%- set _share_path" in page)
+want("it prefers the route's value", "share_url or ((_share_base ~ _share_path)" in page)
+want("it can fall back to the request", "request.base_url" in page)
+want("nothing prints share_url directly any more", "{{ share_url }}" not in page)
+want("the link and its copy source are the resolved value",
+     'href="{{ _share_link }}"' in page
+     and 'data-share-url="{{ _share_link }}"' in page
+     and ">{{ _share_link }}</a>" in page)
+want("the no-address branch is still honest",
+     "only the path is known" in page)
+
+# --------------------------------------------------------------- parse/render
+import ast
+try:
+    ast.parse(routes)
+    ok, err = True, ""
+except SyntaxError as exc:
+    ok, err = False, str(exc)
+want("accounts.py parses", ok, err)
+
+import jinja2
+try:
+    jinja2.Environment(extensions=["jinja2.ext.i18n"]).parse(page)
+    ok, err = True, ""
+except Exception as exc:
+    ok, err = False, str(exc)
+want("profile_page.html compiles as Jinja", ok, err)
+
+# The three render paths, by their logic rather than their markup.
+env = jinja2.Environment(extensions=["jinja2.ext.i18n"])
+tpl = env.from_string(
+    "{%- set _share_path = '/people/' ~ (public_handle or '') -%}"
+    "{%- set _share_base = ((base_url or '') | string | trim).rstrip('/') -%}"
+    "{%- if not _share_base and request is defined -%}"
+    "{%- set _share_base = (request.base_url | string | trim).rstrip('/') -%}"
+    "{%- endif -%}"
+    "{%- if _share_base[:4] != 'http' -%}{%- set _share_base = '' -%}{%- endif -%}"
+    "{%- set _share_link = share_url or ((_share_base ~ _share_path)"
+    " if (_share_base and public_handle) else None) -%}"
+    "{{ _share_link or 'NONE' }}")
+
+class R:
+    base_url = "https://www.radardiscover.online/"
+
+
+want("the route's value is used when present",
+     tpl.render(share_url="https://x.test/people/dg", base_url="https://y.test",
+                public_handle="dg", request=R()) == "https://x.test/people/dg")
+want("a stale route with no value still yields an address",
+     tpl.render(share_url=None, base_url="https://www.radardiscover.online",
+                public_handle="dg", request=R()) == "https://www.radardiscover.online/people/dg")
+want("an empty base_url falls through to the request",
+     tpl.render(share_url=None, base_url="", public_handle="dg", request=R())
+     == "https://www.radardiscover.online/people/dg")
+class _Bad:
+    base_url = object()
+
+
+want("a base that is not an address is not used as one",
+     tpl.render(share_url=None, base_url="not a url", public_handle="dg",
+                request=None) == "NONE")
+want("no handle still yields nothing, not a bare path",
+     tpl.render(share_url=None, base_url="https://y.test", public_handle=None,
+                request=R()) == "NONE")
+
+print()
+if fails:
+    print("FAILED:")
+    for name in fails:
+        print("  -", name)
+    print(f"{total[0] - len(fails)}/{total[0]}")
+    raise SystemExit(1)
+print(f"{total[0]}/{total[0]}")
+'''
+
+if __name__ == "__main__":
+    raise SystemExit(main())

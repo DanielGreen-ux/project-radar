@@ -981,6 +981,48 @@ def _public_base_url() -> str:
     return ""
 
 
+def _public_origin(request=None) -> str:
+    """The address this site is reached at, as a visitor would type it.
+
+    Three sources, in order, and the order matters:
+
+      1  PUBLIC_BASE_URL. The canonical domain, set deliberately. Wins always,
+         so a deployment that sets it is unaffected by anything below.
+      2  The forwarded headers. Railway ends TLS at its edge and proxies to the
+         app over plain http, so inside the process the request looks like
+         http://<internal host>. X-Forwarded-Proto and X-Forwarded-Host carry
+         what the visitor actually typed.
+      3  request.base_url. Correct in a local run, and the honest last resort.
+
+    An empty string means the request told us nothing at all, and the one caller
+    treats that as "cannot build an address" rather than pretending a path is
+    one. Only the host is ever read; no header is trusted for anything else.
+    """
+    base = _public_base_url()
+    if base:
+        return base
+
+    if request is None:
+        return ""
+
+    try:
+        proto = (request.headers.get("x-forwarded-proto") or "").split(",")[0].strip()
+        host = (request.headers.get("x-forwarded-host") or "").split(",")[0].strip()
+        if not host:
+            host = (request.headers.get("host") or "").split(",")[0].strip()
+        if not proto:
+            proto = getattr(request.url, "scheme", "") or "https"
+        if host:
+            return f"{proto}://{host}".rstrip("/")
+    except Exception:                                          # noqa: BLE001
+        pass
+
+    try:
+        return str(request.base_url).rstrip("/")
+    except Exception:                                          # noqa: BLE001
+        return ""
+
+
 def _handle_share_link(user, request=None) -> dict:
     """The public address for this account, built once.
 
@@ -1006,12 +1048,7 @@ def _handle_share_link(user, request=None) -> dict:
     if not handle:
         return {"share_handle": None, "share_url": None}
 
-    base = _public_base_url()
-    if not base and request is not None:
-        try:
-            base = str(request.base_url).rstrip("/")
-        except Exception:                                      # noqa: BLE001
-            base = ""
+    base = _public_origin(request)
     if not base:
         return {"share_handle": None, "share_url": None}
 
@@ -1034,6 +1071,9 @@ def _profile_public_context(user, request=None) -> dict:
         "handle_unlock_date": (format_day(locked_until) if locked_until else None),
         "handle_changed_date": (format_day(_profile_as_utc(user.handle_set_at))
                                 if getattr(user, "handle_set_at", None) else None),
+        # The same origin the share link uses, so anything else on the page
+        # that needs an absolute address agrees with it.
+        "base_url": _public_origin(request),
         "max_bio": PROFILE_MAX_BIO,
         "max_links": PROFILE_MAX_LINKS,
     }

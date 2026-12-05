@@ -255,15 +255,33 @@
       <span class="ml-2 rounded px-2 py-0.5 text-[11px] font-medium text-radar-accent align-middle"
             style="background:#12291D;border:1px solid #1E4231;">Public</span>
     </h2>
-    {% if share_url %}
+    {# The address is resolved here as well as in the route, on purpose. The
+       screenshot that prompted this build showed the "only a path is known"
+       branch with a handle set: the template was new and the process rendering
+       it was not, so share_url did not exist on that response. A page must not
+       depend on two halves of a deploy agreeing with each other.
+
+       share_url (the route) -> base_url + path -> request.base_url + path.
+       Only when all three are absent does the page say the address is unknown. #}
+    {%- set _share_path = '/people/' ~ (public_handle or '') -%}
+    {%- set _share_base = ((base_url or '') | string | trim).rstrip('/') -%}
+    {%- if not _share_base and request is defined -%}
+      {%- set _share_base = (request.base_url | string | trim).rstrip('/') -%}
+    {%- endif -%}
+    {# A base that is not an address is not a base. This is the difference
+       between saying "the address is not set" and printing a broken link. #}
+    {%- if _share_base[:4] != 'http' -%}{%- set _share_base = '' -%}{%- endif -%}
+    {%- set _share_link = share_url or ((_share_base ~ _share_path)
+                                        if (_share_base and public_handle) else None) -%}
+    {% if _share_link %}
       <p class="text-sm text-radar-muted mt-1 mb-3">Anyone with this link can open your profile.</p>
       <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
         {# The address is text AND href: a phone can read it, select it and open
            it, and the copy button has one absolute string to copy. #}
-        <a id="profile-share-url" href="{{ share_url }}" data-share-url="{{ share_url }}"
+        <a id="profile-share-url" href="{{ _share_link }}" data-share-url="{{ _share_link }}"
            aria-label="Your profile link"
            class="w-full flex-1 rounded-lg border border-radar-border bg-radar-bg px-3 py-2 text-xs font-mono truncate"
-           style="min-width:220px;background-color:#0A0F0D;color:#9DB3AA;display:block;text-decoration:none;">{{ share_url }}</a>
+           style="min-width:220px;background-color:#0A0F0D;color:#9DB3AA;display:block;text-decoration:none;">{{ _share_link }}</a>
         {# "Copy link" is the word the approved mockup uses. #}
         <button type="button" data-copy-target="profile-share-url" data-label="Copy link"
                 class="inline-flex items-center justify-center rounded-md border border-radar-border px-4 text-xs text-radar-muted"

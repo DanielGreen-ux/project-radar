@@ -422,6 +422,15 @@ async def toggle_notify(
 
     if watcher.id != target.id:
         from app.services.notification_alerts import toggle_alerts
-        await toggle_alerts(session, watcher.id, target.id)
+
+        try:
+            await toggle_alerts(session, watcher.id, target.id)
+        except Exception:
+            # A button must not turn a public profile into a 500. The session is
+            # rolled back so the failure leaves nothing half-written, the reason
+            # goes to the log, and the visitor lands back on the page with the
+            # button in the state the database actually holds.
+            await session.rollback()
+            logger.exception("Could not toggle notification alerts")
 
     return RedirectResponse(f"/people/{target.handle}", status_code=303)

@@ -1,0 +1,326 @@
+#!/usr/bin/env python3
+"""notify_fix: the Notify button 500s because created_at is bound as a naive timestamp.
+
+    .venv312\\Scripts\\python.exe notify_fix --check
+    .venv312\\Scripts\\python.exe notify_fix
+
+WHAT YOUR LOG SAYS, VERBATIM
+
+    INSERT INTO notification_alerts (watcher_id, publisher_id, created_at)
+    VALUES ($1::INTEGER, $2::INTEGER, $3::TIMESTAMP WITHOUT TIME ZONE)
+
+    asyncpg.exceptions.DataError: invalid input for query argument $3:
+        datetime.datetime(2026, 12, 5, 2, 43, 35, tzinfo=timezone.utc)
+        (can't subtract offset-naive and offset-aware datetimes)
+
+    The value is correct - it is UTC-aware. The TYPE the driver was told to bind
+    it as is wrong: TIMESTAMP WITHOUT TIME ZONE.
+
+WHY
+
+    app/models/notification_alert.py declared:
+
+        created_at: datetime
+
+    A bare annotation. What that maps to is decided by the installed SQLModel
+    version, and the version on the deployment maps it to a naive TIMESTAMP -
+    while the column in the database is timestamptz, which your own dbcheck5
+    output confirmed:
+
+        column created_at  timestamp with time zone  null=NO
+
+    So the insert asks the driver for a naive timestamp and then hands it an
+    aware datetime. asyncpg refuses, correctly.
+
+    The app's own models never rely on that default. discussion_post.py:
+
+        created_at: datetime = Field(default_factory=utcnow,
+                                     sa_column=Column(TZ_DATETIME, nullable=False))
+
+    TZ_DATETIME = DateTime(timezone=True). That is the pattern this table should
+    have used from the start.
+
+WHAT THIS DOES
+
+    1  DECLARES THE COLUMN EXPLICITLY, in the app's own style:
+
+           created_at: datetime = Field(default_factory=utcnow,
+                                        sa_column=Column(TZ_DATETIME, nullable=False))
+
+       Not a bare annotation, so no installed version can reinterpret it. The
+       check that runs afterwards asks the model, in YOUR environment, what type
+       its column compiles to, and fails unless it is a timezone-aware one.
+
+    2  GUARDS THE ROUTE. A public profile must not answer 500 because a button
+       failed. The handler now rolls the session back and redirects to the
+       profile, logging the reason. The button stays honest - it does not claim
+       to have subscribed when it did not.
+
+WHAT IT DOES NOT DO
+    No migration: the column is already timestamptz, and this only corrects what
+    the application tells the driver to bind. No table is touched.
+
+    It also does not fix copy or the vanishing share link - those are template
+    and route edits (profile_v6_17) that are still sitting on your disk, not on
+    the deployment. Your log actually proves this much: Notify traffic means the
+    people router IS live, so the 404 is gone and the public profile renders.
+"""
+from __future__ import annotations
+
+import argparse
+import ast
+import pathlib
+import re
+import subprocess
+import sys
+
+MODEL = "app/models/notification_alert.py"
+PEOPLE = "app/routes/people.py"
+
+BUILD = "1.0"
+
+STAGED: dict[str, str] = {}
+ORIGINAL: dict[str, str] = {}
+
+
+def read(repo, rel):
+    return STAGED.get(rel, (repo / rel).read_bytes().decode("utf-8"))
+
+
+def eol_of(text):
+    return "\r\n" if "\r\n" in text else "\n"
+
+
+def write(repo, rel, text):
+    if rel not in ORIGINAL:
+        path = repo / rel
+        ORIGINAL[rel] = path.read_bytes().decode("utf-8") if path.exists() else None
+    STAGED[rel] = text
+
+
+def flush(repo):
+    for rel, text in STAGED.items():
+        (repo / rel).write_bytes(text.encode("utf-8"))
+
+
+def rollback(repo):
+    for rel, text in ORIGINAL.items():
+        if text is None:
+            path = repo / rel
+            if path.exists():
+                path.unlink()
+        else:
+            (repo / rel).write_bytes(text.encode("utf-8"))
+
+
+MODEL_SRC = '''"""One row per "tell me when this person publishes".
+
+The timestamp is declared with an explicit timezone-aware column type rather
+than a bare annotation. A bare `created_at: datetime` is mapped by whichever
+SQLModel version is installed, and on the deployment that mapping was a naive
+TIMESTAMP - so asyncpg was told to bind an aware datetime as
+"TIMESTAMP WITHOUT TIME ZONE" and refused:
+
+    invalid input for query argument $3: datetime(...tzinfo=timezone.utc)
+    (can't subtract offset-naive and offset-aware datetimes)
+
+The database column is timestamptz. This says so, the same way
+app/models/discussion_post.py does.
+"""
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Optional
+
+from sqlmodel import Field, SQLModel, Column
+
+from app.models.types import TZ_DATETIME, utcnow
+
+
+class NotificationAlert(SQLModel, table=True):
+    __tablename__ = "notification_alerts"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    watcher_id: int = Field(foreign_key="users.id", index=True, nullable=False)
+    publisher_id: int = Field(foreign_key="users.id", index=True, nullable=False)
+    created_at: datetime = Field(
+        default_factory=utcnow,
+        sa_column=Column(TZ_DATETIME, nullable=False),
+    )
+'''
+
+
+def patch_model(repo) -> bool:
+    path = repo / MODEL
+    old = read(repo, MODEL) if path.exists() else ""
+    if "sa_column=Column(TZ_DATETIME" in old:
+        print("    notification_alert.py already declares a timezone-aware column")
+        return True
+    write(repo, MODEL, MODEL_SRC)
+    print("    notification_alert.py created_at is TIMESTAMP WITH TIME ZONE, explicitly")
+    return True
+
+
+# =========================================================== 2. never 500 again
+TOGGLE_OLD = '''    if watcher.id != target.id:
+        from app.services.notification_alerts import toggle_alerts
+        await toggle_alerts(session, watcher.id, target.id)
+
+    return RedirectResponse(f"/people/{target.handle}", status_code=303)'''
+
+TOGGLE_NEW = '''    if watcher.id != target.id:
+        from app.services.notification_alerts import toggle_alerts
+
+        try:
+            await toggle_alerts(session, watcher.id, target.id)
+        except Exception:
+            # A button must not turn a public profile into a 500. The session is
+            # rolled back so the failure leaves nothing half-written, the reason
+            # goes to the log, and the visitor lands back on the page with the
+            # button in the state the database actually holds.
+            await session.rollback()
+            logger.exception("Could not toggle notification alerts")
+
+    return RedirectResponse(f"/people/{target.handle}", status_code=303)'''
+
+
+def patch_route(repo) -> bool:
+    src = read(repo, PEOPLE)
+    eol = eol_of(src)
+    if "Could not toggle notification alerts" in src:
+        print("    people.py   a failed toggle redirects instead of raising")
+        return True
+    if TOGGLE_OLD.replace("\n", eol) not in src:
+        print("  STOPPING: the notify handler is not in the shape this patch")
+        print("  knows. Nothing written. Send me the toggle_notify function.")
+        return False
+    src = src.replace(TOGGLE_OLD.replace("\n", eol), TOGGLE_NEW.replace("\n", eol), 1)
+    if "logger = logging.getLogger" not in src:
+        print("  STOPPING: people.py has no logger, and this patch will not invent")
+        print("  one silently. Nothing written.")
+        return False
+    try:
+        ast.parse(src)
+    except SyntaxError as exc:
+        print(f"  STOPPING: people.py would not parse after the edit: {exc}")
+        return False
+    write(repo, PEOPLE, src)
+    print("    people.py   a failed toggle rolls back and redirects, no 500")
+    return True
+
+
+# ------------------------------------------------------------- the main flow
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--repo", default=".")
+    ap.add_argument("--check", action="store_true")
+    args = ap.parse_args()
+    repo = pathlib.Path(args.repo).resolve()
+
+    print("  notify_fix - the Notify button, and a naive timestamp.")
+    print(f"  build: {BUILD}. If you do not see this build line you are running an")
+    print("  older file.\n")
+
+    if not (repo / PEOPLE).exists():
+        print(f"STOPPING: missing {PEOPLE}")
+        return 1
+
+    model = repo / MODEL
+    if model.exists():
+        declared = model.read_text(encoding="utf-8")
+        bare = re.search(r"^\s*created_at: datetime\s*$", declared, re.MULTILINE)
+        print(f"  model today: created_at declared as "
+              f"{'a bare datetime (the fault)' if bare else 'an explicit column'}")
+    else:
+        print("  model today: missing - it will be created")
+
+    print("  will edit:   app/models/notification_alert.py   explicit timestamptz")
+    print("               app/routes/people.py                no 500 from a button")
+    print("\n  No migration. The column is already timestamptz.")
+
+    if args.check:
+        print("\n  --check: nothing was written.")
+        return 0
+
+    for step in (patch_model, patch_route):
+        if not step(repo):
+            print("\n  Nothing was written: the edits were held in memory and have")
+            print("  been discarded.")
+            return 1
+
+    flush(repo)
+    print("\n  wrote the changes. Verifying, in this environment:")
+    r = subprocess.run([sys.executable, "-c", VERIFY], cwd=repo,
+                       capture_output=True, text=True)
+    print(r.stdout or "")
+    if r.returncode != 0:
+        if r.stderr.strip():
+            print(r.stderr.strip()[-2000:])
+        rollback(repo)
+        print("\nSTOPPING: checks failed, so the files were put back exactly as they")
+        print("  were. Send me the block above.")
+        return 1
+
+    print("  DONE. Restart the app, open a profile, press Notify me.")
+    print("  It must come back as Alerts on, and the log must show no INSERT error.")
+    return 0
+
+
+VERIFY = r'''
+import ast, pathlib
+
+fails, total = [], [0]
+
+
+def want(label, cond, detail=""):
+    total[0] += 1
+    print(("  PASS  " if cond else "  FAIL  ") + label + ("" if cond else "  <- " + str(detail)))
+    if not cond:
+        fails.append(label)
+
+
+model_src = pathlib.Path("app/models/notification_alert.py").read_text(encoding="utf-8")
+people = pathlib.Path("app/routes/people.py").read_text(encoding="utf-8")
+
+want("the column is declared with an explicit type", "sa_column=Column(TZ_DATETIME" in model_src)
+want("no bare datetime annotation is left",
+     __import__("re").search(r"^\s*created_at: datetime\s*$", model_src, __import__("re").MULTILINE) is None)
+want("the row gets its time from one place", "default_factory=utcnow" in model_src)
+want("a failed toggle cannot become a 500",
+     "Could not toggle notification alerts" in people and "await session.rollback()" in people)
+
+for rel, text in (("app/models/notification_alert.py", model_src),):
+    try:
+        ast.parse(text)
+        ok, err = True, ""
+    except SyntaxError as exc:
+        ok, err = False, str(exc)
+    want(f"{rel} parses", ok, err)
+
+# The decisive check: ask the model itself, in THIS environment, what the driver
+# will be told to bind. This is the exact thing your log says was wrong.
+try:
+    from sqlalchemy.dialects import postgresql
+    from app.models.notification_alert import NotificationAlert
+
+    column = NotificationAlert.__table__.c.created_at
+    compiled = column.type.compile(dialect=postgresql.dialect())
+    want("the binder is told TIMESTAMP WITH TIME ZONE",
+         "WITH TIME ZONE" in compiled and "WITHOUT" not in compiled, compiled)
+    want("the model imports and the table is registered",
+         NotificationAlert.__tablename__ == "notification_alerts")
+except Exception as exc:                                       # noqa: BLE001
+    want("the model compiles to a timezone-aware type", False, repr(exc))
+
+print()
+if fails:
+    print("FAILED:")
+    for name in fails:
+        print("  -", name)
+    print(f"{total[0] - len(fails)}/{total[0]}")
+    raise SystemExit(1)
+print(f"{total[0]}/{total[0]}")
+'''
+
+if __name__ == "__main__":
+    raise SystemExit(main())

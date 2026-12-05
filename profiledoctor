@@ -1,0 +1,183 @@
+#!/usr/bin/env python3
+"""profiledoctor - why /people/<handle> answers 404.
+
+    .venv312\\Scripts\\python.exe profiledoctor
+
+READ ONLY. It creates nothing, alters nothing, writes nothing. It never prints
+the host, user, password or connection string.
+
+WHAT IT DOES, IN ORDER
+    1  which routes this application has, and whether anything is registered
+       under /people at all
+    2  whether the handle on your account is what the URL expects
+    3  the query the route runs, executed directly against your database
+    4  the real request, sent through the app in-process - the same code path a
+       browser would hit, without needing a running server or a network
+
+THE 404 THAT PROMPTED THIS
+    https://www.radardiscover.online/people/danielgreen-ux -> page not found,
+    while /account/profile renders and shows that same handle. One of these is
+    true and this prints which:
+
+        no /people/{handle} route registered      the router is not included
+        route present, no row matches the query    the handle or the match rule
+        query matches, request still 404s          something between the two
+        request returns 200 here                   the deployed build differs
+                                                   from this checkout
+"""
+from __future__ import annotations
+
+import argparse
+import asyncio
+import pathlib
+import sys
+
+BUILD = "1.0"
+
+
+def section(number: int, title: str) -> None:
+    print(f"\n  {number}  {title}")
+    print("  " + "-" * 66)
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--repo", default=".")
+    ap.add_argument("--handle", default="")
+    args = ap.parse_args()
+    repo = pathlib.Path(args.repo).resolve()
+    sys.path.insert(0, str(repo))
+
+    print(f"  profiledoctor  build {BUILD}")
+    print(f"  repo: {repo}")
+
+    # ---------------------------------------------------------------- 1 routes
+    section(1, "routes registered on this application")
+    try:
+        from app.main import app
+    except Exception as exc:                                    # noqa: BLE001
+        print(f"  STOPPING: could not import app.main: {type(exc).__name__}: {exc}")
+        print("  That is itself the answer - the app this checkout builds does")
+        print("  not start. Send me this line.")
+        return 1
+
+    people_paths = []
+    for route in getattr(app, "routes", []):
+        path = getattr(route, "path", "")
+        if "people" in path:
+            methods = ",".join(sorted(getattr(route, "methods", []) or []))
+            people_paths.append(path)
+            print(f"     {methods:12} {path}")
+    if not people_paths:
+        print("     NOTHING. No route mentions /people, so every profile URL is a")
+        print("     404 by definition. The people router is not included in this")
+        print("     build. Send me app/main.py.")
+    elif not any(p.startswith("/people/{") for p in people_paths):
+        print("     A /people path exists but none of the form /people/{handle}.")
+        print("     Send me the list above.")
+
+    # ---------------------------------------------------------------- 2 handle
+    section(2, "the handle on the account")
+    handle = args.handle.strip()
+    try:
+        from sqlalchemy import select
+        from app.database import async_session_factory
+        from app.models import User
+
+        async def look():
+            async with async_session_factory() as session:
+                if handle:
+                    rows = (await session.execute(
+                        select(User.handle, User.id).where(User.handle == handle))).all()
+                    return rows
+                rows = (await session.execute(
+                    select(User.handle, User.id)
+                    .where(User.handle.is_not(None))
+                    .order_by(User.id).limit(10))).all()
+                return rows
+
+        rows = asyncio.run(look())
+    except Exception as exc:                                    # noqa: BLE001
+        print(f"     could not read users: {type(exc).__name__}: {exc}")
+        print("     (this alone would make every profile 404)")
+        rows = []
+
+    if not rows:
+        print("     no handle matched. A handle stored with different case, or")
+        print("     with surrounding spaces, does not equal what the URL carries.")
+    for value, uid in rows:
+        print(f"     handle={value!r}  id={uid}  len={len(value) if value else 0}")
+        if value != (value or "").strip():
+            print("     ^ has surrounding whitespace: the URL can never match it")
+        if value != (value or "").lower():
+            print("     ^ has upper case: the route lowercases the URL, so this row")
+            print("       can only match if the query also lowercases the column")
+
+    # ---------------------------------------------------------------- 3 query
+    section(3, "the route's own query, run directly")
+    target = handle or (rows[0][0] if rows else "")
+    if not target:
+        print("     nothing to look up - pass --handle <the one in the URL>")
+    else:
+        try:
+            from app.models import User
+
+            async def query():
+                async with async_session_factory() as session:
+                    return (await session.execute(
+                        select(User).where(User.handle == target.strip().lower())
+                    )).scalars().first()
+
+            found = asyncio.run(query())
+            print(f"     looking for {target.strip().lower()!r}: "
+                  f"{'found' if found else 'NOT FOUND'}")
+            if not found:
+                async def exact():
+                    async with async_session_factory() as session:
+                        return (await session.execute(
+                            select(User.handle).where(User.handle == target)
+                        )).scalars().first()
+
+                exact_row = asyncio.run(exact())
+                if exact_row:
+                    print(f"     but {exact_row!r} exists without lowercasing, so the")
+                    print("     case of the stored value is what breaks the match.")
+        except Exception as exc:                                # noqa: BLE001
+            print(f"     the query failed: {type(exc).__name__}: {exc}")
+
+    # ------------------------------------------------------------- 4 the request
+    section(4, "the real request, through this application")
+    if not target:
+        print("     skipped: no handle to ask for")
+    else:
+        try:
+            from fastapi.testclient import TestClient
+
+            url = f"/people/{target.strip().lower()}"
+            client = TestClient(app, raise_server_exceptions=False)
+            response = client.get(url, follow_redirects=False)
+            print(f"     GET {url}  ->  HTTP {response.status_code}")
+            if response.status_code == 404:
+                print("     This build answers 404 for its own profile URL. The route")
+                print("     or the data is the fault; the page is not.")
+            elif response.status_code in (301, 302, 303, 307, 308):
+                print(f"     redirected to {response.headers.get('location')!r}")
+            elif response.status_code >= 500:
+                print("     server error. Send me the traceback from the console.")
+            else:
+                body = response.text
+                print(f"     rendered {len(body)} bytes; "
+                      f"Notify me present: {'Notify me' in body}")
+                print("     This checkout serves the page. If the deployed site says")
+                print("     page not found, the deployed build is not this checkout:")
+                print("     the push did not land, or the build failed and Railway is")
+                print("     still running the previous release.")
+        except Exception as exc:                                # noqa: BLE001
+            print(f"     the in-process request failed: {type(exc).__name__}: {exc}")
+
+    print("\n  Send me this whole block. It names the cause; it does not guess.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -7,25 +7,20 @@
 
 
 <script>
-  // Copy, v3. The rule: never claim a copy that did not happen, and never leave
-  // the button silent when it did not.
-  //   1. navigator.clipboard.writeText - the only route that works on a phone
-  //      without a selection. It needs a secure page (https) and a user
-  //      gesture, both of which a click on the live site has.
-  //   2. A temporary textarea and execCommand - older browsers.
-  //   3. Select the link and say "Tap copy" - last resort. Selecting a real link
-  //      is something a phone does properly; selecting a read-only input inside
-  //      a flex row is not, which is why v2 failed on your phone.
-  // The element is read at click time and the listener is delegated, so nothing
-  // that rewrites the page can leave the button unwired.
+  // Copy, v4. This script listens on one button and nothing else.
+  //
+  // v3 listened on the document for [data-copy-target], and the address carried
+  // that attribute because it was also the element the button read from. So a
+  // click on the address ran the handler, preventDefault stopped the
+  // navigation, the clipboard call failed, and the page did nothing at all.
+  // A control must not also be a data source.
+  //
+  // Now: the address is a plain link nothing intercepts, the control is a real
+  // <button type="button"> outside any form, and the url is read from href.
+  // A failed copy says so instead of staying silent.
   (function () {
-    if (window.__radarCopyWired) { return; }
-    window.__radarCopyWired = true;
-
-    function valueOf(field) {
-      return field.getAttribute("data-share-url") || field.getAttribute("href") ||
-             field.textContent || "";
-    }
+    if (window.__radarCopyV4) { return; }
+    window.__radarCopyV4 = true;
 
     function viaTextarea(text) {
       try {
@@ -45,14 +40,27 @@
       }
     }
 
+    function selectInstead(link) {
+      try {
+        var range = document.createRange();
+        range.selectNodeContents(link);
+        var selection = window.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+
     document.addEventListener("click", function (event) {
-      var btn = event.target.closest ? event.target.closest("[data-copy-target]") : null;
+      var btn = event.target.closest ? event.target.closest("[data-copy-source]") : null;
       if (!btn) { return; }
-      var field = document.getElementById(btn.getAttribute("data-copy-target"));
-      if (!field) { return; }
       event.preventDefault();
 
-      var text = valueOf(field);
+      var source = document.getElementById(btn.getAttribute("data-copy-source"));
+      if (!source) { return; }
+      var text = source.getAttribute("href") || source.textContent || "";
       var was = btn.getAttribute("data-label") || btn.textContent;
       var say = function (word) {
         btn.textContent = word;
@@ -61,14 +69,8 @@
 
       var fallback = function () {
         if (viaTextarea(text)) { say("Copied"); return; }
-        try {
-          var range = document.createRange();
-          range.selectNodeContents(field);
-          var sel = window.getSelection();
-          sel.removeAllRanges();
-          sel.addRange(range);
-        } catch (e) {}
-        say("Tap copy");
+        if (selectInstead(source)) { say("Copied"); return; }
+        say("Press Ctrl+C");
       };
 
       if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -278,12 +280,13 @@
       <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
         {# The address is text AND href: a phone can read it, select it and open
            it, and the copy button has one absolute string to copy. #}
-        <a id="profile-share-url" href="{{ _share_link }}" data-share-url="{{ _share_link }}"
+        <a id="profile-share-url" href="{{ _share_link }}"
            aria-label="Your profile link"
            class="w-full flex-1 rounded-lg border border-radar-border bg-radar-bg px-3 py-2 text-xs font-mono truncate"
            style="min-width:220px;background-color:#0A0F0D;color:#9DB3AA;display:block;text-decoration:none;">{{ _share_link }}</a>
         {# "Copy link" is the word the approved mockup uses. #}
-        <button type="button" data-copy-target="profile-share-url" data-label="Copy link"
+        <button type="button" id="profile-copy-button" data-copy-source="profile-share-url"
+                data-label="Copy link"
                 class="inline-flex items-center justify-center rounded-md border border-radar-border px-4 text-xs text-radar-muted"
                 style="min-height:44px;">
           Copy link

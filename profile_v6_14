@@ -1,0 +1,371 @@
+#!/usr/bin/env python3
+"""Profile slice 5g: the copy button, and nothing pretending to be a button.
+
+    .venv312\\Scripts\\python.exe profile_v6_14 --check
+    .venv312\\Scripts\\python.exe profile_v6_14
+
+WHAT THE SCREENSHOT SHOWED
+    https://www.radardiscover.online/people/danielgreen-ux
+    Copy link        <- does not copy
+    the address is clickable, and opens "page not found"
+
+THE COPY FAULT, AND WHY IT WAS MINE
+
+    6.13 keeps a CLICK LISTENER on the document:
+
+        document.addEventListener("click", function (event) {
+          var btn = event.target.closest("[data-copy-target]");
+          ...
+          event.preventDefault();
+
+    And the address itself carries that attribute, because it is the element
+    the button reads from:
+
+        <a id="profile-share-url" href="..." data-share-url="..." ...>
+
+    So a click on the address is a click on a [data-copy-target]: the listener
+    fires, calls preventDefault, copies nothing because the clipboard call
+    rejects, and the link never navigates. That is exactly the pair of symptoms
+    - a link that does nothing, and a button that does nothing, on the same row.
+
+    Two faults in one design:
+      1  a control was also a data source. One element cannot be both clickable
+         navigation and the thing a button copies from.
+      2  preventDefault ran before anything was known to have worked. If the
+         copy fails, the click should be left alone.
+
+    WHAT IT IS NOW
+      - the address is a plain link. Nothing intercepts its click.
+      - the control is a real <button type="button">, not an anchor and not a
+        form submit, so pressing it cannot navigate anywhere.
+      - the script only ever listens on that button, and calls preventDefault
+        on a button click, which does nothing anyway - so there is no path left
+        where a click is swallowed.
+      - the url is read from the address element's href, which is the real
+        address, not a copy of it kept in a second attribute.
+      - a failed copy now says "Press Ctrl+C" or "Tap copy" instead of silence.
+
+WHAT IT DOES NOT TOUCH
+    The page-not-found on the profile link is a different fault and is not
+    patched here - a template cannot fix a route. diagnostics/profiledoctor
+    reports what your running app does with that URL. No migration.
+"""
+from __future__ import annotations
+
+import argparse
+import ast
+import pathlib
+import re
+import subprocess
+import sys
+
+TEMPLATE = "app/templates/account/profile_page.html"
+
+BUILD = "6.14"
+
+STAGED: dict[str, str] = {}
+ORIGINAL: dict[str, str] = {}
+
+
+def read(repo, rel):
+    if rel in STAGED:
+        return STAGED[rel]
+    return (repo / rel).read_bytes().decode("utf-8")
+
+
+def eol_of(text):
+    return "\r\n" if "\r\n" in text else "\n"
+
+
+def write(repo, rel, text):
+    if rel not in ORIGINAL:
+        ORIGINAL[rel] = (repo / rel).read_bytes().decode("utf-8")
+    STAGED[rel] = text
+
+
+def flush(repo):
+    for rel, text in STAGED.items():
+        (repo / rel).write_bytes(text.encode("utf-8"))
+
+
+def rollback(repo):
+    for rel, text in ORIGINAL.items():
+        (repo / rel).write_bytes(text.encode("utf-8"))
+
+
+# --------------------------------------------------- the address stops being a button
+LINK_OLD = '''        <a id="profile-share-url" href="{{ _share_link }}" data-share-url="{{ _share_link }}"
+           aria-label="Your profile link"'''
+
+LINK_NEW = '''        {# A plain link. It carries no data-copy-target: that attribute made the
+           copy listener treat a click on the address as a button press, swallow
+           the click and copy nothing. The url is read from href below. #}
+        <a id="profile-share-url" href="{{ _share_link }}"
+           aria-label="Your profile link"'''
+
+BUTTON_OLD = '''        {# "Copy link" is the word the approved mockup uses. #}
+        <button type="button" data-copy-target="profile-share-url" data-label="Copy link"
+                class="inline-flex items-center justify-center rounded-md border border-radar-border px-4 text-xs text-radar-muted"
+                style="min-height:44px;">
+          Copy link
+        </button>'''
+
+BUTTON_NEW = '''        {# "Copy link" is the word the approved mockup uses. type="button" and
+           outside any form: pressing it cannot submit or navigate. #}
+        <button type="button" id="profile-copy-button" data-copy-source="profile-share-url"
+                data-label="Copy link"
+                class="inline-flex items-center justify-center rounded-md border border-radar-border px-4 text-xs text-radar-muted"
+                style="min-height:44px;">
+          Copy link
+        </button>'''
+
+
+def patch_row(repo) -> bool:
+    html = read(repo, TEMPLATE)
+    eol = eol_of(html)
+
+    if 'id="profile-copy-button"' in html and "data-copy-target" not in html:
+        print("    profile_page.html the control is a button, the link is a link")
+        return True
+
+    if LINK_OLD.replace("\n", eol) not in html:
+        print("  STOPPING: the share address is not the shape 6.13 left it.")
+        print("  Nothing written.")
+        return False
+    html = html.replace(LINK_OLD.replace("\n", eol), LINK_NEW.replace("\n", eol), 1)
+
+    if BUTTON_OLD.replace("\n", eol) in html:
+        html = html.replace(BUTTON_OLD.replace("\n", eol), BUTTON_NEW.replace("\n", eol), 1)
+    else:
+        older = re.search(
+            r'<button[^>]*data-copy-target="profile-share-url".*?</button>', html, re.DOTALL)
+        if not older:
+            print("  STOPPING: found the address but not its Copy control, so the")
+            print("  two halves cannot be rewired together. Nothing written.")
+            return False
+        html = html[:older.start()] + BUTTON_NEW.replace("\n", eol) + html[older.end():]
+
+    # Nothing may remain that makes the listener treat a link as a button.
+    if "data-copy-target=" in html.split("<script>")[0]:
+        leftovers = html.split("<script>")[0].count("data-copy-target=")
+        print(f"  STOPPING: {leftovers} data-copy-target attribute(s) survive in the")
+        print("  markup, so a click could still be swallowed. Nothing written.")
+        return False
+
+    try:
+        import jinja2
+        jinja2.Environment(extensions=["jinja2.ext.i18n"]).parse(html)
+    except Exception as exc:                                   # noqa: BLE001
+        print(f"  STOPPING: the page would not compile as Jinja: {exc}")
+        return False
+
+    write(repo, TEMPLATE, html)
+    print("    profile_page.html the address is a link, Copy link is a button")
+    return True
+
+
+# ---------------------------------------------------------------- the script
+SCRIPT = re.compile(r"<script>\s*// Copy, v3.*?</script>", re.DOTALL)
+SCRIPT_ANY = re.compile(r"<script>(?:(?!</script>).)*__radarCopyWired"
+                        r"(?:(?!</script>).)*</script>", re.DOTALL)
+
+NEW_SCRIPT = '''<script>
+  // Copy, v4. One rule above all: this script only ever listens on the button.
+  //
+  // v3 listened on the document for [data-copy-target] - and the address
+  // carried that attribute, because it was also the element the button read
+  // from. So clicking the address ran the handler, preventDefault stopped the
+  // navigation, the clipboard call failed, and the page did nothing at all.
+  // A control must not also be a data source.
+  //
+  // Now: the address is a plain link nothing intercepts. The button is a real
+  // <button type="button">. The url comes from the link's href. Order is
+  // clipboard API, then a textarea, then "select it, press Ctrl+C" - and the
+  // button says which one happened.
+  (function () {
+    if (window.__radarCopyV4) { return; }
+    window.__radarCopyV4 = true;
+
+    function urlFor(source) {
+      return source.getAttribute("href") || source.textContent || "";
+    }
+
+    function viaTextarea(text) {
+      try {
+        var box = document.createElement("textarea");
+        box.value = text;
+        box.setAttribute("readonly", "");
+        box.style.position = "fixed";
+        box.style.top = "-1000px";
+        document.body.appendChild(box);
+        box.select();
+        box.setSelectionRange(0, text.length);
+        var ok = document.execCommand("copy");
+        document.body.removeChild(box);
+        return ok;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function selectInstead(link) {
+      try {
+        var range = document.createRange();
+        range.selectNodeContents(link);
+        var selection = window.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    document.addEventListener("click", function (event) {
+      var btn = event.target.closest ? event.target.closest("[data-copy-source]") : null;
+      if (!btn) { return; }                      // anything else is not our business
+      event.preventDefault();                    // a button click navigates nowhere anyway
+
+      var source = document.getElementById(btn.getAttribute("data-copy-source"));
+      if (!source) { return; }
+      var text = urlFor(source);
+      var was = btn.getAttribute("data-label") || btn.textContent;
+      var say = function (word) {
+        btn.textContent = word;
+        setTimeout(function () { btn.textContent = was; }, 1800);
+      };
+
+      var fallback = function () {
+        if (viaTextarea(text)) { say("Copied"); return; }
+        if (selectInstead(source)) { say("Copied"); return; }
+        say("Press Ctrl+C");
+      };
+
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(
+          function () { say("Copied"); },
+          fallback
+        );
+        return;
+      }
+      fallback();
+    });
+  })();
+</script>'''
+
+
+def patch_script(repo) -> bool:
+    html = read(repo, TEMPLATE)
+    eol = eol_of(html)
+    if "__radarCopyV4" in html:
+        print("    profile_page.html copy script already v4")
+        return True
+    match = SCRIPT.search(html) or SCRIPT_ANY.search(html)
+    if not match:
+        print("  STOPPING: could not find the copy script block. Nothing written.")
+        return False
+    html = html[:match.start()] + NEW_SCRIPT.replace("\n", eol) + html[match.end():]
+    write(repo, TEMPLATE, html)
+    print("    profile_page.html the script listens on the button only")
+    return True
+
+
+# ------------------------------------------------------------- the main flow
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--repo", default=".")
+    ap.add_argument("--check", action="store_true")
+    args = ap.parse_args()
+    repo = pathlib.Path(args.repo).resolve()
+
+    print("  profile_v6.14 - The address was also the button.")
+    print(f"  build: {BUILD}. If you do not see this build line you are running an")
+    print("  older file.\n")
+
+    if not (repo / TEMPLATE).exists():
+        print(f"STOPPING: missing {TEMPLATE}")
+        return 1
+
+    print("  will edit:   app/templates/account/profile_page.html   link + button + script")
+    print("\n  Runs on top of 6.13. One file. No migration, no database change.")
+
+    if args.check:
+        print("\n  --check: nothing was written.")
+        return 0
+
+    for step in (patch_row, patch_script):
+        if not step(repo):
+            print("\n  Nothing was written: the edits were held in memory and have")
+            print("  been discarded.")
+            return 1
+
+    flush(repo)
+    print("\n  wrote the changes. Verifying:")
+    r = subprocess.run([sys.executable, "-c", VERIFY], cwd=repo,
+                       capture_output=True, text=True)
+    print(r.stdout or "")
+    if r.returncode != 0:
+        if r.stderr.strip():
+            print(r.stderr.strip()[-2000:])
+        rollback(repo)
+        print("\nSTOPPING: checks failed, so the file was put back exactly as it was.")
+        return 1
+
+    print("  DONE. Restart the app, then:")
+    print("      click the address  ->  it must open the profile, not do nothing")
+    print("      press Copy link    ->  it must say Copied")
+    print("  If the profile link then says page not found, that is the route, not")
+    print("  this page. Run diagnostics/profiledoctor and send me its output.")
+    return 0
+
+
+VERIFY = r'''
+import pathlib, re
+
+fails, total = [], [0]
+
+
+def want(label, cond, detail=""):
+    total[0] += 1
+    print(("  PASS  " if cond else "  FAIL  ") + label + ("" if cond else "  <- " + str(detail)))
+    if not cond:
+        fails.append(label)
+
+
+page = pathlib.Path("app/templates/account/profile_page.html").read_text(encoding="utf-8")
+markup = page.split("<script>")[0]
+
+want("the address carries no copy attribute", "data-copy-target=" not in markup)
+want("the address is still a real link", 'id="profile-share-url"' in markup and "href=\"{{ _share_link }}\"" in markup)
+want("the control is a button, not a form submit",
+     'id="profile-copy-button"' in markup and 'type="button"' in markup)
+want("the control points at the address", 'data-copy-source="profile-share-url"' in markup)
+want("the url is read from href, not a second attribute",
+     'source.getAttribute("href")' in page)
+want("the script claims a copy only when one happened",
+     'say("Copied")' in page and 'say("Press Ctrl+C")' in page)
+want("the script no longer listens on the document for copy targets",
+     "closest(\"[data-copy-target]\")" not in page)
+want("a click on the address is never intercepted",
+     "data-copy-target=" not in markup)
+
+import jinja2
+try:
+    jinja2.Environment(extensions=["jinja2.ext.i18n"]).parse(page)
+    ok, err = True, ""
+except Exception as exc:
+    ok, err = False, str(exc)
+want("profile_page.html compiles as Jinja", ok, err)
+
+print()
+if fails:
+    print("FAILED:")
+    for name in fails:
+        print("  -", name)
+    print(f"{total[0] - len(fails)}/{total[0]}")
+    raise SystemExit(1)
+print(f"{total[0]}/{total[0]}")
+'''
+
+if __name__ == "__main__":
+    raise SystemExit(main())

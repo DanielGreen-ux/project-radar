@@ -29,7 +29,7 @@ from app.services.csrf import (
 )
 from app.routes import accounts as accounts_routes
 from app.routes import account_avatar as account_avatar_routes
-from app.routes import opportunities as opportunities_routes
+from app.routes import opportunities as opportunities_routes
 from app.routes import people as people_routes
 from app.routes import saved as saved_routes
 from app.routes import seo as seo_routes

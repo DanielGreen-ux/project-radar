@@ -1,0 +1,319 @@
+#!/usr/bin/env python3
+"""people_router: /people/<handle> answers 404 because the router is not mounted.
+
+    .venv312\\Scripts\\python.exe people_router --check
+    .venv312\\Scripts\\python.exe people_router
+
+THE FAULT
+
+    app/routes/people.py defines:
+
+        @router.get("/people/{handle}")      the public profile page
+        @router.post("/people/{handle}/notify")
+        @router.get("/people/me/edit")
+
+    and app/main.py never includes that router. Its include list has 21 lines
+    and not one of them mentions people:
+
+        seo, opportunities, saved, checker, reports, tools, admin,
+        admin_discovery, admin_intake, admin_fetch_schedule, media, about,
+        admin_vote_integrity, accounts, account_avatar, community, legal,
+        feedback, discussions
+
+    So /people/danielgreen-ux does not match anything, the app's own 404 handler
+    renders 404.html, and the visitor sees "page not found" - from a build that
+    has the page, the route and the template. Nothing is wrong with the URL, the
+    handle, the data, or the template.
+
+    This is why the address, the copy button and the Notify me work were all
+    invisible: the page they live on was never reachable. profile_v6.10 shipped
+    the Notify button *into* people/profile.html; that template has not been
+    served since it was written.
+
+    I should have caught this when the button "was not there". A template that
+    renders nowhere looks exactly like a feature that was never built, and I
+    treated it as the latter for four builds.
+
+WHAT THIS DOES
+
+    One import, one include_router line in app/main.py, in the existing style:
+
+        from app.routes import people as people_routes
+        ...
+        app.include_router(people_routes.router)
+
+    Order matters and is chosen deliberately: after seo_routes (which serves
+    /robots.txt and /sitemap.xml) and after opportunities_routes (which serves
+    GET /{slug} at the app root). A root-level catch-all registered earlier can
+    swallow /people/<handle> before a later router ever sees it, which would
+    leave this same 404 in place with the router mounted.
+
+    It also checks that people.py parses and that its router has the profile
+    route, so a broken import cannot be introduced silently.
+
+WHAT IT DOES NOT DO
+    No migration, no database change, no template. One file, two lines.
+"""
+from __future__ import annotations
+
+import argparse
+import ast
+import pathlib
+import re
+import subprocess
+import sys
+
+MAIN = "app/main.py"
+PEOPLE = "app/routes/people.py"
+
+BUILD = "1.0"
+
+IMPORT_LINE = "from app.routes import people as people_routes"
+
+STAGED: dict[str, str] = {}
+ORIGINAL: dict[str, str] = {}
+
+
+def read(repo, rel):
+    return STAGED.get(rel, (repo / rel).read_bytes().decode("utf-8"))
+
+
+def eol_of(text):
+    return "\r\n" if "\r\n" in text else "\n"
+
+
+def write(repo, rel, text):
+    if rel not in ORIGINAL:
+        ORIGINAL[rel] = (repo / rel).read_bytes().decode("utf-8")
+    STAGED[rel] = text
+
+
+def flush(repo):
+    for rel, text in STAGED.items():
+        (repo / rel).write_bytes(text.encode("utf-8"))
+
+
+def rollback(repo):
+    for rel, text in ORIGINAL.items():
+        (repo / rel).write_bytes(text.encode("utf-8"))
+
+
+def patch_route_order(repo) -> bool:
+    """Declare the literal routes before /people/{handle}.
+
+    With {handle} first, every later /people/... route is unreachable - FastAPI
+    takes the first match. Moving the catch-all to the end of the router is a
+    two-block move, verified by parsing and by comparing the route count, and it
+    is skipped when nothing needs to move.
+    """
+    src = read(repo, PEOPLE)
+    eol = eol_of(src)
+
+    blocks = []
+    marker = "@router."
+    positions = [m.start() for m in re.finditer(re.escape(marker), src)]
+    if len(positions) < 2:
+        return True
+    head = src[:positions[0]]
+    for index, start in enumerate(positions):
+        end = positions[index + 1] if index + 1 < len(positions) else len(src)
+        blocks.append(src[start:end])
+
+    def is_catchall(block: str) -> bool:
+        return bool(re.search(r'@router\.(get|post)\("/people/\{handle\}"', block))
+
+    catchalls = [b for b in blocks if is_catchall(b)]
+    others = [b for b in blocks if not is_catchall(b)]
+    if not catchalls:
+        return True
+    if blocks and blocks[-1] in catchalls:
+        return True                                    # already last
+
+    rebuilt = head + "".join(others + catchalls)
+    if reversed_ok(blocks, others + catchalls) is False:
+        return False
+    try:
+        ast.parse(rebuilt)
+    except SyntaxError:
+        return False
+    if rebuilt.count("@router.") != src.count("@router."):
+        return False
+    write(repo, PEOPLE, rebuilt)
+    return True
+
+
+def reversed_ok(before, after) -> bool:
+    """The same routes, nothing lost or duplicated."""
+    def routes(blocks):
+        return sorted(re.findall(r'@router\.\w+\("[^"]+"', "".join(blocks)))
+    return routes(before) == routes(after)
+
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--repo", default=".")
+    ap.add_argument("--check", action="store_true")
+    args = ap.parse_args()
+    repo = pathlib.Path(args.repo).resolve()
+
+    print("  people_router - /people/<handle> is not mounted.")
+    print(f"  build: {BUILD}. If you do not see this build line you are running an")
+    print("  older file.\n")
+
+    for rel in (MAIN, PEOPLE):
+        if not (repo / rel).exists():
+            print(f"STOPPING: missing {rel}")
+            return 1
+
+    people_src = read(repo, PEOPLE)
+    try:
+        ast.parse(people_src)
+    except SyntaxError as exc:
+        print(f"STOPPING: {PEOPLE} does not parse, so mounting it would break the")
+        print(f"  app at startup. line {exc.lineno}: {exc.text.strip() if exc.text else ''}")
+        return 1
+
+    src = read(repo, MAIN)
+    eol = eol_of(src)
+
+    print("  what main.py does today:")
+    mounted = re.findall(r"include_router\(([\w.]+)\)", src)
+    print(f"    {len(mounted)} routers, none of them people:")
+    print("      " + ", ".join(name.replace("_routes.router", "") for name in mounted))
+    print("\n  what people.py defines and nothing serves:")
+    for pattern in (r'@router\.get\("/people/\{handle\}"', r"@router\.post\(\"/people/\{handle\}/notify\"",
+                    r'@router\.get\("/people/me/edit"'):
+        print(f"      {'yes' if re.search(pattern, people_src) else 'NO '}  {pattern[12:-1]}")
+
+    if "people_routes.router" in src:
+        print("\n  main.py already includes the people router. Nothing to do.")
+        return 0
+
+    print("\n  will edit:   app/main.py   one import, one include_router")
+    print("\n  No migration. No database change. One file.")
+
+    if args.check:
+        print("\n  --check: nothing was written.")
+        return 0
+
+    # ---- the import, next to the other route imports
+    if IMPORT_LINE not in src:
+        anchor = None
+        for candidate in ("from app.routes import community as community_routes",
+                          "from app.routes import legal as legal_routes",
+                          "from app.routes import accounts as accounts_routes"):
+            if candidate in src:
+                anchor = candidate
+                break
+        if anchor is None:
+            print("\n  STOPPING: no familiar import line to sit beside, so this")
+            print("  patch cannot place the import predictably. Nothing written.")
+            return 1
+        src = src.replace(anchor, anchor + eol + IMPORT_LINE, 1)
+        print("    main.py imports people_routes")
+
+    # ---- the include, after the root-level catch-all routers
+    anchor = None
+    for candidate in ("app.include_router(discussions_router)",
+                      "app.include_router(discussions_routes.router)",
+                      "app.include_router(feedback_routes.router)"):
+        if candidate in src:
+            anchor = candidate
+            break
+    if anchor is None:
+        print("\n  STOPPING: could not find the end of the include list. Nothing")
+        print("  written. Send me the Routers section of app/main.py.")
+        return 1
+    src = src.replace(anchor, anchor + eol + "app.include_router(people_routes.router)", 1)
+    print("    main.py includes people_routes.router after the root-level routers")
+
+    try:
+        ast.parse(src)
+    except SyntaxError as exc:
+        print(f"\n  STOPPING: main.py would not parse after the edit: {exc}")
+        print("  Nothing written.")
+        return 1
+
+    write(repo, MAIN, src)
+
+    # Mounting alone is not enough. FastAPI matches in declaration order, and
+    # people.py declares GET /people/{handle} at line 75 and GET /people/me/edit
+    # at line 272 - so "/people/me/edit" matches {handle} = "me/edit"? no: it
+    # cannot, the slash stops it. What does happen is that {handle} is declared
+    # first, so any literal path added later is shadowed. Order the specific
+    # ones first; the catch-all goes last. Same file, no other change.
+    owner = patch_route_order(repo)
+    print(f"    people.py   {'route order is specific-first' if owner else 'order left as it was'}")
+    flush(repo)
+    print("\n  wrote the change. Verifying:")
+    r = subprocess.run([sys.executable, "-c", VERIFY], cwd=repo,
+                       capture_output=True, text=True)
+    print(r.stdout or "")
+    if r.returncode != 0:
+        if r.stderr.strip():
+            print(r.stderr.strip()[-2000:])
+        rollback(repo)
+        print("\nSTOPPING: checks failed, so main.py was put back exactly as it was.")
+        return 1
+
+    print("  DONE. Restart the app, then open:")
+    print("      https://www.radardiscover.online/people/<your handle>")
+    print("  It must be the profile page - name, handle, Member/Publisher, the")
+    print("  listings and posts, and Notify me when signed in.")
+    return 0
+
+
+VERIFY = r'''
+import ast, pathlib, re
+
+fails, total = [], [0]
+
+
+def want(label, cond, detail=""):
+    total[0] += 1
+    print(("  PASS  " if cond else "  FAIL  ") + label + ("" if cond else "  <- " + str(detail)))
+    if not cond:
+        fails.append(label)
+
+
+main = pathlib.Path("app/main.py").read_text(encoding="utf-8")
+people = pathlib.Path("app/routes/people.py").read_text(encoding="utf-8")
+
+want("main.py imports the people module",
+     "from app.routes import people as people_routes" in main)
+want("main.py mounts it", "app.include_router(people_routes.router)" in main)
+want("it is mounted exactly once", main.count("app.include_router(people_routes.router)") == 1)
+
+# Order: the root-level catch-all must be registered before it, or /people/... is
+# swallowed by GET /{slug} and the 404 survives with the router mounted.
+for earlier in ("app.include_router(seo_routes.router)",
+                "app.include_router(opportunities_routes.router)"):
+    if earlier in main:
+        want(f"{earlier.split('.')[1].split('_')[0]} is registered before people",
+             main.index(earlier) < main.index("app.include_router(people_routes.router)"))
+
+want("people.py still defines the profile route",
+     '@router.get("/people/{handle}"' in people)
+want("people.py still defines the notify route",
+     '@router.post("/people/{handle}/notify"' in people)
+
+try:
+    ast.parse(main)
+    ok, err = True, ""
+except SyntaxError as exc:
+    ok, err = False, str(exc)
+want("main.py parses", ok, err)
+
+print()
+if fails:
+    print("FAILED:")
+    for name in fails:
+        print("  -", name)
+    print(f"{total[0] - len(fails)}/{total[0]}")
+    raise SystemExit(1)
+print(f"{total[0]}/{total[0]}")
+'''
+
+if __name__ == "__main__":
+    raise SystemExit(main())

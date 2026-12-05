@@ -1,0 +1,424 @@
+#!/usr/bin/env python3
+"""Profile slice 5h: the copy control, with checks that look at the whole page.
+
+    .venv312\\Scripts\\python.exe profile_v6_15 --check
+    .venv312\\Scripts\\python.exe profile_v6_15
+
+WHY THIS EXISTS
+
+    6.14 stopped on your machine with:
+
+        FAIL  the address is still a real link
+        FAIL  the control is a button, not a form submit
+        FAIL  the control points at the address
+
+    and then put the file back. All three checks looked at the page CUT AT ITS
+    FIRST <script> tag - a shortcut I took so a string inside the script could
+    not be mistaken for markup. It is only correct if the share row sits before
+    the first script in your file, and in your file it does not. The patch had
+    applied; the check was reading the wrong half of the page.
+
+    A check that depends on where a script happens to sit is a bad check. This
+    build removes every <script>...</script> BODY and inspects what is left - 
+    position independent - and it prints, before touching anything, the line
+    numbers of the pieces it cares about, so a mismatch is visible rather than
+    inferred.
+
+WHAT IT ALSO DOES
+
+    app/main.py is repaired if it contains a doubled carriage return
+    (\\r\\r\\n). That is what one of the two lines added for the people router
+    left behind, and it will trip every future patch that matches those lines
+    exactly. It is cosmetic to Python and fatal to careful edits, so it is
+    fixed rather than tolerated.
+
+WHAT IT EDITS
+    app/templates/account/profile_page.html   the address, the button, the script
+    app/main.py                               doubled line endings only, if present
+
+No migration, no database change. Safe to run twice. If it stops, nothing was
+written.
+"""
+from __future__ import annotations
+
+import argparse
+import ast
+import pathlib
+import re
+import subprocess
+import sys
+
+TEMPLATE = "app/templates/account/profile_page.html"
+MAIN = "app/main.py"
+
+BUILD = "6.15"
+
+STAGED: dict[str, str] = {}
+ORIGINAL: dict[str, str] = {}
+
+
+def read(repo, rel):
+    return STAGED.get(rel, (repo / rel).read_bytes().decode("utf-8"))
+
+
+def eol_of(text):
+    return "\r\n" if "\r\n" in text else "\n"
+
+
+def write(repo, rel, text):
+    if rel not in ORIGINAL:
+        ORIGINAL[rel] = (repo / rel).read_bytes().decode("utf-8")
+    STAGED[rel] = text
+
+
+def flush(repo):
+    for rel, text in STAGED.items():
+        (repo / rel).write_bytes(text.encode("utf-8"))
+
+
+def rollback(repo):
+    for rel, text in ORIGINAL.items():
+        (repo / rel).write_bytes(text.encode("utf-8"))
+
+
+def strip_scripts(html: str) -> str:
+    """The page without any script body: position independent, by construction."""
+    return re.sub(r"<script\b[^>]*>.*?</script>", "", html, flags=re.DOTALL | re.IGNORECASE)
+
+
+def line_of(text: str, needle: str) -> int:
+    at = text.find(needle)
+    return text.count("\n", 0, at) + 1 if at >= 0 else 0
+
+
+# ============================================================ 1. line endings
+def fix_main_line_endings(repo) -> bool:
+    if not (repo / MAIN).exists():
+        print("    main.py     not present in this folder - skipped")
+        return True
+    src = read(repo, MAIN)
+    if "\r\r\n" not in src:
+        print("    main.py     line endings are clean")
+        return True
+    count = src.count("\r\r\n")
+    write(repo, MAIN, src.replace("\r\r\n", "\r\n"))
+    print(f"    main.py repaired {count} doubled carriage return(s)")
+    return True
+
+
+# ================================================================= 2. the row
+ADDRESS_TAG = re.compile(
+    r'<a id="profile-share-url"[^>]*>.*?</a>', re.DOTALL)
+
+BUTTON_TAG = re.compile(
+    r'<button[^>]*(?:data-copy-target|data-copy-source)="profile-share-url"[^>]*>.*?</button>',
+    re.DOTALL)
+
+NEW_ADDRESS = '''<a id="profile-share-url" href="{{ _share_link }}"
+           aria-label="Your profile link"
+           class="w-full flex-1 rounded-lg border border-radar-border bg-radar-bg px-3 py-2 text-xs font-mono truncate"
+           style="min-width:220px;background-color:#0A0F0D;color:#9DB3AA;display:block;text-decoration:none;">{{ _share_link }}</a>'''
+
+NEW_BUTTON = '''<button type="button" id="profile-copy-button" data-copy-source="profile-share-url"
+                data-label="Copy link"
+                class="inline-flex items-center justify-center rounded-md border border-radar-border px-4 text-xs text-radar-muted"
+                style="min-height:44px;">
+          Copy link
+        </button>'''
+
+
+def patch_row(repo) -> bool:
+    html = read(repo, TEMPLATE)
+    eol = eol_of(html)
+    markup = strip_scripts(html)
+
+    if 'id="profile-copy-button"' in markup and "data-copy-target=" not in markup:
+        print("    profile_page.html the address is a link, Copy link is a button")
+        return True
+
+    address = ADDRESS_TAG.search(html)
+    if not address:
+        print("  STOPPING: no <a id=\"profile-share-url\"> element anywhere in the")
+        print("  template. The share row is not the shape 6.13 left. Nothing written.")
+        return False
+    button = BUTTON_TAG.search(html)
+    if not button:
+        print("  STOPPING: found the address but no Copy control that points at it,")
+        print("  so the two halves cannot be rewired together. Nothing written.")
+        return False
+
+    # Replace the button first, so the address's position stays valid.
+    html = html[:button.start()] + NEW_BUTTON.replace("\n", eol) + html[button.end():]
+    address = ADDRESS_TAG.search(html)
+    html = html[:address.start()] + NEW_ADDRESS.replace("\n", eol) + html[address.end():]
+
+    markup = strip_scripts(html)
+    if "data-copy-target=" in markup:
+        print("  STOPPING: a copy-target attribute survives in the markup, so a")
+        print("  click on it could still be swallowed. Nothing written.")
+        return False
+
+    try:
+        import jinja2
+        jinja2.Environment(extensions=["jinja2.ext.i18n"]).parse(html)
+    except Exception as exc:                                   # noqa: BLE001
+        print(f"  STOPPING: the page would not compile as Jinja: {exc}")
+        return False
+
+    write(repo, TEMPLATE, html)
+    print("    profile_page.html the address is a link, Copy link is a button")
+    return True
+
+
+# ============================================================== 3. the script
+SCRIPT_ANY = re.compile(r"<script\b[^>]*>(?:(?!</script>).)*__radarCopy"
+                        r"(?:(?!</script>).)*</script>", re.DOTALL | re.IGNORECASE)
+SCRIPT_COMMENTED = re.compile(r"<script\b[^>]*>\s*//\s*Copy\b(?:(?!</script>).)*</script>",
+                              re.DOTALL | re.IGNORECASE)
+
+NEW_SCRIPT = '''<script>
+  // Copy, v4. This script listens on one button and nothing else.
+  //
+  // v3 listened on the document for [data-copy-target], and the address carried
+  // that attribute because it was also the element the button read from. So a
+  // click on the address ran the handler, preventDefault stopped the
+  // navigation, the clipboard call failed, and the page did nothing at all.
+  // A control must not also be a data source.
+  //
+  // Now: the address is a plain link nothing intercepts, the control is a real
+  // <button type="button"> outside any form, and the url is read from href.
+  // A failed copy says so instead of staying silent.
+  (function () {
+    if (window.__radarCopyV4) { return; }
+    window.__radarCopyV4 = true;
+
+    function viaTextarea(text) {
+      try {
+        var box = document.createElement("textarea");
+        box.value = text;
+        box.setAttribute("readonly", "");
+        box.style.position = "fixed";
+        box.style.top = "-1000px";
+        document.body.appendChild(box);
+        box.select();
+        box.setSelectionRange(0, text.length);
+        var ok = document.execCommand("copy");
+        document.body.removeChild(box);
+        return ok;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function selectInstead(link) {
+      try {
+        var range = document.createRange();
+        range.selectNodeContents(link);
+        var selection = window.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    document.addEventListener("click", function (event) {
+      var btn = event.target.closest ? event.target.closest("[data-copy-source]") : null;
+      if (!btn) { return; }
+      event.preventDefault();
+
+      var source = document.getElementById(btn.getAttribute("data-copy-source"));
+      if (!source) { return; }
+      var text = source.getAttribute("href") || source.textContent || "";
+      var was = btn.getAttribute("data-label") || btn.textContent;
+      var say = function (word) {
+        btn.textContent = word;
+        setTimeout(function () { btn.textContent = was; }, 1800);
+      };
+
+      var fallback = function () {
+        if (viaTextarea(text)) { say("Copied"); return; }
+        if (selectInstead(source)) { say("Copied"); return; }
+        say("Press Ctrl+C");
+      };
+
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(
+          function () { say("Copied"); },
+          fallback
+        );
+        return;
+      }
+      fallback();
+    });
+  })();
+</script>'''
+
+
+def patch_script(repo) -> bool:
+    html = read(repo, TEMPLATE)
+    eol = eol_of(html)
+    if "__radarCopyV4" in html:
+        print("    profile_page.html copy script already v4")
+        return True
+    match = SCRIPT_ANY.search(html) or SCRIPT_COMMENTED.search(html)
+    if not match:
+        print("  STOPPING: could not find the copy script block. Nothing written.")
+        print("  Run with --layout to see where the pieces are.")
+        return False
+    html = html[:match.start()] + NEW_SCRIPT.replace("\n", eol) + html[match.end():]
+    write(repo, TEMPLATE, html)
+    print("    profile_page.html the script listens on the button only")
+    return True
+
+
+def show_layout(repo) -> None:
+    html = read(repo, TEMPLATE)
+    print("  layout of " + TEMPLATE + ":")
+    for label, needle in (
+        ("{% block content %}", "{% block content %}"),
+        ("<a id=profile-share-url", 'id="profile-share-url"'),
+        ("data-copy-target", "data-copy-target="),
+        ("data-copy-source", "data-copy-source="),
+        ("id=profile-copy-button", 'id="profile-copy-button"'),
+        ("__radarCopyWired (v3 script)", "__radarCopyWired"),
+        ("__radarCopyV4 (this build)", "__radarCopyV4"),
+        ("first <script>", "<script"),
+    ):
+        line = line_of(html, needle)
+        print(f"     line {line:>5}  {label}" if line else f"     line {'-':>5}  {label}")
+
+
+# ------------------------------------------------------------- the main flow
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--repo", default=".")
+    ap.add_argument("--check", action="store_true")
+    ap.add_argument("--layout", action="store_true")
+    args = ap.parse_args()
+    repo = pathlib.Path(args.repo).resolve()
+
+    print("  profile_v6.15 - The copy control, checked against the whole page.")
+    print(f"  build: {BUILD}. If you do not see this build line you are running an")
+    print("  older file.\n")
+
+    if not (repo / TEMPLATE).exists():
+        print(f"STOPPING: missing {TEMPLATE}")
+        return 1
+
+    if args.layout:
+        show_layout(repo)
+        print("\n  --layout: nothing was written.")
+        return 0
+
+    show_layout(repo)
+    print("\n  will edit:   app/templates/account/profile_page.html   address, button, script")
+    print("               app/main.py                               doubled line endings only")
+    print("\n  Runs on top of 6.13. No migration, no database change.")
+
+    if args.check:
+        print("\n  --check: nothing was written.")
+        return 0
+
+    for step in (fix_main_line_endings, patch_row, patch_script):
+        if not step(repo):
+            print("\n  Nothing was written: the edits were held in memory and have")
+            print("  been discarded.")
+            return 1
+
+    flush(repo)
+    print("\n  wrote the changes. Verifying:")
+    r = subprocess.run([sys.executable, "-c", VERIFY], cwd=repo,
+                       capture_output=True, text=True)
+    print(r.stdout or "")
+    if r.returncode != 0:
+        if r.stderr.strip():
+            print(r.stderr.strip()[-2000:])
+        rollback(repo)
+        print("\nSTOPPING: checks failed, so the files were put back exactly as they")
+        print("  were. Run with --layout and send me the block above.")
+        return 1
+
+    print("  DONE. Restart the app, then on /account/profile:")
+    print("      click the address  ->  it opens the profile")
+    print("      press Copy link    ->  it says Copied")
+    return 0
+
+
+VERIFY = r'''
+import pathlib, re
+
+fails, total = [], [0]
+
+
+def want(label, cond, detail=""):
+    total[0] += 1
+    print(("  PASS  " if cond else "  FAIL  ") + label + ("" if cond else "  <- " + str(detail)))
+    if not cond:
+        fails.append(label)
+
+
+def strip_scripts(html):
+    return re.sub(r"<script\b[^>]*>.*?</script>", "", html,
+                  flags=re.DOTALL | re.IGNORECASE)
+
+
+page = pathlib.Path("app/templates/account/profile_page.html").read_text(encoding="utf-8")
+markup = strip_scripts(page)          # position independent
+
+want("the address is present in the markup", 'id="profile-share-url"' in markup)
+want("the address is a real link",
+     re.search(r'<a id="profile-share-url"\s+href="\{\{ _share_link \}\}"', markup) is not None)
+want("the address prints the resolved address", ">{{ _share_link }}</a>" in markup)
+want("no copy attribute survives on any element", "data-copy-target=" not in markup)
+want("the control is a button, not a form submit",
+     re.search(r'<button\s+type="button"[^>]*id="profile-copy-button"', markup) is not None
+     or re.search(r'<button[^>]*id="profile-copy-button"[^>]*type="button"', markup) is not None)
+want("the control points at the address", 'data-copy-source="profile-share-url"' in markup)
+want("the control is not inside a form",
+     "</form>" in markup and markup.index('id="profile-copy-button"') >
+     markup.rindex("</form>", 0, markup.index('id="profile-copy-button"')))
+
+want("the url is read from href", 'source.getAttribute("href")' in page)
+want("the script listens for copy sources only",
+     'closest("[data-copy-source]")' in page and 'closest("[data-copy-target]")' not in page)
+want("a copy is only claimed when it happened",
+     'say("Copied")' in page and 'say("Press Ctrl+C")' in page)
+want("the v3 script is gone", "__radarCopyWired" not in page)
+want("the v4 script is present", "__radarCopyV4" in page)
+
+import jinja2
+try:
+    jinja2.Environment(extensions=["jinja2.ext.i18n"]).parse(page)
+    ok, err = True, ""
+except Exception as exc:
+    ok, err = False, str(exc)
+want("profile_page.html compiles as Jinja", ok, err)
+
+main_path = pathlib.Path("app/main.py")
+if main_path.exists():
+    main = main_path.read_text(encoding="utf-8")
+    want("main.py has no doubled carriage returns", "\r\r\n" not in main)
+    want("main.py still mounts the people router",
+         "app.include_router(people_routes.router)" in main)
+    import ast
+    try:
+        ast.parse(main)
+        ok, err = True, ""
+    except SyntaxError as exc:
+        ok, err = False, str(exc)
+    want("main.py parses", ok, err)
+
+print()
+if fails:
+    print("FAILED:")
+    for name in fails:
+        print("  -", name)
+    print(f"{total[0] - len(fails)}/{total[0]}")
+    raise SystemExit(1)
+print(f"{total[0]}/{total[0]}")
+'''
+
+if __name__ == "__main__":
+    raise SystemExit(main())

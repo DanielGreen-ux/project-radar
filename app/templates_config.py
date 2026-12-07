@@ -8,7 +8,10 @@ from app.services.whats_new import has_upcoming_update
 
 
 def _account_context(request):
-    return {"current_user": getattr(request.state, "current_user", None)}
+    return {
+        "current_user": getattr(request.state, "current_user", None),
+        "unread_notifications": getattr(request.state, "unread_notifications", 0),
+    }
 
 
 def _updates_context(request):

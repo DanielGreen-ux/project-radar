@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% block title %}Notifications — {{ app_name }}<script>
+/* Full-page fallback: same actions as the panel, then reload to re-render. */
+(function () {
+  "use strict";
+  var csrf = (document.querySelector('meta[name="csrf-token"]') || {}).content || "";
+  document.querySelector(".radar-notif-static").addEventListener("click", function (ev) {
+    var item = ev.target.closest(".radar-notif");
+    if (!item) return;
+    var id = item.getAttribute("data-id");
+    var read = ev.target.closest("[data-toggle-read]");
+    var dismiss = ev.target.closest("[data-dismiss]");
+    var target = null;
+    if (read) target = "/account/notifications/" + id + (item.classList.contains("is-unread") ? "/read" : "/unread");
+    else if (dismiss) target = "/account/notifications/" + id + "/dismiss";
+    if (!target) return;
+    ev.preventDefault();
+    var body = new URLSearchParams();
+    body.set("csrf_token", csrf);
+    fetch(target, { method: "POST", credentials: "same-origin",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: body.toString() }).then(function () { window.location.reload(); });
+  });
+})();
+</script>
+{% endblock %}
+{% block content %}
+<div class="mx-auto px-4 py-8" style="max-width:680px;">
+  <h1 class="text-2xl font-bold text-radar-text" style="letter-spacing:-.02em;">Notifications</h1>
+  <p class="text-sm text-radar-muted mt-1 mb-4">Only things involving you or publishers you chose to follow. Newest first. <a href="/account/profile" class="text-radar-accent">Back to Profile</a></p>
+  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+    <form method="get" action="/account/notifications" style="display:flex;gap:8px;align-items:center;">
+      <label for="notif-category" class="text-xs text-radar-muted">Show</label>
+      <select id="notif-category" name="category" onchange="this.form.submit()"
+              class="rounded-lg border border-radar-border bg-radar-panel px-3 py-2 text-sm text-radar-text" style="min-height:40px;">
+        <option value="all" {% if category == 'all' %}selected{% endif %}>All</option>
+        <option value="yours" {% if category == 'yours' %}selected{% endif %}>Yours</option>
+        <option value="publisher" {% if category == 'publisher' %}selected{% endif %}>Publishers</option>
+        <option value="community" {% if category == 'community' %}selected{% endif %}>Community</option>
+      </select>
+    </form>
+    <form method="post" action="/account/notifications/read-all" style="margin-left:auto;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <button type="submit" class="rounded-md border border-radar-border px-3 py-2 text-xs text-radar-muted hover:text-radar-text" style="min-height:40px;">✓✓ Mark all as read{% if unread %} ({{ unread }} unread){% endif %}</button>
+    </form>
+  </div>
+
+  <div class="radar-notif-static">
+    {% include "_notif_items.html" %}
+  </div>
+
+  {% if items %}
+  <p class="text-xs text-radar-muted mt-4">Showing the newest 50. Unread: {{ unread }}.</p>
+  {% endif %}
+</div>
+
+<style>
+  .radar-notif-static .radar-notif-list{list-style:none;display:flex;flex-direction:column;gap:8px}
+  .radar-notif-static .radar-notif{display:flex;gap:10px;align-items:flex-start;background:#111C19;border:1px solid #1C2B26;border-radius:12px;padding:12px}
+  .radar-notif-static .radar-notif.is-unread{background:#0F241B;border-color:#1E4231}
+  .radar-notif-static .radar-notif-dot{display:none;width:6px;height:6px;border-radius:50%;background:#22C55E;margin-top:6px}
+  .radar-notif-static .radar-notif.is-unread .radar-notif-dot{display:inline-block}
+  .radar-notif-static .radar-notif-icon{flex:0 0 34px;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:#16241F;border:1px solid #263746}
+  .radar-notif-static .radar-notif-bodytxt{flex:1}
+  .radar-notif-static .radar-notif-title{font-size:.84rem;line-height:1.4;color:#E5F2EC}
+  .radar-notif-static .radar-notif-title a{color:inherit;text-decoration:none}
+  .radar-notif-static .radar-notif-title a:hover{color:#22C55E}
+  .radar-notif-static .radar-notif-meta{font-size:.65rem;color:#9DB3AA;margin-top:7px;display:flex;gap:10px;align-items:center}
+  .radar-notif-static .radar-notif-chip{font-size:.55rem;font-weight:800;letter-spacing:.05em;text-transform:uppercase;border-radius:4px;padding:1px 6px;background:#12291D;border:1px solid #1E4231;color:#22C55E}
+  .radar-notif-static .radar-notif-empty{border:1px dashed #263746;border-radius:12px;padding:34px 16px;text-align:center;color:#9DB3AA;font-size:.85rem}
+  .radar-notif-static .radar-notif-empty-sub{font-size:.72rem;color:#5F7A6E}
+  .radar-notif-static .radar-notif-actions{display:flex;flex-direction:column;gap:4px}
+  .radar-notif-static .radar-notif-mini{width:28px;height:28px;border-radius:7px;border:1px solid transparent;background:none;color:#9DB3AA;cursor:pointer;font-size:.68rem}
+  .radar-notif-static .radar-notif-mini:hover{color:#E5F2EC;border-color:#263746}
+</style>
+<script>
+/* Full-page fallback: same actions as the panel, then reload to re-render. */
+(function () {
+  "use strict";
+  var csrf = (document.querySelector('meta[name="csrf-token"]') || {}).content || "";
+  document.querySelector(".radar-notif-static").addEventListener("click", function (ev) {
+    var item = ev.target.closest(".radar-notif");
+    if (!item) return;
+    var id = item.getAttribute("data-id");
+    var read = ev.target.closest("[data-toggle-read]");
+    var dismiss = ev.target.closest("[data-dismiss]");
+    var target = null;
+    if (read) target = "/account/notifications/" + id + (item.classList.contains("is-unread") ? "/read" : "/unread");
+    else if (dismiss) target = "/account/notifications/" + id + "/dismiss";
+    if (!target) return;
+    ev.preventDefault();
+    var body = new URLSearchParams();
+    body.set("csrf_token", csrf);
+    fetch(target, { method: "POST", credentials: "same-origin",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: body.toString() }).then(function () { window.location.reload(); });
+  });
+})();
+</script>
+{% endblock %}

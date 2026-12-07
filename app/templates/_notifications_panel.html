@@ -1,0 +1,213 @@
+{# Notifications slide-in panel + bell badge. Included from base.html.
+   Rendered on every page for signed-in users; the list itself is fetched
+   from /account/notifications/fragment on first open, so an empty inbox
+   costs one badge count (middleware) and no list query on page load. #}
+{% if current_user %}
+<style>
+  .radar-notif-badge{position:absolute;top:-2px;right:-2px;min-width:19px;height:19px;padding:0 5px;border-radius:10px;
+    background:var(--radar-accent,#22C55E);color:#0A0F0D;font-size:.62rem;font-weight:800;
+    display:grid;place-items:center;border:2px solid #0A0F0D;pointer-events:none}
+  .radar-notif-bell{position:relative;display:inline-flex;align-items:center;justify-content:center;
+    width:44px;height:44px;border-radius:10px;border:1px solid transparent;background:none;color:#9DB3AA;cursor:pointer}
+  .radar-notif-bell:hover{color:#E5F2EC;border-color:#263746}
+  .radar-notif-bell:focus-visible{outline:2px solid #22C55E;outline-offset:2px}
+
+  .radar-notif-scrim{position:fixed;inset:0;background:rgba(2,6,4,.62);opacity:0;pointer-events:none;transition:opacity .25s;z-index:70}
+  .radar-notif-scrim.open{opacity:1;pointer-events:auto}
+  .radar-notif-panel{position:fixed;top:0;right:0;bottom:0;width:min(430px,100vw);background:#0F1A16;
+    border-left:1px solid #263746;box-shadow:-24px 0 60px rgba(0,0,0,.6);
+    transform:translateX(102%);transition:transform .28s ease;z-index:80;display:flex;flex-direction:column}
+  .radar-notif-panel.open{transform:translateX(0)}
+  @media (prefers-reduced-motion: reduce){.radar-notif-panel{transition:none}.radar-notif-scrim{transition:none}}
+  .radar-notif-phead{display:flex;align-items:center;gap:10px;padding:16px 18px 12px;border-bottom:1px solid #1C2B26}
+  .radar-notif-phead h2{font-size:1.25rem;letter-spacing:-.02em;color:#E5F2EC}
+  .radar-notif-close{margin-left:auto;width:40px;height:40px;border-radius:10px;border:0;background:none;color:#9DB3AA;font-size:1.3rem;cursor:pointer}
+  .radar-notif-close:hover{color:#E5F2EC;background:#111C19}
+  .radar-notif-tabs{display:flex;align-items:center;gap:14px;padding:12px 18px 0}
+  .radar-notif-tabs .tab{display:flex;align-items:center;gap:7px;background:none;border:0;color:#9DB3AA;padding:8px 4px 10px;font-size:.85rem;cursor:pointer;border-bottom:2px solid transparent;min-height:40px}
+  .radar-notif-tabs .tab[aria-pressed="true"]{color:#E5F2EC;border-bottom-color:#22C55E;font-weight:650}
+  .radar-notif-markall{margin-left:auto;background:none;border:0;color:#9DB3AA;font-size:.78rem;cursor:pointer;padding:8px 4px;display:flex;gap:6px;align-items:center;min-height:40px}
+  .radar-notif-markall:hover{color:#22C55E}
+  .radar-notif-chips{display:flex;gap:8px;padding:12px 18px;border-bottom:1px solid #1C2B26;overflow-x:auto}
+  .radar-notif-chipbtn{background:#111C19;border:1px solid #263746;color:#9DB3AA;border-radius:999px;padding:7px 14px;font-size:.72rem;cursor:pointer;white-space:nowrap;min-height:36px}
+  .radar-notif-chipbtn[aria-pressed="true"]{background:#E5F2EC;color:#0A0F0D;border-color:#E5F2EC;font-weight:700}
+  .radar-notif-body{flex:1;overflow-y:auto;padding:14px}
+  .radar-notif-list{list-style:none;display:flex;flex-direction:column;gap:8px}
+  .radar-notif{display:flex;gap:10px;align-items:flex-start;background:#111C19;border:1px solid #1C2B26;border-radius:12px;padding:12px 12px 12px 17px;position:relative}
+  .radar-notif.is-unread{background:#0F241B;border-color:#1E4231}
+  .radar-notif-dot{position:absolute;left:6px;top:17px;width:6px;height:6px;border-radius:50%;background:#22C55E;display:none}
+  .radar-notif.is-unread .radar-notif-dot{display:block}
+  .radar-notif-icon{flex:0 0 34px;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-size:.95rem;background:#16241F;border:1px solid #263746}
+  .radar-notif-bodytxt{flex:1;min-width:0}
+  .radar-notif-title{font-size:.84rem;line-height:1.4;color:#E5F2EC}
+  .radar-notif-title a{color:inherit;text-decoration:none}
+  .radar-notif-title a:hover{color:#22C55E}
+  .radar-notif-meta{font-size:.65rem;color:#9DB3AA;margin-top:7px;display:flex;gap:10px;align-items:center}
+  .radar-notif-chip{font-size:.55rem;font-weight:800;letter-spacing:.05em;text-transform:uppercase;border-radius:4px;padding:1px 6px;background:#12291D;border:1px solid #1E4231;color:#22C55E}
+  .radar-notif-actions{display:flex;flex-direction:column;gap:4px}
+  .radar-notif-mini{width:28px;height:28px;border-radius:7px;border:1px solid transparent;background:none;color:#9DB3AA;cursor:pointer;font-size:.68rem}
+  .radar-notif-mini:hover{color:#E5F2EC;border-color:#263746}
+  .radar-notif-empty{border:1px dashed #263746;border-radius:12px;padding:34px 16px;text-align:center;color:#9DB3AA;font-size:.85rem}
+  .radar-notif-empty-sub{font-size:.72rem;color:#5F7A6E}
+  .radar-notif-empty[hidden]{display:none}
+  .radar-notif-pfoot{border-top:1px solid #1C2B26;padding:10px 18px;text-align:center}
+  .radar-notif-pfoot a{color:#22C55E;text-decoration:none;font-size:.8rem}
+  .radar-notif-pfoot a:hover{text-decoration:underline}
+  .radar-notif-loading{color:#9DB3AA;font-size:.8rem;text-align:center;padding:24px}
+</style>
+
+<div class="radar-notif-scrim" id="notif-scrim" hidden></div>
+<aside class="radar-notif-panel" id="notif-panel" role="dialog" aria-modal="true" aria-label="Notifications"
+       data-endpoint="/account/notifications/fragment">
+  <div class="radar-notif-phead">
+    <h2>Notifications</h2>
+    <button type="button" class="radar-notif-close" id="notif-close" aria-label="Close notifications">✕</button>
+  </div>
+  <div class="radar-notif-tabs" role="tablist" aria-label="Filter notifications">
+    <button type="button" class="tab" data-notif-tab="all" aria-pressed="true">🔔 All</button>
+    <button type="button" class="tab" data-notif-tab="unread" aria-pressed="false">🔕 Unread</button>
+    <button type="button" class="radar-notif-markall" id="notif-mark-all">✓✓ Mark all as read</button>
+  </div>
+  <div class="radar-notif-chips" aria-label="Category">
+    <button type="button" class="radar-notif-chipbtn" data-notif-chip="all" aria-pressed="true">All</button>
+    <button type="button" class="radar-notif-chipbtn" data-notif-chip="yours" aria-pressed="false">Yours</button>
+    <button type="button" class="radar-notif-chipbtn" data-notif-chip="publisher" aria-pressed="false">Publishers</button>
+    <button type="button" class="radar-notif-chipbtn" data-notif-chip="community" aria-pressed="false">Community</button>
+  </div>
+  <div class="radar-notif-body" id="notif-body" aria-live="polite">
+    <div class="radar-notif-loading">Loading…</div>
+  </div>
+  <div class="radar-notif-pfoot"><a href="/account/notifications">View all notifications →</a></div>
+</aside>
+
+<script>
+(function () {
+  "use strict";
+  var bells = document.querySelectorAll("[data-notif-bell]");
+  var panel = document.getElementById("notif-panel");
+  var scrim = document.getElementById("notif-scrim");
+  if (!panel || !scrim || !bells.length) return;
+
+  var body = document.getElementById("notif-body");
+  var activeTab = "all";
+  var activeChip = "all";
+  var loaded = false;
+  var csrf = (document.querySelector('meta[name="csrf-token"]') || {}).content || "";
+
+  function setBadges(n) {
+    document.querySelectorAll("[data-unread-badge]").forEach(function (b) {
+      b.textContent = n;
+      b.style.display = n > 0 ? "grid" : "none";
+    });
+    document.querySelectorAll("[data-notif-bell]").forEach(function (b) {
+      b.setAttribute("aria-label", "Notifications" + (n > 0 ? ", " + n + " unread" : ""));
+    });
+  }
+
+  function fragmentUrl() {
+    var p = new URLSearchParams();
+    if (activeTab === "unread") p.set("filter", "unread");
+    if (activeChip !== "all") p.set("category", activeChip);
+    var q = p.toString();
+    return panel.dataset.endpoint + (q ? "?" + q : "");
+  }
+
+  function loadList() {
+    body.innerHTML = '<div class="radar-notif-loading">Loading…</div>';
+    fetch(fragmentUrl(), { credentials: "same-origin", headers: { "X-Requested-With": "fetch" } })
+      .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
+      .then(function (data) {
+        body.innerHTML = data.html;
+        if (typeof data.unread === "number") setBadges(data.unread);
+        loaded = true;
+      })
+      .catch(function () {
+        body.innerHTML = '<div class="radar-notif-empty">Couldn’t load notifications.<br><span class="radar-notif-empty-sub">Check your connection and try again.</span></div>';
+      });
+  }
+
+  function openPanel() {
+    panel.classList.add("open");
+    bells.forEach(function (b) { b.setAttribute("aria-expanded", "true"); });
+    scrim.hidden = false;
+    requestAnimationFrame(function () { scrim.classList.add("open"); });
+    if (!loaded) loadList();
+    var close = document.getElementById("notif-close");
+    if (close) close.focus();
+  }
+  function closePanel() {
+    panel.classList.remove("open");
+    bells.forEach(function (b) { b.setAttribute("aria-expanded", "false"); });
+    scrim.classList.remove("open");
+    setTimeout(function () { scrim.hidden = true; }, 260);
+    var bell = document.querySelector("[data-notif-bell]");
+    if (bell) bell.focus();
+  }
+
+  bells.forEach(function (bell) {
+    bell.addEventListener("click", function (ev) {
+      ev.stopPropagation();
+      panel.classList.contains("open") ? closePanel() : openPanel();
+    });
+  });
+  document.getElementById("notif-close").addEventListener("click", closePanel);
+  scrim.addEventListener("click", closePanel);
+  document.addEventListener("keydown", function (ev) {
+    if (ev.key === "Escape" && panel.classList.contains("open")) closePanel();
+  });
+
+  panel.querySelectorAll("[data-notif-tab]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      activeTab = btn.getAttribute("data-notif-tab");
+      panel.querySelectorAll("[data-notif-tab]").forEach(function (b) {
+        b.setAttribute("aria-pressed", b === btn ? "true" : "false");
+      });
+      loadList();
+    });
+  });
+  panel.querySelectorAll("[data-notif-chip]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      activeChip = btn.getAttribute("data-notif-chip");
+      panel.querySelectorAll("[data-notif-chip]").forEach(function (b) {
+        b.setAttribute("aria-pressed", b === btn ? "true" : "false");
+      });
+      loadList();
+    });
+  });
+  document.getElementById("notif-mark-all").addEventListener("click", function () {
+    postAction("/account/notifications/read-all");
+  });
+
+  function postAction(url, id) {
+    var bodyParams = new URLSearchParams();
+    bodyParams.set("csrf_token", csrf);
+    if (id !== undefined) bodyParams.set("id", String(id));
+    return fetch(url, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/x-www-form-urlencoded", "X-Requested-With": "fetch" },
+      body: bodyParams.toString(),
+    }).then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
+      .then(function (data) {
+        if (typeof data.unread === "number") setBadges(data.unread);
+        loadList();
+      });
+  }
+
+  body.addEventListener("click", function (ev) {
+    var item = ev.target.closest(".radar-notif");
+    if (item) {
+      var id = item.getAttribute("data-id");
+      var toggleBtn = ev.target.closest("[data-toggle-read]");
+      var dismissBtn = ev.target.closest("[data-dismiss]");
+      if (toggleBtn) {
+        var isUnread = item.classList.contains("is-unread");
+        postAction(isUnread ? "/account/notifications/" + id + "/read" : "/account/notifications/" + id + "/unread", id);
+        return;
+      }
+      if (dismissBtn) { postAction("/account/notifications/" + id + "/dismiss", id); return; }
+    }
+  });
+})();
+</script>
+{% endif %}

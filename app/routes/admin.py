@@ -43,6 +43,7 @@ from app.services.auth import (
     SESSION_LIFETIME_SECONDS,
 )
 from app.services.slugs import slugify
+from app.services.notification_inbox import fan_out_publication_alerts, create_community_alert
 from app.services.image_store import StorageError, delete_image, get_image
 from app.services.discovery.publication import (
     candidate_for_opportunity,
@@ -493,7 +494,7 @@ async def reports_list(
     )
 
 
-def _record_admin_report_transition(
+async def _record_admin_report_transition(
     session: AsyncSession,
     report: CommunityReport,
     new_status: ReportModeration,
@@ -508,6 +509,11 @@ def _record_admin_report_transition(
             actor=f"admin:{admin.username}",
             reason=reason,
         )
+        try:
+            await create_community_alert(session, reporter_id=report.user_id, report_id=report.id)
+        except Exception:
+            import logging as _logging
+            _logging.getLogger(__name__).exception("Could not create the community notification")
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
@@ -530,7 +536,7 @@ async def approve_report(
     if report.moderation_state not in {ReportModeration.PENDING, ReportModeration.FLAGGED}:
         raise HTTPException(status_code=409, detail="Only pending or flagged reports can be approved.")
 
-    _record_admin_report_transition(
+    await _record_admin_report_transition(
         session, report, ReportModeration.APPROVED, admin, reason
     )
     await session.commit()
@@ -559,7 +565,7 @@ async def reject_report(
     if report.moderation_state not in {ReportModeration.PENDING, ReportModeration.FLAGGED}:
         raise HTTPException(status_code=409, detail="Only pending or flagged reports can be rejected.")
 
-    _record_admin_report_transition(
+    await _record_admin_report_transition(
         session, report, ReportModeration.REJECTED, admin, reason
     )
     await session.commit()
@@ -636,7 +642,7 @@ async def remove_report(
     if report.moderation_state != ReportModeration.APPROVED:
         raise HTTPException(status_code=409, detail="Only a published report can be removed.")
 
-    _record_admin_report_transition(
+    await _record_admin_report_transition(
         session, report, ReportModeration.REMOVED, admin, reason
     )
     # Removing a published report is a human decision. Close any outstanding
@@ -1340,6 +1346,11 @@ async def opportunity_edit_submit(
                 raise HTTPException(status_code=409, detail=str(exc)) from exc
             record_human_publication(session, opp, discovery_candidate, admin)
 
+    if status_enum == OpportunityStatus.ACTIVE and previous_opportunity_status != OpportunityStatus.ACTIVE:
+        # The listing just became (or stayed) public through an explicit human action.
+        # Fan out in the same transaction as the status flip.
+        await fan_out_publication_alerts(session, opp)
+
     session.add(opp)
     await session.commit()
 
@@ -1416,7 +1427,10 @@ async def opportunity_status_change(
             require_reason=False,
         )
 
+    _previous_status_for_alerts = opp.status
     opp.status = next_status
+    if next_status == OpportunityStatus.ACTIVE and _previous_status_for_alerts != OpportunityStatus.ACTIVE:
+        await fan_out_publication_alerts(session, opp)
     opp.updated_at = datetime.now(timezone.utc)
     session.add(opp)
     await session.commit()

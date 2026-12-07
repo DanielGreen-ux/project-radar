@@ -46,6 +46,7 @@ from app.services.discovery.web3career_staging import (
     run_web3career_staging,
 )
 from app.services.moderation_audit import MAX_MODERATION_REASON_LENGTH
+from app.services.notification_inbox import fan_out_publication_alerts
 from app.services.opportunity_intake import (
     IntakePolicyError,
     REVIEWABLE_STATES,
@@ -390,7 +391,7 @@ async def approve_intake_candidate(
             )
     try:
         checked_at = parse_review_date(source_last_checked_date)
-        await approve_candidate_for_listing(
+        opportunity = await approve_candidate_for_listing(
             session,
             candidate,
             admin=admin,
@@ -401,6 +402,10 @@ async def approve_intake_candidate(
             how_it_works=how_it_works,
             requirements=requirements,
         )
+        if opportunity is None and getattr(candidate, 'linked_opportunity_id', None) is not None:
+            opportunity = await session.get(Opportunity, candidate.linked_opportunity_id)
+        if opportunity is not None:
+            await fan_out_publication_alerts(session, opportunity)
         await session.commit()
     except IntakePolicyError as exc:
         await session.rollback()

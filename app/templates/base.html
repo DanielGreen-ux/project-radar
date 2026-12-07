@@ -211,6 +211,19 @@
                 {{ icon_radar(class="w-5 h-5") }}
                 <span class="font-semibold tracking-tight text-radar-text">{{ app_name }}</span>
             </a>
+            {% if current_user %}
+            {# Bell beside the mark on small screens (option A). #}
+            <button type="button" class="radar-notif-bell md:hidden" data-notif-bell
+                    aria-label="Notifications{% if unread_notifications %}, {{ unread_notifications }} unread{% endif %}"
+                    aria-controls="notif-panel" aria-expanded="false" style="margin-left:.25rem;">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                             stroke-linecap="round" stroke-linejoin="round" class="w-6 h-6" aria-hidden="true">
+                            <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/>
+                            <path d="M13.7 21a2 2 0 0 1-3.4 0"/>
+                        </svg>
+                        <span class="radar-notif-badge" data-unread-badge{% if not unread_notifications %} style="display:none"{% endif %}>{{ unread_notifications or 0 }}</span>
+            </button>
+            {% endif %}
             <div class="hidden md:flex items-center gap-6 text-sm text-radar-muted">
                 <a href="/" class="hover:text-radar-text">Home</a>
                 <a href="/opportunities" class="hover:text-radar-text">Opportunities</a>
@@ -225,6 +238,17 @@
                         The initial comes from data the page already holds, so this
                         needs no upload and no storage. -#}
                     {%- set _name = (current_user.display_name or "") | trim -%}
+                    {# Bell: opens the notifications panel. The badge is a fact, never a ranking. #}
+                    <button type="button" class="radar-notif-bell hidden md:inline-flex" data-notif-bell
+                            aria-label="Notifications{% if unread_notifications %}, {{ unread_notifications }} unread{% endif %}"
+                            aria-controls="notif-panel" aria-expanded="false">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                             stroke-linecap="round" stroke-linejoin="round" class="w-6 h-6" aria-hidden="true">
+                            <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/>
+                            <path d="M13.7 21a2 2 0 0 1-3.4 0"/>
+                        </svg>
+                        <span class="radar-notif-badge" data-unread-badge{% if not unread_notifications %} style="display:none"{% endif %}>{{ unread_notifications or 0 }}</span>
+                    </button>
                     <button id="account-menu-toggle" type="button" data-open="false"
                             aria-expanded="false" aria-controls="account-menu-panel"
                             aria-label="Open account menu" class="radar-account-btn">
@@ -405,6 +429,8 @@
             </div>
         </div>
     </footer>
+
+    {% include "_notifications_panel.html" %}
 
     {# ------------------------------------------------------------------
        Mobile bottom navigation.

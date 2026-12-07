@@ -48,6 +48,7 @@ from app.routes import feedback as feedback_routes
 from app.routes import media as media_routes
 from app.routes import about as about_routes
 from app.routes.discussions import router as discussions_router
+from app.routes import notifications as notifications_routes
 
 logger = logging.getLogger(__name__)
 
@@ -100,6 +101,17 @@ async def attach_current_user(request: Request, call_next):
             except Exception:
                 # A bad/stale account cookie must not break public browsing.
                 logger.exception("Could not resolve ordinary-user session")
+    request.state.unread_notifications = 0
+    if request.state.current_user is not None and not request.url.path.startswith("/static/"):
+        try:
+            from app.services.notification_inbox import unread_count
+            async with async_session() as _nsession:
+                request.state.unread_notifications = await unread_count(
+                    _nsession, request.state.current_user.id
+                )
+        except Exception:
+            # A badge that fails to load must not take the page down.
+            logger.exception("Could not count notifications for the header badge")
     response = await call_next(request)
     if request.url.path in {"/account/reset-password", "/account/email-action"}:
         # These query strings contain bearer tokens. Routes and templates have
@@ -211,6 +223,7 @@ app.include_router(community_routes.router)
 app.include_router(legal_routes.router)
 app.include_router(feedback_routes.router)
 app.include_router(discussions_router)
+app.include_router(notifications_routes.router)
 
 # Reuse status meta from opportunities route
 STATUS_META = opportunities_routes.STATUS_META

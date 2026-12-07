@@ -1,0 +1,36 @@
+{# Rendered list items for the notifications panel and the /account/notifications page.
+   Expects: items (list of dicts). Each dict:
+     id, unread, kind ("yours" | "publisher" | "community"),
+     opp_name (str|None), opp_url (str|None), actor_name (str|None),
+     created_at (datetime)
+   Jinja escapes all text; nothing here renders raw HTML. #}
+<ul class="radar-notif-list" data-notif-list>
+  {% for n in items %}
+  <li class="radar-notif{% if n.unread %} is-unread{% endif %}" data-id="{{ n.id }}" data-kind="{{ n.kind }}">
+    <span class="radar-notif-dot" aria-hidden="true"></span>
+    <span class="radar-notif-icon" aria-hidden="true">{% if n.kind == 'yours' %}✅{% elif n.kind == 'publisher' %}📰{% else %}🛠️{% endif %}</span>
+    <span class="radar-notif-bodytxt">
+      <span class="radar-notif-title">
+        {%- if n.kind == 'yours' -%}
+          {%- if n.opp_name -%}Your submission <strong>“{{ n.opp_name }}”</strong> was approved and <a href="{{ n.opp_url }}">published</a>{%- else -%}Your submission was approved and published.{%- endif -%}
+        {%- elif n.kind == 'publisher' -%}
+          {%- if n.opp_name -%}<strong>{{ n.actor_name or "A publisher" }}</strong> published <a href="{{ n.opp_url }}">{{ n.opp_name }}</a>{%- else -%}<strong>{{ n.actor_name or "A publisher" }}</strong> published a new listing.{%- endif -%}
+        {%- else -%}
+          Your community report was reviewed. A moderator recorded a decision.
+        {%- endif -%}
+      </span>
+      <span class="radar-notif-meta"><span class="radar-notif-chip">{% if n.kind == 'yours' %}Yours{% elif n.kind == 'publisher' %}Publisher{% else %}Community{% endif %}</span><time>{{ relative_time(n.created_at) }}</time></span>
+    </span>
+    <span class="radar-notif-actions">
+      <button type="button" class="radar-notif-mini" data-toggle-read
+              aria-label="{{ 'Mark as read' if n.unread else 'Mark as unread' }}"
+              title="{{ 'Mark as read' if n.unread else 'Mark as unread' }}">{{ '✓' if n.unread else '○' }}</button>
+      <button type="button" class="radar-notif-mini" data-dismiss aria-label="Dismiss" title="Dismiss">✕</button>
+    </span>
+  </li>
+  {% endfor %}
+</ul>
+<div class="radar-notif-empty" data-notif-empty{% if items %} hidden{% endif %}>
+  You’re all caught up.<br>
+  <span class="radar-notif-empty-sub">New publications from publishers you follow will show up here.</span>
+</div>

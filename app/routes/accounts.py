@@ -779,7 +779,8 @@ async def profile_page(request: Request, message: str | None = None):
     error = request.query_params.get("error")
     return templates.TemplateResponse(
         "account/profile_page.html",
-        {"request": request, **_profile_context(user, error=error, message=messages.get(message))},
+        {"request": request, **_profile_context(user, error=error, message=messages.get(message)),
+         **_page_context(user, request)},
     )
 
 

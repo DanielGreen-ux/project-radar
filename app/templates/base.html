@@ -213,7 +213,7 @@
             </a>
             {% if current_user %}
             {# Bell beside the mark on small screens (option A). #}
-            <button type="button" class="radar-notif-bell md:hidden" data-notif-bell
+            <button type="button" class="radar-notif-bell radar-notif-bell-mobile" data-notif-bell
                     aria-label="Notifications{% if unread_notifications %}, {{ unread_notifications }} unread{% endif %}"
                     aria-controls="notif-panel" aria-expanded="false" style="margin-left:.25rem;">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
@@ -239,7 +239,7 @@
                         needs no upload and no storage. -#}
                     {%- set _name = (current_user.display_name or "") | trim -%}
                     {# Bell: opens the notifications panel. The badge is a fact, never a ranking. #}
-                    <button type="button" class="radar-notif-bell hidden md:inline-flex" data-notif-bell
+                    <button type="button" class="radar-notif-bell radar-notif-bell-desktop" data-notif-bell
                             aria-label="Notifications{% if unread_notifications %}, {{ unread_notifications }} unread{% endif %}"
                             aria-controls="notif-panel" aria-expanded="false">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"

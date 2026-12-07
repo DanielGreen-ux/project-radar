@@ -2,6 +2,14 @@
 {% block title %}Profile — {{ app_name }}{% endblock %}
 {% block content %}
   <h1 class="text-3xl font-bold text-radar-text mb-2">Profile</h1>
+  {# Profile updated banner (rd-profile-flash) #}
+  {% if error %}
+    <p role="alert" style="border:1px solid #5B2B2B;background:#21100F;color:#FCA5A5;border-radius:8px;padding:10px 14px;font-size:.875rem;margin:0 0 16px;">{{ error }}</p>
+  {% endif %}
+  {% if message %}
+    <p role="status" style="border:1px solid #1E4231;background:#0F241B;color:#86EFAC;border-radius:8px;padding:10px 14px;font-size:.875rem;margin:0 0 16px;">{{ message }}</p>
+  {% endif %}
+
     <section class="rounded-xl border border-radar-border bg-radar-panel p-5 sm:p-6">
     <h2 class="text-lg font-semibold text-radar-text mb-3">Picture</h2>
     <div class="flex items-start gap-4" style="display:flex;align-items:flex-start;gap:16px;">

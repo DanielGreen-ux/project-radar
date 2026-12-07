@@ -16,7 +16,7 @@
             <p class="mt-2 inline-flex items-center rounded-full border border-radar-border px-2.5 py-0.5 text-xs text-radar-muted">Verified</p>
         {% else %}
             <p class="mt-2 inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs"
-               style="border-color:#E0B866;color:#E0B866;">Not verified</p>
+               style="border-color:var(--radar-gold, #e0b866);color:var(--radar-gold, #e0b866);">Not verified</p>
             <p class="mt-2 text-xs text-radar-muted">You can still contribute. Verification is used for recovery and email changes.</p>
             <form method="post" action="/account/profile/send-verification" class="mt-3">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />

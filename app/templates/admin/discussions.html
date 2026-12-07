@@ -3,9 +3,9 @@
 
 {% block content %}
 <div style="max-width: 860px; margin: 0 auto; padding: 24px 16px 64px;">
-    <p style="margin: 0 0 4px; font-size: 13px; color: #7C8CA3;">Admin</p>
+    <p style="margin: 0 0 4px; font-size: 13px; color: var(--radar-slate, #7c8ca3);">Admin</p>
     <h1 style="margin: 0 0 6px; font-size: 24px; color: #F3F4F6;">Discussion queue</h1>
-    <p style="margin: 0 0 20px; font-size: 14px; color: #94A3B8;">
+    <p style="margin: 0 0 20px; font-size: 14px; color: var(--radar-slate, #7c8ca3);">
         Questions and updates attached to listings. Nothing here is public until approved.
     </p>
 
@@ -16,16 +16,16 @@
             {% set active = (name == current_filter) %}
             <a href="?status={{ name }}"
                style="padding: 7px 12px; border-radius: 6px; font-size: 13px; text-decoration: none;
-                      border: 1px solid {% if active %}#22C55E{% else %}#263746{% endif %};
-                      color: {% if active %}#4ADE80{% else %}#94A3B8{% endif %};">
+                      border: 1px solid {% if active %}var(--radar-accent, #22c55e){% else %}#263746{% endif %};
+                      color: {% if active %}#4ADE80{% else %}var(--radar-slate, #7c8ca3){% endif %};">
                 {{ label }} ({{ counts.get(name, 0) }})
             </a>
         {% endfor %}
     </nav>
 
     {% if not posts %}
-        <p style="font-size: 14px; color: #94A3B8; border: 1px solid #263746;
-                  border-radius: 8px; padding: 16px; background: #111C19;">
+        <p style="font-size: 14px; color: var(--radar-slate, #7c8ca3); border: 1px solid #263746;
+                  border-radius: 8px; padding: 16px; background: var(--radar-panel-deep, #111c19);">
             Nothing {{ current_filter }}.
         </p>
     {% endif %}
@@ -33,11 +33,11 @@
     {% for post in posts %}
         {% set opp = opportunities_map.get(post.opportunity_id) %}
         <article style="border: 1px solid #263746; border-radius: 8px; padding: 16px;
-                        margin-bottom: 12px; background: #111C19;">
+                        margin-bottom: 12px; background: var(--radar-panel-deep, #111c19);">
             <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline;
                         margin-bottom: 8px;">
                 <strong style="font-size: 14px; color: #E5E7EB;">{{ post.display_name or "Anonymous" }}</strong>
-                <span style="font-size: 12px; color: #7C8CA3;">
+                <span style="font-size: 12px; color: var(--radar-slate, #7c8ca3);">
                     {{ post.created_at.strftime("%d %b %Y, %H:%M") }}
                 </span>
                 {% if opp %}
@@ -51,8 +51,8 @@
             {% set flags = flags_by_post.get(post.id, []) %}
             {% if flags %}
                 <div style="margin: 0 0 12px; padding: 10px 12px; border-radius: 6px;
-                            border: 1px solid #E0B866; background: #16231F;">
-                    <p style="margin: 0 0 6px; font-size: 12px; color: #E0B866; font-weight: 600;">
+                            border: 1px solid var(--radar-gold, #e0b866); background: #16231F;">
+                    <p style="margin: 0 0 6px; font-size: 12px; color: var(--radar-gold, #e0b866); font-weight: 600;">
                         {% if post.moderation_state.value == "approved" %}
                             Reported by {{ flags|length }} account{{ "" if flags|length == 1 else "s" }} — this post is still public
                         {% else %}
@@ -60,7 +60,7 @@
                         {% endif %}
                     </p>
                     {% for flag in flags %}
-                        <p style="margin: 0; font-size: 12px; color: #94A3B8;">
+                        <p style="margin: 0; font-size: 12px; color: var(--radar-slate, #7c8ca3);">
                             {{ flag_reasons.get(flag.reason, flag.reason) }}
                             · {{ flag.created_at.strftime("%d %b, %H:%M") }}
                             {% if flag.details %} — “{{ flag.details }}”{% endif %}
@@ -74,7 +74,7 @@
                       white-space: pre-line;">{{ post.body }}</p>
 
             {% if post.moderator_note %}
-                <p style="margin: 0 0 12px; font-size: 12px; color: #94A3B8;">
+                <p style="margin: 0 0 12px; font-size: 12px; color: var(--radar-slate, #7c8ca3);">
                     Note: {{ post.moderator_note }}
                 </p>
             {% endif %}
@@ -85,7 +85,7 @@
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
                     <button type="submit"
                             style="padding: 8px 14px; border-radius: 6px; border: 0; cursor: pointer;
-                                   background: #22C55E; color: #04120A; font-weight: 600; font-size: 13px;">
+                                   background: var(--radar-accent, #22c55e); color: #04120A; font-weight: 600; font-size: 13px;">
                         Approve
                     </button>
                 </form>
@@ -98,14 +98,14 @@
                                   background: #090F0D; color: #E5E7EB; font-size: 13px; width: 200px;" />
                     <button type="submit"
                             style="padding: 8px 14px; border-radius: 6px; cursor: pointer;
-                                   background: transparent; color: #F87171; border: 1px solid #263746;
+                                   background: transparent; color: var(--radar-red-soft, #f87171); border: 1px solid #263746;
                                    font-size: 13px;">
                         Reject
                     </button>
                 </form>
             {% elif post.moderation_state.value == "approved" %}
                 {% if flags %}
-                    <p style="margin: 0 0 10px; font-size: 12px; color: #94A3B8;">
+                    <p style="margin: 0 0 10px; font-size: 12px; color: var(--radar-slate, #7c8ca3);">
                         Reporting does not hide a post. Remove it if it should not be public.
                     </p>
                 {% endif %}
@@ -117,7 +117,7 @@
                                   background: #090F0D; color: #E5E7EB; font-size: 13px; width: 240px;" />
                     <button type="submit"
                             style="padding: 8px 14px; border-radius: 6px; cursor: pointer;
-                                   background: transparent; color: #F87171; border: 1px solid #263746;
+                                   background: transparent; color: var(--radar-red-soft, #f87171); border: 1px solid #263746;
                                    font-size: 13px;">
                         Remove
                     </button>
@@ -127,10 +127,10 @@
             {% set events = audit_history.get(post.id, []) %}
             {% if events %}
                 <details style="margin-top: 12px;">
-                    <summary style="font-size: 12px; color: #7C8CA3; cursor: pointer;">
+                    <summary style="font-size: 12px; color: var(--radar-slate, #7c8ca3); cursor: pointer;">
                         History ({{ events | length }})
                     </summary>
-                    <ul style="margin: 8px 0 0; padding-left: 18px; font-size: 12px; color: #94A3B8;">
+                    <ul style="margin: 8px 0 0; padding-left: 18px; font-size: 12px; color: var(--radar-slate, #7c8ca3);">
                         {% for event in events %}
                             <li style="margin-bottom: 4px;">
                                 {{ event.created_at.strftime("%d %b %Y, %H:%M") }} —

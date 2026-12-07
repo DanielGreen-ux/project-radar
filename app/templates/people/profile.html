@@ -11,7 +11,7 @@
     <div style="width: 96px; height: 96px; border-radius: 50%; flex: none;
                 overflow: hidden; display: flex; align-items: center;
                 justify-content: center; font-weight: 700; font-size: 32px;
-                background: #1B3226; color: #B9E7C9; border: 1px solid #1C2B26;">
+                background: #1B3226; color: #B9E7C9; border: 1px solid var(--radar-border, #1c2b26);">
       {%- set _photo = avatar_photo_url(person.avatar_image_key) -%}
       {%- if _photo -%}
         <img src="{{ _photo }}" alt="" width="96" height="96"
@@ -24,15 +24,15 @@
 
     <div style="min-width: 0; flex: 1;">
       <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-        <h1 style="margin: 0; font-size: 24px; font-weight: 650; color: #F3F7F5;">
+        <h1 style="margin: 0; font-size: 24px; font-weight: 650; color: var(--radar-paper, #f3f7f5);">
           {{ person.display_name or "Contributor" }}
         </h1>
-        <span style="font-size: 14px; color: #7A8F87;">@{{ person.handle }}</span>
+        <span style="font-size: 14px; color: var(--radar-muted-dark, #7a8f87);">@{{ person.handle }}</span>
         <span style="font-size: 11px; font-weight: 600; letter-spacing: .045em;
                      text-transform: uppercase; padding: 3px 8px; border-radius: 5px;
-                     border: 1px solid {% if is_publisher %}#25402F{% else %}#1C2B26{% endif %};
-                     color: {% if is_publisher %}#BFE9CE{% else %}#9DB3AA{% endif %};
-                     background: {% if is_publisher %}#12241A{% else %}#132019{% endif %};">
+                     border: 1px solid {% if is_publisher %}var(--radar-green-border-2, #25402f){% else %}var(--radar-border, #1c2b26){% endif %};
+                     color: {% if is_publisher %}var(--radar-green-soft, #bfe9ce){% else %}var(--radar-muted, #9db3aa){% endif %};
+                     background: {% if is_publisher %}var(--radar-panel-raised, #12291d){% else %}#132019{% endif %};">
           {{ role }}
         </span>
       </div>
@@ -40,21 +40,21 @@
       <ul style="list-style: none; display: flex; align-items: baseline; gap: 26px;
                  margin: 14px 0 0; padding: 0; flex-wrap: wrap;">
         <li style="display: flex; align-items: baseline; gap: 6px;">
-          <span style="font-size: 19px; font-weight: 700; color: {% if total_listings %}#F3F7F5{% else %}#7A8F87{% endif %};">
+          <span style="font-size: 19px; font-weight: 700; color: {% if total_listings %}var(--radar-paper, #f3f7f5){% else %}var(--radar-muted-dark, #7a8f87){% endif %};">
             {{ total_listings if total_listings else "—" }}
           </span>
-          <span style="font-size: 13.5px; color: #9DB3AA;">Publishes</span>
+          <span style="font-size: 13.5px; color: var(--radar-muted, #9db3aa);">Publishes</span>
         </li>
         <li style="display: flex; align-items: baseline; gap: 6px;">
-          <span style="font-size: 19px; font-weight: 700; color: {% if total_posts %}#F3F7F5{% else %}#7A8F87{% endif %};">
+          <span style="font-size: 19px; font-weight: 700; color: {% if total_posts %}var(--radar-paper, #f3f7f5){% else %}var(--radar-muted-dark, #7a8f87){% endif %};">
             {{ total_posts if total_posts else "—" }}
           </span>
-          <span style="font-size: 13.5px; color: #9DB3AA;">Contributions</span>
+          <span style="font-size: 13.5px; color: var(--radar-muted, #9db3aa);">Contributions</span>
         </li>
       </ul>
 
       {% if joined %}
-        <p style="margin: 10px 0 0; font-size: 13px; color: #7A8F87;">
+        <p style="margin: 10px 0 0; font-size: 13px; color: var(--radar-muted-dark, #7a8f87);">
           Joined Radar in {{ joined }}
         </p>
       {% endif %}
@@ -65,7 +65,7 @@
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
           <button type="submit"
                   style="min-height:44px;padding:0 16px;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer;
-                         background:{% if notify_on %}#12291D{% else %}#111C19{% endif %};color:{% if notify_on %}#BFE9CE{% else %}#E5F2EC{% endif %};border:1px solid #1C2B26;">
+                         background:{% if notify_on %}var(--radar-panel-raised, #12291d){% else %}var(--radar-panel-deep, #111c19){% endif %};color:{% if notify_on %}var(--radar-green-soft, #bfe9ce){% else %}var(--radar-text, #e5f2ec){% endif %};border:1px solid var(--radar-border, #1c2b26);">
             {% if notify_on %}Alerts on{% else %}Notify me{% endif %}
           </button>
         </form>
@@ -75,11 +75,11 @@
         <a href="/account/login?next=/people/{{ person.handle }}"
            style="min-height:44px;padding:0 16px;border-radius:8px;font-size:14px;font-weight:600;
                   display:inline-flex;align-items:center;text-decoration:none;
-                  background:#111C19;color:#E5F2EC;border:1px solid #1C2B26;">
+                  background:var(--radar-panel-deep, #111c19);color:var(--radar-text, #e5f2ec);border:1px solid var(--radar-border, #1c2b26);">
           Sign in to get alerts
         </a>
         {% endif %}
-        {% if notify_count %}<span style="font-size:13px;color:#7A8F87;">{{ notify_count }} get alerts</span>{% endif %}
+        {% if notify_count %}<span style="font-size:13px;color:var(--radar-muted-dark, #7a8f87);">{{ notify_count }} get alerts</span>{% endif %}
       </div>
 
       {% if person.bio %}
@@ -92,7 +92,7 @@
         <p style="margin: 10px 0 0; display: flex; flex-wrap: wrap; gap: 16px; font-size: 13.5px;">
           {% for link in links %}
             <a href="{{ link }}" rel="nofollow ugc noopener" target="_blank"
-               style="color: #22C55E; border-bottom: 1px solid rgba(34,197,94,.28);">
+               style="color: var(--radar-accent, #22c55e); border-bottom: 1px solid rgba(34,197,94,.28);">
               {{ link | replace("https://", "") | replace("http://", "") | truncate(42) }}
             </a>
           {% endfor %}
@@ -101,7 +101,7 @@
     </div>
   </div>
 
-  <hr style="border: 0; border-top: 1px solid #1C2B26; margin: 22px 0 0;" />
+  <hr style="border: 0; border-top: 1px solid var(--radar-border, #1c2b26); margin: 22px 0 0;" />
 
   <div style="display: grid; grid-template-columns: minmax(0,1fr) 250px; gap: 0;"
        class="profile-body">
@@ -109,25 +109,25 @@
 
       {% if listings %}
         <h2 style="margin: 0 0 13px; font-size: 12px; letter-spacing: .08em;
-                   text-transform: uppercase; color: #7A8F87; font-weight: 650;">
+                   text-transform: uppercase; color: var(--radar-muted-dark, #7a8f87); font-weight: 650;">
           Listings published
         </h2>
         <div style="margin-bottom: 26px;">
           {% for listing in listings %}
             <div style="display: flex; gap: 11px; align-items: flex-start;
-                        padding: 11px 0; border-bottom: 1px solid #1C2B26;">
+                        padding: 11px 0; border-bottom: 1px solid var(--radar-border, #1c2b26);">
               <span style="font-size: 11px; padding: 2px 7px; border-radius: 4px;
-                           border: 1px solid #1C2B26; color: #9DB3AA; white-space: nowrap;
+                           border: 1px solid var(--radar-border, #1c2b26); color: var(--radar-muted, #9db3aa); white-space: nowrap;
                            margin-top: 2px;">
                 {{ listing.status.value | replace("_", " ") | capitalize }}
               </span>
               <div>
-                <div style="font-size: 14px; color: #E5F2EC; font-weight: 500;">
+                <div style="font-size: 14px; color: var(--radar-text, #e5f2ec); font-weight: 500;">
                   <a href="/opportunities/{{ listing.slug }}" style="color: inherit;">
                     {{ listing.name }}
                   </a>
                 </div>
-                <div style="font-size: 12px; color: #7A8F87; margin-top: 2px;">
+                <div style="font-size: 12px; color: var(--radar-muted-dark, #7a8f87); margin-top: 2px;">
                   Posted {{ listing.created_at.strftime("%d %b %Y") }}
                 </div>
               </div>
@@ -137,21 +137,21 @@
       {% endif %}
 
       <h2 style="margin: 0 0 13px; font-size: 12px; letter-spacing: .08em;
-                 text-transform: uppercase; color: #7A8F87; font-weight: 650;">
+                 text-transform: uppercase; color: var(--radar-muted-dark, #7a8f87); font-weight: 650;">
         Contributions
       </h2>
 
       {% if posts %}
         {% for post in posts %}
-          <article style="border: 1px solid #1C2B26; border-radius: 9px;
-                          background: #0F1A16; padding: 13px 15px; margin-bottom: 9px;">
-            <p style="margin: 0 0 9px; font-size: 14px; color: #E5F2EC;
+          <article style="border: 1px solid var(--radar-border, #1c2b26); border-radius: 9px;
+                          background: var(--radar-panel, #0f1a16); padding: 13px 15px; margin-bottom: 9px;">
+            <p style="margin: 0 0 9px; font-size: 14px; color: var(--radar-text, #e5f2ec);
                       white-space: pre-line;">{{ post.body }}</p>
-            <div style="font-size: 12.5px; color: #7A8F87;">
+            <div style="font-size: 12.5px; color: var(--radar-muted-dark, #7a8f87);">
               on
               {% if post.opportunity %}
                 <a href="/opportunities/{{ post.opportunity.slug }}#discussion"
-                   style="color: #9DB3AA; border-bottom: 1px solid #1C2B26;">
+                   style="color: var(--radar-muted, #9db3aa); border-bottom: 1px solid var(--radar-border, #1c2b26);">
                   {{ post.opportunity.name }}
                 </a>
               {% else %}
@@ -162,39 +162,39 @@
           </article>
         {% endfor %}
         {% if posts_hidden %}
-          <p style="margin: 6px 0 0; font-size: 12px; color: #7A8F87;">
+          <p style="margin: 6px 0 0; font-size: 12px; color: var(--radar-muted-dark, #7a8f87);">
             Showing the {{ posts|length }} most recent of {{ total_posts }} approved contributions.
           </p>
         {% endif %}
       {% else %}
-        <p style="border: 1px dashed #1C2B26; border-radius: 9px; padding: 18px;
-                  text-align: center; color: #7A8F87; font-size: 13.5px; margin: 0;">
+        <p style="border: 1px dashed var(--radar-border, #1c2b26); border-radius: 9px; padding: 18px;
+                  text-align: center; color: var(--radar-muted-dark, #7a8f87); font-size: 13.5px; margin: 0;">
           No contributions yet.
         </p>
       {% endif %}
     </div>
 
-    <aside style="padding: 22px 20px 30px; border-left: 1px solid #1C2B26;
+    <aside style="padding: 22px 20px 30px; border-left: 1px solid var(--radar-border, #1c2b26);
                   background: #0C1411;">
       <h2 style="margin: 0 0 13px; font-size: 12px; letter-spacing: .08em;
-                 text-transform: uppercase; color: #7A8F87; font-weight: 650;">
+                 text-transform: uppercase; color: var(--radar-muted-dark, #7a8f87); font-weight: 650;">
         At a glance
       </h2>
       <dl style="margin: 0;">
         <div style="display: flex; justify-content: space-between; gap: 12px;
                     font-size: 13px; padding: 7px 0; border-bottom: 1px solid #16241E;">
-          <dt style="color: #7A8F87; margin: 0;">Role</dt>
-          <dd style="margin: 0; color: #E5F2EC;">{{ role }}</dd>
+          <dt style="color: var(--radar-muted-dark, #7a8f87); margin: 0;">Role</dt>
+          <dd style="margin: 0; color: var(--radar-text, #e5f2ec);">{{ role }}</dd>
         </div>
         {% if joined %}
           <div style="display: flex; justify-content: space-between; gap: 12px;
                       font-size: 13px; padding: 7px 0;">
-            <dt style="color: #7A8F87; margin: 0;">Member since</dt>
-            <dd style="margin: 0; color: #E5F2EC;">{{ joined }}</dd>
+            <dt style="color: var(--radar-muted-dark, #7a8f87); margin: 0;">Member since</dt>
+            <dd style="margin: 0; color: var(--radar-text, #e5f2ec);">{{ joined }}</dd>
           </div>
         {% endif %}
       </dl>
-      <p style="font-size: 13px; color: #9DB3AA; margin: 16px 0 0;">
+      <p style="font-size: 13px; color: var(--radar-muted, #9db3aa); margin: 16px 0 0;">
         Radar does not check what a contributor says. Read the listing's own
         sources before acting on anything here.
       </p>
@@ -207,7 +207,7 @@
     .profile-body { grid-template-columns: 1fr !important; }
     .profile-body > aside {
       border-left: 0 !important;
-      border-top: 1px solid #1C2B26;
+      border-top: 1px solid var(--radar-border, #1c2b26);
     }
   }
 </style>

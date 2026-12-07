@@ -7,7 +7,7 @@
     <p role="alert" style="border:1px solid #5B2B2B;background:#21100F;color:#FCA5A5;border-radius:8px;padding:10px 14px;font-size:.875rem;margin:0 0 16px;">{{ error }}</p>
   {% endif %}
   {% if message %}
-    <p role="status" style="border:1px solid #1E4231;background:#0F241B;color:#86EFAC;border-radius:8px;padding:10px 14px;font-size:.875rem;margin:0 0 16px;">{{ message }}</p>
+    <p role="status" style="border:1px solid var(--radar-green-border, #1e4231);background:#0F241B;color:#86EFAC;border-radius:8px;padding:10px 14px;font-size:.875rem;margin:0 0 16px;">{{ message }}</p>
   {% endif %}
 
     <section class="rounded-xl border border-radar-border bg-radar-panel p-5 sm:p-6">
@@ -44,7 +44,7 @@
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
             <button type="submit"
                     class="inline-flex items-center justify-center rounded-md px-4 text-sm font-medium"
-                    style="min-height:44px;background:#111C19;color:#F87171;border:1px solid #263746;">
+                    style="min-height:44px;background:var(--radar-panel-deep, #111c19);color:var(--radar-red-soft, #f87171);border:1px solid #263746;">
               Remove picture
             </button>
           </form>
@@ -58,7 +58,7 @@
     </div>
   </section>
   <section class="rounded-xl border border-radar-border bg-radar-panel p-6 mb-4">
-    <h2 class="text-lg font-semibold text-radar-text">Display name<span class="ml-2 rounded px-2 py-0.5 text-[11px] font-medium text-radar-accent align-middle" style="background:#12291D;border:1px solid #1E4231;">Public</span></h2>
+    <h2 class="text-lg font-semibold text-radar-text">Display name<span class="ml-2 rounded px-2 py-0.5 text-[11px] font-medium text-radar-accent align-middle" style="background:var(--radar-panel-raised, #12291d);border:1px solid var(--radar-green-border, #1e4231);">Public</span></h2>
     <form method="post" action="/account/profile/display-name" class="m-0">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
       <input name="display_name" value="{{ user.display_name or '' }}" maxlength="40" class="w-full rounded-lg border border-radar-border bg-radar-bg px-3 py-2 text-sm text-radar-text" style="width:100%;max-width:640px;min-height:44px;" />
@@ -70,7 +70,7 @@
   <section class="rounded-xl border border-radar-border bg-radar-panel p-6 mb-4">
     <h2 class="text-lg font-semibold text-radar-text">About you
       <span class="ml-2 rounded px-2 py-0.5 text-[11px] font-medium text-radar-accent align-middle"
-            style="background:#12291D;border:1px solid #1E4231;">Public</span>
+            style="background:var(--radar-panel-raised, #12291d);border:1px solid var(--radar-green-border, #1e4231);">Public</span>
     </h2>
     <p class="text-sm text-radar-muted mt-1 mb-4">
       Two or three lines on what you do, or what you look for. Anyone who opens
@@ -79,7 +79,7 @@
     <textarea name="bio" rows="3" maxlength="{{ max_bio | default(500) }}" form="public-details"
               data-count-for="bio-count" data-count-max="{{ max_bio | default(500) }}"
               class="w-full rounded-lg border border-radar-border bg-radar-bg px-3 py-2 text-sm text-radar-text"
-              style="resize:vertical;background-color:#0A0F0D;color:#E5F2EC;"
+              style="resize:vertical;background-color:var(--radar-bg, #0a0f0d);color:var(--radar-text, #e5f2ec);"
               placeholder="Optional">{{ user.bio or '' }}</textarea>
     <p class="mt-2 flex flex-wrap items-center gap-x-3 text-xs text-radar-muted">
       <span id="bio-count">{{ (user.bio or '') | length }} / {{ max_bio | default(500) }}</span>
@@ -89,7 +89,7 @@
 
     <h2 class="text-lg font-semibold text-radar-text mt-6">Links
       <span class="ml-2 rounded px-2 py-0.5 text-[11px] font-medium text-radar-accent align-middle"
-            style="background:#12291D;border:1px solid #1E4231;">Public</span>
+            style="background:var(--radar-panel-raised, #12291d);border:1px solid var(--radar-green-border, #1e4231);">Public</span>
     </h2>
     <p class="text-sm text-radar-muted mt-1 mb-4">
       Shown on your profile. One per line, starting with https://, up to
@@ -97,13 +97,13 @@
     </p>
     <textarea name="links" rows="2" maxlength="600" form="public-details"
               class="w-full rounded-lg border border-radar-border bg-radar-bg px-3 py-2 text-sm text-radar-text font-mono"
-              style="resize:vertical;background-color:#0A0F0D;color:#E5F2EC;"
+              style="resize:vertical;background-color:var(--radar-bg, #0a0f0d);color:var(--radar-text, #e5f2ec);"
               placeholder="https://your-site.example">{{ public_links | join('
 ') }}</textarea>
 
     <h2 class="text-lg font-semibold text-radar-text mt-6">Handle
       <span class="ml-2 rounded px-2 py-0.5 text-[11px] font-medium text-radar-accent align-middle"
-            style="background:#12291D;border:1px solid #1E4231;">Public</span>
+            style="background:var(--radar-panel-raised, #12291d);border:1px solid var(--radar-green-border, #1e4231);">Public</span>
       <span class="ml-1 text-xs font-normal text-radar-dim">Optional</span>
     </h2>
     <p class="text-sm text-radar-muted mt-1 mb-4">
@@ -117,7 +117,7 @@
              {% if handle_locked %}readonly{% endif %}
              form="public-details"
              class="w-full px-3 py-2 text-sm text-radar-text bg-radar-bg shrink-0"
-             style="background-color: #0A0F0D; color: #E5F2EC; border: 0; outline: none;"
+             style="background-color: var(--radar-bg, #0a0f0d); color: var(--radar-text, #e5f2ec); border: 0; outline: none;"
              placeholder="yourname" />
     </div>
     <p class="text-xs text-radar-muted mt-2">
@@ -151,7 +151,7 @@
   <section class="rounded-xl border border-radar-border bg-radar-panel p-6 mb-4">
     <h2 class="text-lg font-semibold text-radar-text">Share your profile
       <span class="ml-2 rounded px-2 py-0.5 text-[11px] font-medium text-radar-accent align-middle"
-            style="background:#12291D;border:1px solid #1E4231;">Public</span>
+            style="background:var(--radar-panel-raised, #12291d);border:1px solid var(--radar-green-border, #1e4231);">Public</span>
     </h2>
     {# The address is resolved here as well as in the route, on purpose. The
        screenshot that prompted this build showed the "only a path is known"
@@ -180,8 +180,8 @@
            aria-label="Your profile link"
            class="text-xs font-mono"
            style="flex:1 1 180px;min-width:0;max-width:100%;padding:10px 12px;
-                  border-radius:8px;border:1px solid #1C2B26;
-                  background-color:#0A0F0D;color:#9DB3AA;
+                  border-radius:8px;border:1px solid var(--radar-border, #1c2b26);
+                  background-color:var(--radar-bg, #0a0f0d);color:var(--radar-muted, #9db3aa);
                   display:block;text-decoration:none;
                   overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
                   line-height:1.4;">{{ _share_link }}</a>
@@ -190,7 +190,7 @@
                 data-label="Copy link"
                 class="text-xs"
                 style="flex:0 0 auto;min-height:44px;padding:0 18px;border-radius:8px;
-                       border:1px solid #2A3B34;background:#16241F;color:#C8D8D1;
+                       border:1px solid var(--radar-border-mid, #3a5045);background:var(--radar-panel-raised, #12291d);color:var(--radar-text-soft, #c9d9d0);
                        font-size:13px;font-weight:600;line-height:1;
                        cursor:pointer;white-space:nowrap;
                        display:inline-flex;align-items:center;justify-content:center;">
@@ -202,7 +202,7 @@
          printing None, which is what this row used to do. #}
       <p class="text-sm text-radar-muted mt-1 mb-3">Anyone with this link can open your profile.</p>
       <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
-        <span class="text-xs font-mono" style="flex:1 1 180px;min-width:0;padding:10px 12px;border-radius:8px;border:1px solid #1C2B26;background-color:#0A0F0D;color:#9DB3AA;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">/people/{{ public_handle }}</span>
+        <span class="text-xs font-mono" style="flex:1 1 180px;min-width:0;padding:10px 12px;border-radius:8px;border:1px solid var(--radar-border, #1c2b26);background-color:var(--radar-bg, #0a0f0d);color:var(--radar-muted, #9db3aa);display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">/people/{{ public_handle }}</span>
       </div>
       <p class="text-xs text-radar-muted mt-2">
         The site address is not set on this deployment, so only the path is known.

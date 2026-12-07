@@ -4,22 +4,22 @@
 {% block content %}
 <div style="max-width: 620px; margin: 0 auto; padding: 28px 18px 72px;">
 
-  <h1 style="margin: 0 0 6px; font-size: 24px; font-weight: 650; color: #F3F7F5;">
+  <h1 style="margin: 0 0 6px; font-size: 24px; font-weight: 650; color: var(--radar-paper, #f3f7f5);">
     Edit your profile
   </h1>
-  <p style="margin: 0 0 22px; font-size: 14px; color: #94A3B8;">
+  <p style="margin: 0 0 22px; font-size: 14px; color: var(--radar-slate, #7c8ca3);">
     This is what people see if they click your name on a discussion post, or open
     the link you share. Your email is never shown.
   </p>
 
   {% if error %}
     <p style="margin: 0 0 16px; padding: 10px 12px; border-radius: 6px;
-              border: 1px solid #7F1D1D; background: #2A1414; color: #F87171;
+              border: 1px solid var(--radar-red-border, #7f1d1d); background: var(--radar-red-bg, #2a1414); color: var(--radar-red-soft, #f87171);
               font-size: 13.5px;">{{ error }}</p>
   {% endif %}
   {% if message %}
     <p style="margin: 0 0 16px; padding: 10px 12px; border-radius: 6px;
-              border: 1px solid #25402F; background: #12241A; color: #BFE9CE;
+              border: 1px solid var(--radar-green-border-2, #25402f); background: var(--radar-panel-raised, #12291d); color: var(--radar-green-soft, #bfe9ce);
               font-size: 13.5px;">{{ message }}</p>
   {% endif %}
 
@@ -27,11 +27,11 @@
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
 
     <label for="handle" style="display: block; font-size: 13px; font-weight: 600;
-                               color: #E5F2EC; margin-bottom: 6px;">
+                               color: var(--radar-text, #e5f2ec); margin-bottom: 6px;">
       Handle
     </label>
     <div style="display: flex; align-items: center; gap: 6px; margin-bottom: 6px;">
-      <span style="font-size: 14px; color: #7A8F87;">/people/</span>
+      <span style="font-size: 14px; color: var(--radar-muted-dark, #7a8f87);">/people/</span>
       <input id="handle" name="handle" type="text" required
              value="{{ user.handle or '' }}" maxlength="30" autocomplete="off"
              spellcheck="false"
@@ -39,30 +39,30 @@
                     border: 1px solid #64748B; background: #090F0D;
                     color: #E5E7EB; font-size: 14px;" />
     </div>
-    <p style="margin: 0 0 20px; font-size: 12.5px; color: #7C8CA3;">
+    <p style="margin: 0 0 20px; font-size: 12.5px; color: var(--radar-slate, #7c8ca3);">
       3 to 30 characters: lowercase letters, numbers, underscores and hyphens.
       This is the link you share. Changing it later breaks links other people
       already have, so it can only change once every 30 days.
     </p>
 
     <label for="bio" style="display: block; font-size: 13px; font-weight: 600;
-                            color: #E5F2EC; margin-bottom: 6px;">
-      About you <span style="color: #7C8CA3; font-weight: 400;">(optional)</span>
+                            color: var(--radar-text, #e5f2ec); margin-bottom: 6px;">
+      About you <span style="color: var(--radar-slate, #7c8ca3); font-weight: 400;">(optional)</span>
     </label>
     <textarea id="bio" name="bio" rows="4" maxlength="{{ max_bio }}"
               style="width: 100%; box-sizing: border-box; padding: 10px 12px;
                      border-radius: 6px; border: 1px solid #64748B;
                      background: #090F0D; color: #E5E7EB; font-size: 14px;
                      line-height: 1.5; resize: vertical;">{{ user.bio or '' }}</textarea>
-    <p style="margin: 6px 0 20px; font-size: 12.5px; color: #7C8CA3;">
+    <p style="margin: 6px 0 20px; font-size: 12.5px; color: var(--radar-slate, #7c8ca3);">
       Up to {{ max_bio }} characters. No links, phone numbers or email addresses
       here — put those in the field below. What you write here is not checked by
       Radar before it appears.
     </p>
 
     <label for="links" style="display: block; font-size: 13px; font-weight: 600;
-                              color: #E5F2EC; margin-bottom: 6px;">
-      Links <span style="color: #7C8CA3; font-weight: 400;">(optional, up to {{ max_links }})</span>
+                              color: var(--radar-text, #e5f2ec); margin-bottom: 6px;">
+      Links <span style="color: var(--radar-slate, #7c8ca3); font-weight: 400;">(optional, up to {{ max_links }})</span>
     </label>
     <textarea id="links" name="links" rows="3" maxlength="600"
               placeholder="https://your-site.example"
@@ -70,7 +70,7 @@
                      border-radius: 6px; border: 1px solid #64748B;
                      background: #090F0D; color: #E5E7EB; font-size: 14px;
                      font-family: ui-monospace, Menlo, monospace; resize: vertical;">{{ links | join('\n') }}</textarea>
-    <p style="margin: 6px 0 24px; font-size: 12.5px; color: #7C8CA3;">
+    <p style="margin: 6px 0 24px; font-size: 12.5px; color: var(--radar-slate, #7c8ca3);">
       One per line. They must start with https:// or http:// and are marked
       nofollow, so they will not lift your search ranking anywhere.
     </p>
@@ -78,14 +78,14 @@
     <div style="display: flex; gap: 10px; align-items: center;">
       <button type="submit"
               style="padding: 9px 18px; border-radius: 7px; border: 0;
-                     cursor: pointer; background: #22C55E; color: #04120A;
+                     cursor: pointer; background: var(--radar-accent, #22c55e); color: #04120A;
                      font-weight: 600; font-size: 14px;">
         Save
       </button>
       {% if user.handle %}
         <a href="/people/{{ user.handle }}"
-           style="font-size: 13.5px; color: #9DB3AA; text-decoration: none;
-                  border-bottom: 1px solid #1C2B26;">
+           style="font-size: 13.5px; color: var(--radar-muted, #9db3aa); text-decoration: none;
+                  border-bottom: 1px solid var(--radar-border, #1c2b26);">
           View your profile
         </a>
       {% endif %}

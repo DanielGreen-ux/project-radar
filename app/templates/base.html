@@ -10,6 +10,7 @@
     {# Runs before first paint: reveal-animations only hide content when JS is
        present, so a JS failure leaves everything visible. #}
     <script>document.documentElement.classList.add("js");</script>
+    <script>(function () { try { if (localStorage.getItem("radar-theme") === "light") { document.documentElement.setAttribute("data-theme", "light"); } } catch (e) {} })();</script>
 
     <meta name="description" content="{% block description %}Radar helps you discover online opportunities and understand their risks before you participate.{% endblock %}" />
 
@@ -38,6 +39,7 @@
 
     <link rel="icon" type="image/svg+xml" href="/static/img/favicon.svg" />
     <link rel="stylesheet" href="/static/css/app.css" />
+    <link rel="stylesheet" href="/static/css/theme.css" />
     <style>
         /* Mobile menu. Scoped to the small-screen breakpoint so the desktop header
            is untouched, and deliberately outside Tailwind's utility set so nothing
@@ -84,23 +86,23 @@
             display: inline-flex; align-items: center; gap: .3125rem;
             min-height: 44px; padding: 0 .25rem;
             background: none; border: 0; border-radius: 8px;
-            color: #9db3aa; cursor: pointer;
+            color: var(--radar-muted, #9db3aa); cursor: pointer;
         }
-        .radar-account-btn:hover, .radar-account-btn[data-open="true"] { color: #e5f2ec; }
+        .radar-account-btn:hover, .radar-account-btn[data-open="true"] { color: var(--radar-text, #e5f2ec); }
         .radar-avatar-img {
         width: 100%; height: 100%; display: block;
         object-fit: cover; object-position: center; border-radius: 50%;
     }
-    .radar-caret { font-size: .6875rem; line-height: 1; color: #94A3B8; }
+    .radar-caret { font-size: .6875rem; line-height: 1; color: var(--radar-slate, #7c8ca3); }
     /* Hover, open and keyboard focus. Subtle: a border and a shade, no glow. */
     .radar-account-btn { transition: color .175s ease; }
     .radar-account-btn:hover .radar-avatar,
     .radar-account-btn[data-open="true"] .radar-avatar {
-        border-color: #22C55E;
+        border-color: var(--radar-accent, #22c55e);
     }
-    .radar-account-btn:hover { color: #e5f2ec; }
+    .radar-account-btn:hover { color: var(--radar-text, #e5f2ec); }
     .radar-account-btn:focus-visible {
-        outline: 2px solid #22C55E; outline-offset: 2px;
+        outline: 2px solid var(--radar-accent, #22c55e); outline-offset: 2px;
     }
     @media (prefers-reduced-motion: reduce) {
         .radar-avatar, .radar-account-btn { transition: none; }
@@ -108,33 +110,33 @@
         .radar-sheet {
             display: none; position: absolute; top: calc(100% - .125rem); right: .25rem;
             width: min(16.5rem, calc(100vw - 1.5rem));
-            background: #0f1a16; border: 1px solid #1c2b26; border-radius: 14px;
+            background: var(--radar-panel, #0f1a16); border: 1px solid var(--radar-border, #1c2b26); border-radius: 14px;
             box-shadow: 0 20px 45px rgba(0, 0, 0, .55); overflow: hidden;
             z-index: 60; text-align: left;
         }
         .radar-sheet[data-open="true"] { display: block; }
-        .radar-sheet-who { padding: .8125rem .875rem .6875rem; border-bottom: 1px solid #1c2b26; }
-        .radar-sheet-name { font-weight: 600; color: #e5f2ec; font-size: .875rem; }
+        .radar-sheet-who { padding: .8125rem .875rem .6875rem; border-bottom: 1px solid var(--radar-border, #1c2b26); }
+        .radar-sheet-name { font-weight: 600; color: var(--radar-text, #e5f2ec); font-size: .875rem; }
         .radar-sheet-email {
-            color: #9db3aa; font-size: .71875rem;
+            color: var(--radar-muted, #9db3aa); font-size: .71875rem;
             white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
         }
         .radar-sheet-item {
             display: flex; align-items: center; gap: .625rem; width: 100%;
             min-height: 44px; padding: .5rem .875rem;
             background: none; border: 0; cursor: pointer; text-align: left;
-            color: #e5f2ec; font-size: .84375rem; text-decoration: none;
+            color: var(--radar-text, #e5f2ec); font-size: .84375rem; text-decoration: none;
         }
         .radar-sheet-item:hover { background: rgba(34, 197, 94, .08); }
-        .radar-sheet-sep { height: 1px; background: #1c2b26; }
-        .radar-sheet-item.is-danger { color: #ff6b6b; }
+        .radar-sheet-sep { height: 1px; background: var(--radar-border, #1c2b26); }
+        .radar-sheet-item.is-danger { color: var(--radar-red-soft, #f87171); }
 
         /* ---- Full-height drawer (below md only) ---------------------- */
         @media (max-width: 767.98px) {
             #mobile-menu-panel {
                 position: fixed; inset: 0; z-index: 70;
                 display: none; flex-direction: column;
-                background: #0a0f0d; border: 0; overflow: hidden;
+                background: var(--radar-bg, #0a0f0d); border: 0; overflow: hidden;
             }
             #mobile-menu-panel[data-open="true"] { display: flex; }
             body.radar-scroll-locked { overflow: hidden; }
@@ -142,43 +144,43 @@
         .radar-drawer-bar {
             display: flex; align-items: center; justify-content: space-between;
             padding: .5rem .5rem .5rem 1rem;
-            border-bottom: 1px solid #1c2b26; flex: 0 0 auto;
+            border-bottom: 1px solid var(--radar-border, #1c2b26); flex: 0 0 auto;
         }
         .radar-drawer-brand {
             display: inline-flex; align-items: center; gap: .5rem;
-            font-weight: 600; color: #e5f2ec; letter-spacing: -.01em;
+            font-weight: 600; color: var(--radar-text, #e5f2ec); letter-spacing: -.01em;
         }
         .radar-drawer-brand::before {
             content: ""; width: 16px; height: 16px; border-radius: 999px;
-            border: 1.6px solid #22c55e; box-shadow: inset 0 0 0 3px #0a0f0d, inset 0 0 0 4.2px #22c55e;
+            border: 1.6px solid var(--radar-accent, #22c55e); box-shadow: inset 0 0 0 3px var(--radar-bg, #0a0f0d), inset 0 0 0 4.2px var(--radar-accent, #22c55e);
         }
         .radar-drawer-close {
             display: inline-flex; align-items: center; justify-content: center;
             width: 44px; height: 44px; border: 0; border-radius: 8px;
-            background: none; color: #9db3aa; cursor: pointer;
+            background: none; color: var(--radar-muted, #9db3aa); cursor: pointer;
         }
-        .radar-drawer-close:hover { color: #e5f2ec; }
+        .radar-drawer-close:hover { color: var(--radar-text, #e5f2ec); }
         .radar-drawer-body {
             flex: 1 1 auto; overflow-y: auto;
             padding: .5rem .75rem calc(1rem + env(safe-area-inset-bottom));
         }
         .radar-drawer-group {
             font-size: .625rem; letter-spacing: .09em; text-transform: uppercase;
-            color: #6f8286; font-weight: 600; padding: 1rem .5rem .4375rem;
+            color: var(--radar-muted-dark, #7a8f87); font-weight: 600; padding: 1rem .5rem .4375rem;
         }
         .radar-drawer-item {
             display: flex; align-items: center; gap: .75rem; min-height: 48px;
             padding: 0 .625rem; border-radius: 9px;
-            color: #e5f2ec; font-size: .875rem; text-decoration: none;
+            color: var(--radar-text, #e5f2ec); font-size: .875rem; text-decoration: none;
         }
         .radar-drawer-item:hover { background: rgba(34, 197, 94, .08); }
         .radar-drawer-item[aria-current="page"] {
-            background: rgba(34, 197, 94, .10); color: #22c55e;
-            box-shadow: inset 2px 0 0 #22c55e;
+            background: rgba(34, 197, 94, .10); color: var(--radar-accent, #22c55e);
+            box-shadow: inset 2px 0 0 var(--radar-accent, #22c55e);
         }
         .radar-drawer-grow { flex: 1; }
-        .radar-drawer-arrow { color: #5d6f73; font-size: .9375rem; }
-        .radar-drawer-dot { width: 6px; height: 6px; border-radius: 999px; background: #22c55e; }
+        .radar-drawer-arrow { color: var(--radar-muted-dark, #7a8f87); font-size: .9375rem; }
+        .radar-drawer-dot { width: 6px; height: 6px; border-radius: 999px; background: var(--radar-accent, #22c55e); }
 
         /* ---- Avatar menu also on desktop ----------------------------- */
         @media (min-width: 768px) {
@@ -233,6 +235,15 @@
             </div>
             {# Account area: avatar and sign out when signed in; sign in and sign up when signed out. #}
             <div class="radar-account-wrap flex items-center gap-2 text-xs sm:text-sm">
+    <button type="button" class="radar-theme-toggle" aria-pressed="false" aria-label="Switch to light theme">
+        <svg class="radar-theme-icon radar-theme-icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v2.5M12 19.5V22M4.2 4.2l1.8 1.8M18 18l1.8 1.8M2 12h2.5M19.5 12H22M4.2 19.8L6 18M18 6l1.8-1.8" />
+        </svg>
+        <svg class="radar-theme-icon radar-theme-icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
+        </svg>
+    </button>
                 {% if current_user %}
                     {#- Avatar first: it survives at 390px where a display name does not.
                         The initial comes from data the page already holds, so this
@@ -564,5 +575,29 @@
     </script>
 
     {% block scripts %}{% endblock %}
+    <!-- radar-theme-toggle-js -->
+    <script>
+    (function () {
+        var root = document.documentElement;
+        var toggles = document.querySelectorAll(".radar-theme-toggle");
+        function sync(theme) {
+            var light = theme === "light";
+            if (light) { root.setAttribute("data-theme", "light"); } else { root.removeAttribute("data-theme"); }
+            for (var i = 0; i < toggles.length; i++) {
+                toggles[i].setAttribute("aria-pressed", light ? "true" : "false");
+                toggles[i].setAttribute("aria-label", light ? "Switch to dark theme" : "Switch to light theme");
+            }
+        }
+        function current() { return root.getAttribute("data-theme") === "light" ? "light" : "dark"; }
+        for (var i = 0; i < toggles.length; i++) {
+            toggles[i].addEventListener("click", function () {
+                var next = current() === "light" ? "dark" : "light";
+                try { localStorage.setItem("radar-theme", next); } catch (e) {}
+                sync(next);
+            });
+        }
+        sync(current());
+    })();
+    </script>
 </body>
 </html>

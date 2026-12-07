@@ -32,6 +32,7 @@ from sqlalchemy.orm import selectinload
 
 from app.config import settings
 from app.services.user_auth import get_request_user
+from app.services.opportunity_visibility import public_opportunity_clause
 from app.database import get_session
 from app.models import Opportunity, User
 from app.models.discussion_post import DiscussionPost
@@ -89,12 +90,15 @@ async def contributor_profile(
     if not user:
         raise HTTPException(status_code=404, detail="Profile not found")
 
-    # Published listings, only while they are public. A closed listing is still
-    # shown - the record of having published it should not vanish - but the
-    # count below is of everything shown, so no number claims more than exists.
+    # Option A: a profile only claims listings that are actually live for the
+    # public right now - ACTIVE + the same visibility gate the rest of the
+    # site uses. Needs-verification, draft, high-risk and other unpublished
+    # items do not appear, do not count, and do not earn the Publisher badge.
     listing_rows = await session.execute(
         select(Opportunity)
         .where(Opportunity.created_by_user_id == user.id)
+        .where(Opportunity.status == OpportunityStatus.ACTIVE)
+        .where(public_opportunity_clause(Opportunity.id))
         .order_by(Opportunity.created_at.desc())
         .limit(LISTINGS_SHOWN)
     )
@@ -122,6 +126,8 @@ async def contributor_profile(
     approved_listings = await session.execute(
         select(func.count(Opportunity.id))
         .where(Opportunity.created_by_user_id == user.id)
+        .where(Opportunity.status == OpportunityStatus.ACTIVE)
+        .where(public_opportunity_clause(Opportunity.id))
     )
     total_listings = approved_listings.scalar_one()
 

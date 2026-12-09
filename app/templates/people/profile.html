@@ -3,6 +3,30 @@
 
 {% block content %}
 <div style="max-width: 980px; margin: 0 auto; padding: 28px 18px 72px;">
+  {# Default banner: ships with the members build. Custom uploads are a later upgrade. #}
+  <div class="profile-banner" aria-hidden="true">
+    <svg viewBox="0 0 1200 180" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="pb-g" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#12291d"/><stop offset=".55" stop-color="#0f1a16"/><stop offset="1" stop-color="#0a0f0d"/>
+        </linearGradient>
+      </defs>
+      <rect width="1200" height="180" fill="url(#pb-g)"/>
+      <g stroke="#1c2b26" stroke-width="1"><path d="M150 0V180"/><path d="M300 0V180"/><path d="M450 0V180"/><path d="M600 0V180"/><path d="M750 0V180"/><path d="M900 0V180"/><path d="M1050 0V180"/></g>
+      <g fill="none" stroke="#22c55e">
+        <circle cx="1010" cy="92" r="26" stroke-opacity=".6"/>
+        <circle cx="1010" cy="92" r="58" stroke-opacity=".4"/>
+        <circle cx="1010" cy="92" r="96" stroke-opacity=".24"/>
+        <circle cx="1010" cy="92" r="140" stroke-opacity=".13"/>
+        <circle cx="1010" cy="92" r="188" stroke-opacity=".07"/>
+      </g>
+      <path d="M1010 92 L1120 14" stroke="#22c55e" stroke-opacity=".85" stroke-width="2.5" stroke-linecap="round"/>
+      <circle cx="1010" cy="92" r="5.5" fill="#22c55e"/>
+      <circle cx="880" cy="40" r="2.2" fill="#22c55e" fill-opacity=".7"/>
+      <circle cx="700" cy="140" r="2.2" fill="#22c55e" fill-opacity=".45"/>
+      <circle cx="420" cy="60" r="2.2" fill="#22c55e" fill-opacity=".6"/>
+    </svg>
+  </div>
 
   {# --- identity, TikTok-shaped: name, handle, three numbers --- #}
   <div style="display: flex; gap: 20px; align-items: flex-start; flex-wrap: wrap;">
@@ -45,11 +69,16 @@
           </span>
           <span style="font-size: 13.5px; color: var(--radar-muted, #9db3aa);">Publishes</span>
         </li>
+        <li class="alerts-stat" style="display: flex; align-items: baseline; gap: 6px;">
+          <svg class="alerts-bell" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
+          <span style="font-size: 19px; font-weight: 700; color: var(--radar-text, #e5f2ec);"><span class="alerts-count" id="alerts-count">{{ notify_count }}</span></span>
+          <span style="font-size: 13.5px; color: var(--radar-muted, #9db3aa);">Alerts on</span>
+        </li>
         <li style="display: flex; align-items: baseline; gap: 6px;">
-          <span style="font-size: 19px; font-weight: 700; color: {% if total_posts %}var(--radar-paper, #f3f7f5){% else %}var(--radar-muted-dark, #7a8f87){% endif %};">
-            {{ total_posts if total_posts else "—" }}
+          <span style="font-size: 19px; font-weight: 700; color: {% if total_reports %}var(--radar-paper, #f3f7f5){% else %}var(--radar-muted-dark, #7a8f87){% endif %};">
+            {{ total_reports if total_reports else "—" }}
           </span>
-          <span style="font-size: 13.5px; color: var(--radar-muted, #9db3aa);">Contributions</span>
+          <span style="font-size: 13.5px; color: var(--radar-muted, #9db3aa);">Reports</span>
         </li>
       </ul>
 
@@ -59,27 +88,46 @@
         </p>
       {% endif %}
 
-      <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:14px 0 0;">
+      <div class="profile-actions">
+        {% if not notify_self %}
         {% if notify_signed_in %}
-        <form method="post" action="/people/{{ person.handle }}/notify" class="m-0">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-          <button type="submit"
-                  style="min-height:44px;padding:0 16px;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer;
-                         background:{% if notify_on %}var(--radar-panel-raised, #12291d){% else %}var(--radar-panel-deep, #111c19){% endif %};color:{% if notify_on %}var(--radar-green-soft, #bfe9ce){% else %}var(--radar-text, #e5f2ec){% endif %};border:1px solid var(--radar-border, #1c2b26);">
-            {% if notify_on %}Alerts on{% else %}Notify me{% endif %}
-          </button>
-        </form>
+        <div class="notify-wrap">
+          <form method="post" action="/people/{{ person.handle }}/notify" class="m-0" id="notify-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+            <button type="submit"
+                    class="notify-bell{% if notify_on %} on{% endif %}"
+                    id="notify-bell"
+                    aria-pressed="{{ 'true' if notify_on else 'false' }}"
+                    aria-label="Toggle alerts for {{ person.display_name or person.handle }}"
+                    title="Notify me about @{{ person.handle }}">
+              <svg class="bell-ic" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
+            </button>
+          </form>
+          <div class="notify-hint" id="notify-hint" role="status">
+            <span id="notify-hint-text">Click the bell to get an alert when <b>@{{ person.handle }}</b> posts.</span>
+            <button type="button" class="hint-close" id="notify-hint-close" aria-label="Dismiss">&times;</button>
+          </div>
+        </div>
         {% else %}
-        {# Signed out: an alert has to know who to tell, so the honest control is
-           a link to sign in, not a button that bounces. #}
-        <a href="/account/login?next=/people/{{ person.handle }}"
-           style="min-height:44px;padding:0 16px;border-radius:8px;font-size:14px;font-weight:600;
-                  display:inline-flex;align-items:center;text-decoration:none;
-                  background:var(--radar-panel-deep, #111c19);color:var(--radar-text, #e5f2ec);border:1px solid var(--radar-border, #1c2b26);">
+        <a href="/account/login?next=/people/{{ person.handle }}" class="share-profile-btn">
           Sign in to get alerts
         </a>
         {% endif %}
-        {% if notify_count %}<span style="font-size:13px;color:var(--radar-muted-dark, #7a8f87);">{{ notify_count }} get alerts</span>{% endif %}
+        {% endif %}
+        <div style="position:relative;display:inline-flex;">
+          <button type="button" class="share-profile-btn" id="share-profile-btn"
+                  data-url="{{ base_url }}/people/{{ person.handle }}"
+                  data-title="{{ person.display_name or person.handle }} on Radar">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="2.4"/><circle cx="6" cy="12" r="2.4"/><circle cx="18" cy="19" r="2.4"/><path d="M8.1 13.3l7.8 4.4M15.9 6.3l-7.8 4.4"/></svg>
+            Share profile
+          </button>
+          <div class="share-popover" id="share-popover" role="menu" aria-label="Share this profile">
+            <button type="button" id="share-copy">Copy link</button>
+            <a id="share-x" target="_blank" rel="noopener noreferrer" href="#">Post on X</a>
+            <a id="share-whatsapp" target="_blank" rel="noopener noreferrer" href="#">Share on WhatsApp</a>
+            <a id="share-telegram" target="_blank" rel="noopener noreferrer" href="#">Share on Telegram</a>
+          </div>
+        </div>
       </div>
 
       {% if person.bio %}
@@ -138,38 +186,65 @@
 
       <h2 style="margin: 0 0 13px; font-size: 12px; letter-spacing: .08em;
                  text-transform: uppercase; color: var(--radar-muted-dark, #7a8f87); font-weight: 650;">
-        Contributions
+          Reports
       </h2>
 
-      {% if posts %}
-        {% for post in posts %}
+      {% if activity %}
+        {% for item in activity %}
+          {% if item.kind == "post" %}
           <article style="border: 1px solid var(--radar-border, #1c2b26); border-radius: 9px;
                           background: var(--radar-panel, #0f1a16); padding: 13px 15px; margin-bottom: 9px;">
+            <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
+              <span style="font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--radar-muted, #9db3aa);border:1px solid var(--radar-border, #1c2b26);border-radius:5px;padding:2px 7px;">Discussion</span>
+            </div>
             <p style="margin: 0 0 9px; font-size: 14px; color: var(--radar-text, #e5f2ec);
-                      white-space: pre-line;">{{ post.body }}</p>
+                      white-space: pre-line;">{{ item.body }}</p>
             <div style="font-size: 12.5px; color: var(--radar-muted-dark, #7a8f87);">
               on
-              {% if post.opportunity %}
-                <a href="/opportunities/{{ post.opportunity.slug }}#discussion"
+              {% if item.opportunity %}
+                <a href="/opportunities/{{ item.opportunity.slug }}#discussion"
                    style="color: var(--radar-muted, #9db3aa); border-bottom: 1px solid var(--radar-border, #1c2b26);">
-                  {{ post.opportunity.name }}
+                  {{ item.opportunity.name }}
                 </a>
               {% else %}
                 a listing that is no longer available
               {% endif %}
-              · {{ post.created_at.strftime("%d %b %Y") }}
+              · {{ item.created_at.strftime("%d %b %Y") }}
             </div>
           </article>
+          {% else %}
+          <article style="border: 1px solid var(--radar-border, #1c2b26); border-radius: 9px;
+                          background: var(--radar-panel, #0f1a16); padding: 13px 15px; margin-bottom: 9px;">
+            <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
+              <span style="font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--radar-green-soft, #bfe9ce);border:1px solid var(--radar-green-border-2, #25402f);background:var(--radar-panel-raised, #12241a);border-radius:5px;padding:2px 7px;">Report</span>
+              <span style="font-size:10px;color:var(--radar-gold, #e0b866);">Unverified</span>
+            </div>
+            <p style="margin: 0 0 9px; font-size: 14px; color: var(--radar-text, #e5f2ec);
+                      white-space: pre-line;">{{ item.body }}</p>
+            <div style="font-size: 12.5px; color: var(--radar-muted-dark, #7a8f87);">
+              on
+              {% if item.opportunity %}
+                <a href="/opportunities/{{ item.opportunity.slug }}#reports"
+                   style="color: var(--radar-muted, #9db3aa); border-bottom: 1px solid var(--radar-border, #1c2b26);">
+                  {{ item.opportunity.name }}
+                </a>
+              {% else %}
+                a listing that is no longer available
+              {% endif %}
+              · {{ item.created_at.strftime("%d %b %Y") }}
+            </div>
+          </article>
+          {% endif %}
         {% endfor %}
-        {% if posts_hidden %}
+        {% if activity_hidden %}
           <p style="margin: 6px 0 0; font-size: 12px; color: var(--radar-muted-dark, #7a8f87);">
-            Showing the {{ posts|length }} most recent of {{ total_posts }} approved contributions.
+            Showing the {{ activity|length }} most recent of {{ total_reports }} approved reports.
           </p>
         {% endif %}
       {% else %}
         <p style="border: 1px dashed var(--radar-border, #1c2b26); border-radius: 9px; padding: 18px;
                   text-align: center; color: var(--radar-muted-dark, #7a8f87); font-size: 13.5px; margin: 0;">
-          No contributions yet.
+          No reports yet.
         </p>
       {% endif %}
     </div>
@@ -211,4 +286,77 @@
     }
   }
 </style>
+
+<script>
+(function () {
+  var shareBtn = document.getElementById('share-profile-btn');
+  var popover = document.getElementById('share-popover');
+  var copyBtn = document.getElementById('share-copy');
+  function profileUrl() {
+    var u = shareBtn ? (shareBtn.getAttribute('data-url') || '') : '';
+    return u || (window.location.origin + window.location.pathname);
+  }
+  if (shareBtn) {
+    shareBtn.addEventListener('click', function () {
+      var url = profileUrl();
+      var title = shareBtn.getAttribute('data-title') || document.title;
+      if (navigator.share) { navigator.share({ title: title, url: url }).catch(function () {}); return; }
+      if (popover) {
+        var x = document.getElementById('share-x');
+        var wa = document.getElementById('share-whatsapp');
+        var tg = document.getElementById('share-telegram');
+        if (x) x.href = 'https://twitter.com/intent/tweet?url=' + encodeURIComponent(url) + '&text=' + encodeURIComponent(title);
+        if (wa) wa.href = 'https://wa.me/?text=' + encodeURIComponent(title + ' ' + url);
+        if (tg) tg.href = 'https://t.me/share/url?url=' + encodeURIComponent(url) + '&text=' + encodeURIComponent(title);
+        popover.classList.toggle('open');
+      }
+    });
+  }
+  if (copyBtn) {
+    copyBtn.addEventListener('click', function () {
+      var url = profileUrl();
+      var done = function () { copyBtn.textContent = 'Copied to clipboard'; setTimeout(function () { copyBtn.textContent = 'Copy link'; }, 1600); };
+      if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(url).then(done, done); } else { done(); }
+    });
+  }
+  document.addEventListener('click', function (e) {
+    if (popover && popover.classList.contains('open') && !popover.contains(e.target) && e.target !== shareBtn && !shareBtn.contains(e.target)) {
+      popover.classList.remove('open');
+    }
+  });
+  var bell = document.getElementById('notify-bell');
+  var form = document.getElementById('notify-form');
+  var countEl = document.getElementById('alerts-count');
+  var hint = document.getElementById('notify-hint');
+  var hintText = document.getElementById('notify-hint-text');
+  var hintClose = document.getElementById('notify-hint-close');
+  var HINT_KEY = 'radar_notify_hint_dismissed';
+  try { if (window.localStorage && localStorage.getItem(HINT_KEY) === '1' && hint) { hint.hidden = true; } } catch (e) {}
+  if (hintClose && hint) {
+    hintClose.addEventListener('click', function () {
+      hint.hidden = true;
+      try { localStorage.setItem(HINT_KEY, '1'); } catch (e) {}
+    });
+  }
+  function setHint(on) {
+    if (!hintText) return;
+    hintText.innerHTML = on
+      ? 'Alerts on — you will get an alert when <b>{{ person.handle }}</b> posts.'
+      : 'Alerts off — you will not be notified.';
+  }
+  if (bell && form) {
+    bell.addEventListener('click', function (e) {
+      e.preventDefault();
+      bell.classList.remove('shake'); void bell.offsetWidth; bell.classList.add('shake');
+      var turningOn = !bell.classList.contains('on');
+      bell.classList.toggle('on', turningOn);
+      bell.setAttribute('aria-pressed', turningOn ? 'true' : 'false');
+      if (countEl) countEl.textContent = Math.max(0, (parseInt(countEl.textContent, 10) || 0) + (turningOn ? 1 : -1));
+      setHint(turningOn);
+      fetch(form.action, { method: 'POST', body: new FormData(form), credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } })
+        .catch(function () { form.submit(); });
+    });
+  }
+})();
+</script>
 {% endblock %}

@@ -1,0 +1,207 @@
+/* Radar — members & discovery additions (build: members-1)
+   Uses the theme's --radar-* variables with dark fallbacks, same pattern as
+   theme.css, so light and dark both work without a rebuild. */
+
+/* ---------------- Profile banner ---------------- */
+.profile-banner {
+  width: 100%;
+  height: 132px;
+  border: 1px solid var(--radar-border, #1c2b26);
+  border-radius: 14px;
+  overflow: hidden;
+  margin-bottom: 18px;
+  line-height: 0;
+}
+.profile-banner svg { width: 100%; height: 100%; display: block; }
+@media (max-width: 640px) { .profile-banner { height: 84px; } }
+
+/* ---------------- Profile actions: bell + share ---------------- */
+.profile-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin: 14px 0 0;
+}
+.share-profile-btn {
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--radar-panel-raised, #12291d);
+  color: var(--radar-green-soft, #bfe9ce);
+  border: 1px solid var(--radar-border, #1c2b26);
+  text-decoration: none;
+}
+.share-profile-btn:hover { border-color: var(--radar-accent, #22c55e); color: var(--radar-text, #e5f2ec); }
+
+.share-popover {
+  position: absolute;
+  z-index: 30;
+  margin-top: 8px;
+  min-width: 210px;
+  background: var(--radar-panel, #0f1a16);
+  border: 1px solid var(--radar-border, #1c2b26);
+  border-radius: 12px;
+  box-shadow: 0 14px 36px rgba(0,0,0,.42);
+  padding: 6px;
+  display: none;
+}
+.share-popover.open { display: block; }
+.share-popover a, .share-popover button {
+  display: flex; align-items: center; gap: 10px;
+  width: 100%; min-height: 40px; padding: 0 12px;
+  background: transparent; border: 0; border-radius: 8px;
+  color: var(--radar-text-soft, #c9d9d0); font-size: 12.5px;
+  text-decoration: none; cursor: pointer; text-align: left;
+}
+.share-popover a:hover, .share-popover button:hover { background: var(--radar-panel-raised, #12291d); color: var(--radar-text, #e5f2ec); }
+
+.notify-wrap { position: relative; display: inline-flex; align-items: center; }
+.notify-bell {
+  width: 44px; height: 44px; border-radius: 999px;
+  border: 1px solid var(--radar-border-mid, #3a5045);
+  background: transparent;
+  color: var(--radar-muted, #9db3aa);
+  display: inline-flex; align-items: center; justify-content: center;
+  cursor: pointer; transition: color .15s, border-color .15s, background .15s;
+}
+.notify-bell:hover { color: var(--radar-text, #e5f2ec); border-color: var(--radar-accent, #22c55e); }
+.notify-bell.on { background: var(--radar-accent, #22c55e); border-color: var(--radar-accent, #22c55e); color: #031207; }
+.notify-bell.on .bell-ic { fill: #031207; }
+.notify-bell.shake { animation: bellshake .6s cubic-bezier(.36,.07,.19,.97); }
+@keyframes bellshake {
+  0%, 100% { transform: rotate(0); }
+  18% { transform: rotate(16deg); }
+  36% { transform: rotate(-13deg); }
+  54% { transform: rotate(8deg); }
+  72% { transform: rotate(-5deg); }
+  88% { transform: rotate(2deg); }
+}
+
+.notify-hint {
+  position: absolute; top: 52px; left: 0; z-index: 25;
+  width: 240px; font-size: 11.5px; line-height: 1.5;
+  color: var(--radar-green-soft, #d8ecd9);
+  background: var(--radar-panel-raised, #12291d);
+  border: 1px solid var(--radar-green-border, #1e4231);
+  border-radius: 10px; padding: 9px 30px 9px 12px;
+  box-shadow: 0 12px 30px rgba(0,0,0,.4);
+}
+.notify-hint[hidden] { display: none; }
+.hint-close {
+  position: absolute; top: 2px; right: 8px;
+  background: none; border: 0; color: var(--radar-muted-dark, #7a8f87);
+  cursor: pointer; font-size: 17px; line-height: 1; padding: 4px;
+}
+.hint-close:hover { color: var(--radar-text, #e5f2ec); }
+
+/* Stat cell: the alerts count sits between Publishes and Reports */
+.alerts-stat { display: flex; align-items: baseline; gap: 6px; }
+.alerts-stat .alerts-bell { width: 14px; height: 14px; align-self: center; color: var(--radar-accent, #22c55e); }
+
+/* ---------------- Members: shared bits ---------------- */
+.member-avatar {
+  border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: #1b3226; color: #b9e7c9;
+  border: 1px solid var(--radar-border, #1c2b26);
+  font-weight: 700; overflow: hidden; flex: none;
+}
+.member-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+.member-badge {
+  font-size: 9px; letter-spacing: .09em; text-transform: uppercase;
+  border-radius: 6px; padding: 3px 8px; font-weight: 700;
+  color: var(--radar-green-soft, #bfe9ce);
+  border: 1px solid var(--radar-green-border, #1e4231);
+  background: var(--radar-panel-raised, #12241a);
+}
+.member-badge.member { color: var(--radar-muted, #9db3aa); border-color: var(--radar-border, #1c2b26); background: transparent; }
+
+/* ---------------- /people directory page ---------------- */
+.members-page { max-width: 1080px; margin: 0 auto; padding: 8px 4px 40px; }
+.members-kicker { font-size: 11px; letter-spacing: .22em; text-transform: uppercase; color: var(--radar-accent, #22c55e); font-weight: 700; margin-bottom: 6px; }
+.members-title { font-size: 30px; font-weight: 800; letter-spacing: -0.02em; margin: 0; color: var(--radar-text, #e5f2ec); }
+.members-sub { color: var(--radar-muted, #9db3aa); font-size: 14px; margin-top: 6px; max-width: 56ch; }
+
+.member-search { margin: 18px 0 10px; max-width: 520px; display: flex; align-items: center; gap: 10px; background: var(--radar-panel, #0f1a16); border: 1px solid var(--radar-border, #1c2b26); border-radius: 12px; padding: 0 14px; height: 46px; }
+.member-search svg { flex: none; color: var(--radar-muted, #9db3aa); }
+.member-search input { flex: 1; min-width: 0; background: transparent; border: 0; outline: 0; color: var(--radar-text, #e5f2ec); font-size: 14px; height: 100%; }
+
+.member-filters { display: flex; gap: 8px; margin: 4px 0 18px; }
+.mchip { font-size: 12px; color: var(--radar-muted, #9db3aa); border: 1px solid var(--radar-border, #1c2b26); border-radius: 999px; padding: 8px 15px; background: transparent; cursor: pointer; min-height: 36px; }
+.mchip[aria-pressed="true"] { background: var(--radar-accent, #22c55e); border-color: var(--radar-accent, #22c55e); color: #052e12; font-weight: 700; }
+
+.member-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+@media (max-width: 1024px) { .member-grid { grid-template-columns: repeat(3, 1fr); } }
+@media (max-width: 700px) { .member-grid { grid-template-columns: repeat(2, 1fr); } }
+
+.member-card {
+  display: flex; flex-direction: column; align-items: center; text-align: center; gap: 7px;
+  background: var(--radar-panel, #0f1a16); border: 1px solid var(--radar-border, #1c2b26);
+  border-radius: 14px; padding: 18px 12px 16px; text-decoration: none;
+  transition: transform .15s, border-color .15s;
+}
+.member-card:hover { transform: translateY(-2px); border-color: var(--radar-border-mid, #3a5045); }
+.member-card .member-avatar { width: 62px; height: 62px; font-size: 20px; }
+.member-name { font-size: 14px; font-weight: 600; color: var(--radar-text, #e5f2ec); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.member-handle { font-size: 11.5px; color: var(--radar-muted, #9db3aa); max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.member-stats { font-size: 11px; color: var(--radar-muted, #9db3aa); }
+.member-stats b { color: var(--radar-text-soft, #c9d9d0); }
+
+.member-empty { text-align: center; color: var(--radar-muted, #9db3aa); font-size: 13px; padding: 40px 12px; border: 1px dashed var(--radar-border, #1c2b26); border-radius: 12px; margin-top: 6px; }
+.member-empty a { color: var(--radar-accent, #22c55e); }
+
+/* ---------------- Community \u2192 members block ---------------- */
+.members-cta { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 22px; border-radius: 9px; background: var(--radar-accent, #22c55e); color: #052e12; font-weight: 800; font-size: 13px; text-decoration: none; }
+.members-cta:hover { background: var(--radar-accent-deep, #16a34a); color: #031207; }
+.members-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.members-card { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; text-decoration: none; border: 1px solid var(--radar-border, #1c2b26); background: var(--radar-panel-deep, #111c19); border-radius: 12px; padding: 12px 8px; transition: border-color .15s; }
+.members-card:hover { border-color: var(--radar-accent, #22c55e); }
+.members-card .member-avatar { width: 52px; height: 52px; font-size: 16px; }
+.members-card .member-name { font-size: 12px; }
+.members-card .member-handle { font-size: 10px; }
+.members-card .member-stats { font-size: 10px; }
+.members-scroll { display: flex; gap: 14px; overflow-x: auto; padding: 2px 2px 6px; -webkit-overflow-scrolling: touch; scrollbar-width: thin; }
+.members-chip { display: flex; flex-direction: column; align-items: center; gap: 5px; flex: none; width: 64px; text-decoration: none; }
+.members-chip .member-avatar { width: 52px; height: 52px; font-size: 15px; }
+.members-chip span:last-child { font-size: 10px; color: var(--radar-text-soft, #c9d9d0); max-width: 64px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------------- Mobile fixed bottom navigation ---------------- */
+.mobile-bottom-nav {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
+  display: flex; align-items: flex-end;
+  border-top: 1px solid var(--radar-border, #1c2b26);
+  background: var(--radar-panel, #0f1a16);
+  padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+}
+[data-theme="light"] .mobile-bottom-nav { background: rgba(255,255,255,.96); }
+.mbn-item {
+  flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px;
+  color: var(--radar-muted, #9db3aa); text-decoration: none;
+  min-height: 46px; justify-content: center; border-radius: 10px;
+}
+.mbn-item svg { width: 22px; height: 22px; }
+.mbn-item span { font-size: 10px; letter-spacing: .04em; }
+.mbn-item.mbn-on { color: var(--radar-accent, #22c55e); }
+.mbn-check { flex: 1.15; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; text-decoration: none; }
+.mbn-check-circle {
+  width: 54px; height: 54px; border-radius: 50%;
+  background: var(--radar-accent, #22c55e);
+  display: flex; align-items: center; justify-content: center;
+  margin-top: -28px;
+  box-shadow: 0 8px 22px rgba(34,197,94,.38), 0 0 0 4px var(--radar-bg, #0a0f0d);
+}
+.mbn-check-circle svg { width: 26px; height: 26px; color: #031207; }
+.mbn-check span { font-size: 10px; color: var(--radar-accent, #22c55e); margin-top: 3px; letter-spacing: .04em; font-weight: 600; }
+
+@media (prefers-reduced-motion: reduce) {
+  .notify-bell.shake { animation: none; }
+  .member-card { transition: none; }
+}

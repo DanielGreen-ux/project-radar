@@ -5,9 +5,11 @@ the discussion posts they wrote that are already public. No email, no login
 activity, no account id in the URL. Everything here is visible to a signed-out
 visitor.
 
-There is no index and no search. Profiles are reachable by the author link on a
-post and by the publisher line on a listing, which is discovery by reading
-rather than by looking someone up.
+Profiles are reachable from the directory at /people (owner decision
+2026-12-09: a members page with search is part of the product), by the author
+link on a post, and by the publisher line on a listing. Member totals stay
+private to the team; per-profile publishes, alert counts and report counts
+are public.
 """
 from __future__ import annotations
 
@@ -26,7 +28,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse
-from sqlalchemy import func, select
+from sqlalchemy import desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -34,7 +36,7 @@ from app.config import settings
 from app.services.user_auth import get_request_user
 from app.services.opportunity_visibility import public_opportunity_clause
 from app.database import get_session
-from app.models import Opportunity, User
+from app.models import CommunityReport, Opportunity, ReportModeration, User
 from app.models.discussion_post import DiscussionPost
 from app.models.enums import DiscussionModeration, OpportunityStatus
 from app.templates_config import templates
@@ -116,12 +118,53 @@ async def contributor_profile(
     )
     posts = post_rows.scalars().all()
 
+    # Published community reports by this author, counted alongside discussion
+    # posts as "Reports" (owner decision 2026-12-09). Pending, flagged,
+    # rejected and removed reports never count and never render.
+    report_rows = await session.execute(
+        select(CommunityReport)
+        .where(CommunityReport.user_id == user.id)
+        .where(CommunityReport.moderation_state == ReportModeration.APPROVED)
+        .options(selectinload(CommunityReport.opportunity))
+        .order_by(CommunityReport.created_at.desc(), CommunityReport.id.desc())
+        .limit(POSTS_SHOWN)
+    )
+    authored_reports = report_rows.scalars().all()
+
     approved_count = await session.execute(
         select(func.count(DiscussionPost.id))
         .where(DiscussionPost.user_id == user.id)
         .where(DiscussionPost.moderation_state == DiscussionModeration.APPROVED)
     )
     total_posts = approved_count.scalar_one()
+
+    approved_reports = await session.execute(
+        select(func.count(CommunityReport.id))
+        .where(CommunityReport.user_id == user.id)
+        .where(CommunityReport.moderation_state == ReportModeration.APPROVED)
+    )
+    total_reports = total_posts + approved_reports.scalar_one()
+
+    activity = []
+    for post in posts:
+        activity.append({
+            "kind": "post",
+            "body": post.body,
+            "created_at": post.created_at,
+            "opportunity": post.opportunity,
+        })
+    for report in authored_reports:
+        activity.append({
+            "kind": "report",
+            "body": report.body,
+            "created_at": report.created_at,
+            "opportunity": report.opportunity,
+        })
+    activity.sort(
+        key=lambda item: _as_utc(item["created_at"]) or datetime.min.replace(tzinfo=timezone.utc),
+        reverse=True,
+    )
+    activity = activity[:POSTS_SHOWN]
 
     approved_listings = await session.execute(
         select(func.count(Opportunity.id))
@@ -136,6 +179,7 @@ async def contributor_profile(
     # name in Jinja is not an error - it is a silent falsy value, which is
     # exactly how the button shipped switched off.
     viewer = get_request_user(request)
+    notify_self = viewer is not None and getattr(viewer, "id", None) == user.id
     notify_on = False
     notify_count = 0
     try:
@@ -165,6 +209,10 @@ async def contributor_profile(
             "links": _split_links(user.external_links),
             "role": "Publisher" if total_listings else "Member",
             "is_publisher": bool(total_listings),
+            "total_reports": total_reports,
+            "activity": activity,
+            "activity_hidden": max(0, total_reports - len(activity)),
+            "notify_self": notify_self,
             "joined": user.created_at.strftime("%B %Y") if user.created_at else None,
             "base_url": _public_base_url(),
             # The button was in the template and was never given these, so it
@@ -440,3 +488,63 @@ async def toggle_notify(
             logger.exception("Could not toggle notification alerts")
 
     return RedirectResponse(f"/people/{target.handle}", status_code=303)
+
+
+# ---------------------------------------------------------------------------
+# Directory at /people
+# ---------------------------------------------------------------------------
+
+DIRECTORY_LIMIT = 200
+
+
+async def fetch_members(session, limit: int = 8):
+    """Public directory rows: handle + publish count, most published first.
+
+    Only accounts with a handle (public profile) and an active account are
+    listed. No emails, no account ids. The total membership number is never
+    exposed anywhere public; it stays with the team.
+    """
+    publishes = (
+        select(Opportunity.created_by_user_id.label("uid"), func.count().label("n"))
+        .where(Opportunity.created_by_user_id.isnot(None))
+        .group_by(Opportunity.created_by_user_id)
+        .subquery()
+    )
+    rows = await session.execute(
+        select(User, func.coalesce(publishes.c.n, 0).label("publishes"))
+        .outerjoin(publishes, publishes.c.uid == User.id)
+        .where(User.handle.isnot(None))
+        .where(User.is_active.is_(True))
+        .order_by(desc(func.coalesce(publishes.c.n, 0)), desc(User.created_at))
+        .limit(limit)
+    )
+    members = []
+    for user, n in rows.all():
+        name = (user.display_name or user.handle or "").strip() or user.handle
+        parts = [p for p in name.replace("_", " ").split() if p]
+        initials = "".join(p[0] for p in parts[:2]).upper() or (user.handle[:2] or "?").upper()
+        members.append({
+            "handle": user.handle,
+            "name": name,
+            "first_name": parts[0] if parts else user.handle,
+            "initials": initials,
+            "publishes": int(n or 0),
+            "is_publisher": bool(n),
+            "joined": user.created_at.strftime("%B %Y") if user.created_at else None,
+            "avatar_image_key": user.avatar_image_key,
+        })
+    return members
+
+
+@router.get("/people", response_class=HTMLResponse)
+async def people_index(
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+):
+    """The members directory. The search and the Publisher filter run
+    client-side over the server-rendered grid."""
+    members = await fetch_members(session, limit=DIRECTORY_LIMIT)
+    return templates.TemplateResponse(
+        "people/index.html",
+        {"request": request, "members": members},
+    )

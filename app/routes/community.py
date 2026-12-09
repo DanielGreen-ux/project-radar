@@ -21,6 +21,7 @@ from app.services.report_types import (
     normalized_report_type,
 )
 from app.services.report_votes import public_vote_context, user_can_vote
+from app.routes.people import fetch_members
 from app.templates_config import templates
 from app.services.opportunity_visibility import public_opportunity_clause
 
@@ -143,6 +144,9 @@ async def community_page(
     for a in pulse_activities:
         a["time_ago"] = _relative_time(a["created_at"])
 
+    # ---------- Members (directory teaser; desktop grid + mobile strip) ----------
+    members = await fetch_members(session, limit=8)
+
     # ---------- Reports (main column) ----------
     current_type = normalized_report_type(report_type)
 
@@ -197,6 +201,7 @@ async def community_page(
         {
             "request": request,
             "pulse_activities": pulse_activities,
+            "members": members,
             "reports_list": reports_display,
             "filters": filters_display,
             "more_filters": more_filters_display,

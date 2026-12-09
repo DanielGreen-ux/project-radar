@@ -126,6 +126,44 @@
                     </div>
                 {% endif %}
             </div>
+        <!-- Members block: who else is on Radar. Desktop: publisher-first cards. Mobile: horizontal chips. -->
+        {% if members %}
+        <div class="border border-radar-border rounded-xl bg-radar-panel p-5 mt-6" aria-label="Members on Radar">
+            <div class="flex items-center justify-between gap-3 mb-3">
+                <div>
+                    <h2 class="text-lg font-semibold">Members on Radar</h2>
+                    <p class="text-xs text-radar-muted">People sharing what actually happened on the platforms they tried.</p>
+                </div>
+                <a href="/people" class="inline-flex min-h-[44px] items-center text-xs text-radar-accent hover:underline shrink-0">See all members →</a>
+            </div>
+            <div class="members-grid hidden lg:grid">
+                {% for m in members %}
+                <a href="/people/{{ m.handle }}" class="members-card">
+                    <span class="member-avatar">
+                        {% if m.avatar_image_key %}<img src="{{ avatar_photo_url(m.avatar_image_key) }}" alt="" width="52" height="52">{% else %}{{ m.initials }}{% endif %}
+                    </span>
+                    <span class="member-name">{{ m.name }}</span>
+                    <span class="member-handle">@{{ m.handle }}</span>
+                    <span class="member-badge{% if not m.is_publisher %} member{% endif %}">{{ 'Publisher' if m.is_publisher else 'Member' }}</span>
+                    <span class="member-stats"><b>{{ m.publishes }}</b> publishes</span>
+                </a>
+                {% endfor %}
+            </div>
+            <div class="members-scroll lg:hidden">
+                {% for m in members %}
+                <a href="/people/{{ m.handle }}" class="members-chip" aria-label="{{ m.name }}">
+                    <span class="member-avatar">
+                        {% if m.avatar_image_key %}<img src="{{ avatar_photo_url(m.avatar_image_key) }}" alt="" width="52" height="52">{% else %}{{ m.initials }}{% endif %}
+                    </span>
+                    <span>{{ m.first_name }}</span>
+                </a>
+                {% endfor %}
+            </div>
+            <div class="hidden lg:flex justify-center mt-3">
+                <a href="/people" class="members-cta">Browse all members →</a>
+            </div>
+        </div>
+        {% endif %}
         </section>
 
         <!-- RIGHT: Natural-height sidebar -->

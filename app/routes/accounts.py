@@ -288,10 +288,17 @@ async def register_submit(request: Request, session: AsyncSession = Depends(get_
     if existing:
         return fail("We could not create that account. If you already registered, sign in.", 409)
 
+    from app.services.handle_generate import generate_handle
+
+    handle = await generate_handle(
+        session, display_name=display_name, email=email, model=User,
+    )
+
     user = User(
         email=email,
         password_hash=hash_user_password(password),
         display_name=display_name,
+        handle=handle,
         is_active=True,
         email_verified_at=None,
     )

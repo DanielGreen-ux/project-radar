@@ -180,6 +180,13 @@ async def contributor_profile(
     # exactly how the button shipped switched off.
     viewer = get_request_user(request)
     notify_self = viewer is not None and getattr(viewer, "id", None) == user.id
+
+    # XL-only "Find members" rail (mock picture 3, 2026-12-09). Four others,
+    # publisher-first, never includes the profile being viewed.
+    rail_members = [
+        m for m in await fetch_members(session, limit=5)
+        if m.get("handle") != user.handle
+    ][:4]
     notify_on = False
     notify_count = 0
     try:
@@ -213,6 +220,7 @@ async def contributor_profile(
             "activity": activity,
             "activity_hidden": max(0, total_reports - len(activity)),
             "notify_self": notify_self,
+            "rail_members": rail_members,
             "joined": user.created_at.strftime("%B %Y") if user.created_at else None,
             "base_url": _public_base_url(),
             # The button was in the template and was never given these, so it

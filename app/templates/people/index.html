@@ -49,6 +49,12 @@
     var emptyQ = document.getElementById('member-empty-q');
     var filter = 'all';
 
+    // Pre-fill from ?q= when arriving from the profile rail's "Search people…" form.
+    try {
+        var q0 = new URLSearchParams(window.location.search).get('q');
+        if (q0) input.value = q0;
+    } catch (e) {}
+
     function apply() {
         var q = (input.value || '').trim().toLowerCase();
         var shown = 0;
@@ -66,6 +72,7 @@
     }
 
     input.addEventListener('input', apply);
+    apply();
     chips.forEach(function (chip) {
         chip.addEventListener('click', function () {
             filter = chip.getAttribute('data-filter') || 'all';

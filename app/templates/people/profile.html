@@ -151,8 +151,7 @@
 
   <hr style="border: 0; border-top: 1px solid var(--radar-border, #1c2b26); margin: 22px 0 0;" />
 
-  <div style="display: grid; grid-template-columns: minmax(0,1fr) 250px; gap: 0;"
-       class="profile-body">
+  <div class="profile-body">
     <div style="padding: 22px 26px 30px; min-width: 0;">
 
       {% if listings %}
@@ -249,42 +248,46 @@
       {% endif %}
     </div>
 
-    <aside style="padding: 22px 20px 30px; border-left: 1px solid var(--radar-border, #1c2b26);
-                  background: #0C1411;">
-      <h2 style="margin: 0 0 13px; font-size: 12px; letter-spacing: .08em;
-                 text-transform: uppercase; color: var(--radar-muted-dark, #7a8f87); font-weight: 650;">
-        At a glance
-      </h2>
-      <dl style="margin: 0;">
-        <div style="display: flex; justify-content: space-between; gap: 12px;
-                    font-size: 13px; padding: 7px 0; border-bottom: 1px solid #16241E;">
-          <dt style="color: var(--radar-muted-dark, #7a8f87); margin: 0;">Role</dt>
-          <dd style="margin: 0; color: var(--radar-text, #e5f2ec);">{{ role }}</dd>
+    <aside class="profile-rail" aria-label="Find members and canonical link">
+      <div class="rail-card">
+        <div class="rail-card-head">
+          <h2 class="rail-card-title">Find members</h2>
+          <a href="/people" class="rail-view-all">View all &rarr;</a>
         </div>
-        {% if joined %}
-          <div style="display: flex; justify-content: space-between; gap: 12px;
-                      font-size: 13px; padding: 7px 0;">
-            <dt style="color: var(--radar-muted-dark, #7a8f87); margin: 0;">Member since</dt>
-            <dd style="margin: 0; color: var(--radar-text, #e5f2ec);">{{ joined }}</dd>
-          </div>
+        <form class="rail-search" method="get" action="/people" role="search">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+          <input type="search" name="q" placeholder="Search people…" aria-label="Search people" />
+        </form>
+        {% if rail_members %}
+        <ul class="rail-list">
+          {% for m in rail_members %}
+          <li class="rail-row">
+            <a href="/people/{{ m.handle }}" class="rail-user">
+              <span class="rail-avatar hue-{{ loop.index0 % 5 }}" aria-hidden="true">{{ m.initials }}</span>
+              <span class="rail-meta">
+                <span class="rail-name">{{ m.name }}</span>
+                <span class="rail-handle">@{{ m.handle }}</span>
+              </span>
+            </a>
+            <a href="/people/{{ m.handle }}" class="rail-view">View</a>
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <p class="rail-empty">No other public profiles yet.</p>
         {% endif %}
-      </dl>
-      <p style="font-size: 13px; color: var(--radar-muted, #9db3aa); margin: 16px 0 0;">
-        Radar does not check what a contributor says. Read the listing's own
-        sources before acting on anything here.
-      </p>
+      </div>
+      <div class="rail-card">
+        <h2 class="rail-card-title">Profile links</h2>
+        <p class="rail-links-note"><code>/people/{{ person.handle }}</code> is the canonical share link. On smaller screens the rail is dropped and the profile renders single-column. The rail appears at xl (&ge; 1280px) only.</p>
+        <p class="rail-links-note muted">Radar does not check what a contributor says. Read the listing's own sources before acting on anything here.</p>
+      </div>
     </aside>
   </div>
 </div>
 
 <style>
-  @media (max-width: 820px) {
-    .profile-body { grid-template-columns: 1fr !important; }
-    .profile-body > aside {
-      border-left: 0 !important;
-      border-top: 1px solid var(--radar-border, #1c2b26);
-    }
-  }
+  /* .profile-body grid and the XL-only .profile-rail live in static/css/members.css */
 </style>
 
 <script>

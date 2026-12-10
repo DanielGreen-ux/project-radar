@@ -136,7 +136,7 @@
                 </div>
                 <a href="/people" class="inline-flex min-h-[44px] items-center text-xs text-radar-accent hover:underline shrink-0">See all members →</a>
             </div>
-            <div class="members-grid hidden lg:grid">
+            <div class="members-grid">
                 {% for m in members %}
                 <a href="/people/{{ m.handle }}" class="members-card">
                     <span class="member-avatar">
@@ -149,7 +149,7 @@
                 </a>
                 {% endfor %}
             </div>
-            <div class="members-scroll lg:hidden">
+            <div class="members-scroll">
                 {% for m in members %}
                 <a href="/people/{{ m.handle }}" class="members-chip" aria-label="{{ m.name }}">
                     <span class="member-avatar">

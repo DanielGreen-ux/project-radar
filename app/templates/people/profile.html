@@ -265,11 +265,6 @@
       {% endif %}
     </div>
 
-    <div class="rail-card">
-      <h2 class="rail-card-title u-rail-title">Profile links</h2>
-      <p class="rail-links-note"><code>/people/{{ person.handle }}</code> is the canonical share link. On smaller screens the rail is dropped and the profile renders single-column. The rail appears at xl (&ge; 1280px) only.</p>
-      <p class="rail-links-note muted">Radar does not check what a contributor says. Read the listing's own sources before acting on anything here.</p>
-    </div>
   </aside>
 </div>
 
@@ -296,10 +291,11 @@
   var hint = document.getElementById('notify-hint');
   var hintClose = document.getElementById('notify-hint-close');
   var HINT_KEY = 'radar_notify_hint_dismissed';
-  try { if (window.localStorage && localStorage.getItem(HINT_KEY) === '1' && hint) { hint.hidden = true; } } catch (e) {}
+  try { if (window.localStorage && localStorage.getItem(HINT_KEY) === '1' && hint) { hint.hidden = true; hint.style.display = 'none'; } } catch (e) {}
   if (hintClose && hint) {
     hintClose.addEventListener('click', function () {
       hint.hidden = true;
+      hint.style.display = 'none';
       try { localStorage.setItem(HINT_KEY, '1'); } catch (e) {}
     });
   }

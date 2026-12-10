@@ -275,7 +275,9 @@
                             {% endif %}
                         </div>
                         <a class="radar-sheet-item" href="/account/profile" {% if request.url.path == "/account/profile" %}aria-current="page"{% endif %}>Profile</a>
-                        <a class="radar-sheet-item" href="/people" {% if request.url.path == "/people" %}aria-current="page"{% endif %}>Users</a>
+                        <a class="radar-sheet-item users-for-desktop" href="{{ '/people/' ~ current_user.handle if current_user.handle else '/people' }}" {% if current_user.handle and request.url.path == '/people/' ~ current_user.handle %}aria-current="page"{% endif %}>Users</a>
+
+                        <a class="radar-sheet-item users-for-mobile" href="/people" {% if request.url.path == "/people" %}aria-current="page"{% endif %}>Users</a>
                         <a class="radar-sheet-item" href="/account/settings" {% if request.url.path == "/account/settings" %}aria-current="page"{% endif %}>Settings</a>
                         <a class="radar-sheet-item" href="/saved" {% if request.url.path == "/saved" %}aria-current="page"{% endif %}>Saved opportunities</a>
                         <div class="radar-sheet-sep" aria-hidden="true"></div>

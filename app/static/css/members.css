@@ -452,3 +452,28 @@ a.u-item:hover .u-item-title { color: var(--radar-text, #e5f2ec); }
   .u-alerts-toggle.shake { animation: none; }
 }
 /* <<< users-page 2026-12-10 <<< */
+
+/* >>> fixes-2026-12-10 >>> */
+/* ==========================================================================
+   Fix pass (2026-12-10): hint dismiss + community desktop gap fill.
+   Appended to members.css by apply_users_page.py. Marker-guarded.
+   ========================================================================== */
+
+/* The u-hint used display:inline-flex, which beat the [hidden] UA rule, so
+   the ✕ never actually dismissed the prompt. Hard rule wins. */
+.u-hint[hidden] { display: none !important; }
+
+/* Community desktop: the sidebar is taller than the reports column, so the
+   members block sat short and left dead space. The members block now flexes
+   to absorb the leftover height and its cards stretch with it. */
+@media (min-width: 1024px) {
+  .members-grid { grid-auto-rows: 1fr; flex: 1 1 auto; align-content: stretch; }
+  .members-card { height: 100%; }
+}
+
+/* The account sheet shows on every size. On desktop, Users goes straight to
+   the viewer's own users page (/people/<handle>); on mobile it keeps the
+   members directory (/people) per the mobile design decision. */
+@media (max-width: 767px) { .users-for-desktop { display: none !important; } }
+@media (min-width: 768px) { .users-for-mobile { display: none !important; } }
+/* <<< fixes-2026-12-10 <<< */

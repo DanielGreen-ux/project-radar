@@ -203,6 +203,89 @@ async def contributor_profile(
         logger.exception("Could not read notification alerts for a profile")
         notify_count, notify_on = 0, False
 
+    # Latest from members rail (2026-12-10): the four newest public actions by
+    # active publishers (members with at least one listing). Strictly reverse-
+    # chronological; nothing here is ranked, boosted or scored. Any failure
+    # leaves the card empty rather than breaking the profile page.
+    latest_activity = []
+    try:
+        pub_ids = (
+            await session.execute(select(Opportunity.created_by_user_id).distinct())
+        ).scalars().all()
+        if pub_ids:
+            listing_rows = (
+                await session.execute(
+                    select(Opportunity, User)
+                    .join(User, User.id == Opportunity.created_by_user_id)
+                    .where(Opportunity.created_by_user_id.in_(pub_ids))
+                    .where(User.is_active.is_(True))
+                    .order_by(Opportunity.created_at.desc())
+                    .limit(4)
+                )
+            ).all()
+            report_rows = (
+                await session.execute(
+                    select(CommunityReport, User)
+                    .join(User, User.id == CommunityReport.user_id)
+                    .options(selectinload(CommunityReport.opportunity))
+                    .where(CommunityReport.user_id.in_(pub_ids))
+                    .where(CommunityReport.moderation_state == ReportModeration.APPROVED)
+                    .where(User.is_active.is_(True))
+                    .order_by(CommunityReport.created_at.desc())
+                    .limit(4)
+                )
+            ).all()
+
+            def _init(name, handle):
+                nm = (name or handle or "").strip()
+                parts = [p for p in nm.replace("_", " ").split() if p]
+                return "".join(p[0] for p in parts[:2]).upper() or (handle[:2] or "?").upper()
+
+            def _age(dt):
+                dt = _as_utc(dt)
+                if not dt:
+                    return ""
+                seconds = int((datetime.now(timezone.utc) - dt).total_seconds())
+                if seconds < 3600:
+                    return f"{max(1, seconds // 60)}m"
+                if seconds < 86400:
+                    return f"{seconds // 3600}h"
+                if seconds < 30 * 86400:
+                    return f"{seconds // 86400}d"
+                return f"{seconds // (30 * 86400)}mo"
+
+            merged = []
+            for opp, author in listing_rows:
+                merged.append({
+                    "created_at": opp.created_at,
+                    "name": author.display_name or author.handle or "Member",
+                    "initials": _init(author.display_name, author.handle),
+                    "avatar_image_key": getattr(author, "avatar_image_key", None),
+                    "action": "published a listing",
+                    "title": opp.name,
+                    "url": f"/opportunities/{opp.slug}",
+                })
+            for rep, author in report_rows:
+                target = rep.opportunity
+                merged.append({
+                    "created_at": rep.created_at,
+                    "name": author.display_name or author.handle or "Member",
+                    "initials": _init(author.display_name, author.handle),
+                    "avatar_image_key": getattr(author, "avatar_image_key", None),
+                    "action": "filed a report",
+                    "title": (rep.body or "").strip().split("\n")[0][:90],
+                    "url": f"/opportunities/{target.slug}#reports" if target is not None else "/people",
+                })
+            merged.sort(
+                key=lambda item: _as_utc(item["created_at"]) or datetime.min.replace(tzinfo=timezone.utc),
+                reverse=True,
+            )
+            for item in merged[:4]:
+                item["age"] = _age(item["created_at"])
+            latest_activity = merged[:4]
+    except Exception:
+        logger.exception("Could not build the latest-from-members rail")
+        latest_activity = []
     return templates.TemplateResponse(
         "people/profile.html",
         {
@@ -221,6 +304,7 @@ async def contributor_profile(
             "activity_hidden": max(0, total_reports - len(activity)),
             "notify_self": notify_self,
             "rail_members": rail_members,
+            "latest_activity": latest_activity,
             "joined": user.created_at.strftime("%B %Y") if user.created_at else None,
             "base_url": _public_base_url(),
             # The button was in the template and was never given these, so it

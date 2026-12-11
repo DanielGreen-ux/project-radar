@@ -645,3 +645,23 @@ a.u-item:hover .u-item-title { color: var(--radar-text, #e5f2ec); }
   }
 }
 /* <<< users-page-fixed-rail 2026-12-11 <<< */
+
+/* >>> users-page-tabs-scrollfix 2026-12-11 >>> */
+/* ==========================================================================
+   Fix pass 3 (2026-12-11): kill the tabs-strip mini scrollbar.
+   Appended to members.css by apply_users_page.py. Marker-guarded.
+   .u-tabs had `overflow-x: auto`; per CSS spec, when one axis is scroll/auto
+   and the other is not set, the other computes to auto — so the strip grew a
+   vertical scrollbar (classic Windows always-on mode shows ▲/▼ arrows).
+   The strip does not need either scrollbar: tabs fit, and any horizontal
+   overflow on tiny screens still works with the bar hidden.
+   ========================================================================== */
+
+.u-tabs {
+  overflow-x: auto;
+  overflow-y: hidden;   /* stop the computed-auto vertical scrollbar */
+  scrollbar-width: none;          /* Firefox: hide the horizontal bar too */
+  -ms-overflow-style: none;       /* legacy Edge */
+}
+.u-tabs::-webkit-scrollbar { display: none; width: 0; height: 0; }  /* Chrome/Safari */
+/* <<< users-page-tabs-scrollfix 2026-12-11 <<< */

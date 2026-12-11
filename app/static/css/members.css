@@ -665,3 +665,27 @@ a.u-item:hover .u-item-title { color: var(--radar-text, #e5f2ec); }
 }
 .u-tabs::-webkit-scrollbar { display: none; width: 0; height: 0; }  /* Chrome/Safari */
 /* <<< users-page-tabs-scrollfix 2026-12-11 <<< */
+
+/* >>> users-page-sticky-header 2026-12-11 >>> */
+/* ==========================================================================
+   Fix pass 4 (2026-12-11): sticky site header on the users page (mode B).
+   Appended to members.css by apply_users_page.py. Marker-guarded.
+   Owner decision 2026-12-11 (demo option B): on the users page the Radar
+   header (logo + Home / Opportunities / Checker / Tools / Community) never
+   scrolls away. The profile column scrolls; the rail stays pinned beneath
+   the header. Scoped to the users page via :has() so the rest of the site
+   is untouched. Falls back gracefully to the old behaviour where :has()
+   is unsupported.
+   ========================================================================== */
+
+@media (min-width: 768px) {
+  body:has(.profile-body[data-users-page]) > header {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    background: rgba(10, 15, 13, 0.88);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+  }
+}
+/* <<< users-page-sticky-header 2026-12-11 <<< */

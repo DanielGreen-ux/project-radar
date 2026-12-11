@@ -736,3 +736,37 @@ body:has(.profile-body[data-users-page]) > header {
   -webkit-backdrop-filter: none;
 }
 /* <<< users-page-rail-1024 2026-12-12 <<< */
+
+/* >>> users-page-rail-flush-top 2026-12-12 >>> */
+/* ==========================================================================
+   Fix pass 6 (2026-12-12): the rail sticks flush to the TOP of the viewport.
+   Appended to members.css by apply_users_page.py. Marker-guarded.
+   Owner reference 2026-12-12: this chat window — the conversation scrolls
+   left, the members_build.zip panel's toolbar stays pinned at the top no
+   matter how far you scroll. The rail is that panel: the Search pill (and
+   the two cards beneath it) pins to the very top of the viewport while the
+   profile column scrolls. Replaces the fixed top:84px pin (which left a
+   dead gap above the rail once the static header scrolled away) with a
+   sticky, top-aligned pin inside the two-column layout. Same look as
+   before at rest; nothing else changes. Supersedes fix2's fixed pin.
+   ========================================================================== */
+
+@media (min-width: 1024px) {
+  .profile-body { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 0; }
+  .u-card { margin-right: 0; } /* the grid column now reserves the 300px */
+
+  .profile-rail {
+    display: block;
+    position: sticky;
+    top: 12px;
+    align-self: start;
+    width: auto;          /* grid column width (300px) */
+    max-height: none;
+    overflow: visible;
+    z-index: 5;
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+}
+/* <<< users-page-rail-flush-top 2026-12-12 <<< */

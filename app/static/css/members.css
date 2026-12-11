@@ -770,3 +770,168 @@ body:has(.profile-body[data-users-page]) > header {
   }
 }
 /* <<< users-page-rail-flush-top 2026-12-12 <<< */
+
+/* >>> users-page-mobile-blend 2026-12-12 >>> */
+/* ==========================================================================
+   Fix pass 7 (2026-12-12): mobile blended profile.
+   Appended to members.css by apply_users_page.py. Marker-guarded.
+   Owner-approved direction: X-style single-surface profile — the cover runs
+   edge-to-edge, identity and feed sit directly on the page canvas, hairline
+   dividers replace card boundaries, and a compact contextual top bar replaces
+   the full Radar header on this route only. Desktop is unchanged.
+   ========================================================================== */
+
+@media (max-width: 767.98px) {
+  body:has(.profile-body[data-users-page]) {
+    background: var(--radar-bg, #080d0c);
+    overflow-x: hidden;
+  }
+  body:has(.profile-body[data-users-page]) > header { display: none; }
+  body:has(.profile-body[data-users-page]) > main {
+    max-width: none;
+    width: 100%;
+    padding: 0;
+    margin: 0;
+    background: var(--radar-bg, #080d0c);
+  }
+  body:has(.profile-body[data-users-page]) > footer {
+    background: var(--radar-bg, #080d0c);
+    border-top: 1px solid rgba(151, 183, 166, .12);
+    border-bottom: 0;
+  }
+
+  .profile-body[data-users-page] {
+    background:
+      radial-gradient(circle at 100% 210px, rgba(34, 197, 94, .075), transparent 230px),
+      var(--radar-bg, #080d0c);
+    min-height: 100vh;
+  }
+
+  .u-mobile-context {
+    height: calc(54px + env(safe-area-inset-top));
+    padding-top: env(safe-area-inset-top);
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    display: grid;
+    grid-template-columns: 54px minmax(0, 1fr) 54px;
+    align-items: center;
+    background: rgba(8, 13, 12, .78);
+    border-bottom: 1px solid rgba(255, 255, 255, .055);
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
+  }
+  @supports (color: color-mix(in srgb, red 50%, blue)) {
+    .u-mobile-context { background: color-mix(in srgb, var(--radar-bg, #080d0c) 84%, transparent); }
+  }
+  .u-context-back {
+    width: 44px; height: 44px;
+    justify-self: center;
+    display: grid; place-items: center;
+    border-radius: 50%;
+    color: var(--radar-text, #eef5ef);
+    text-decoration: none;
+  }
+  .u-context-back:hover,
+  .u-context-back:focus-visible { background: var(--radar-panel-raised, rgba(18,41,29,.75)); outline: none; }
+  .u-context-identity { min-width: 0; }
+  .u-context-name { color: var(--radar-text, #eef5ef); font-size: 15px; line-height: 1.1; font-weight: 850; letter-spacing: -.035em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .u-context-sub { color: var(--radar-muted-dark, #899a90); font-size: 10.5px; line-height: 1.2; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .u-card {
+    background: transparent;
+    border: 0;
+    outline: 0;
+    box-shadow: none;
+    border-radius: 0;
+    overflow: visible;
+  }
+
+  .u-banner {
+    height: 116px;
+    background: var(--radar-bg, #080d0c);
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .u-banner svg { object-fit: cover; }
+
+  .u-avatar-row { height: 0; }
+  .u-avatar {
+    width: 104px; height: 104px;
+    left: 15px; top: -54px;
+    border: 4px solid var(--radar-bg, #080d0c);
+    box-shadow: none;
+    font-size: 28px;
+  }
+  .u-more-wrap { top: 10px; right: 15px; }
+  .u-more-btn {
+    width: 40px; height: 40px;
+    border-color: rgba(255, 255, 255, .26);
+    background: rgba(8, 13, 12, .68);
+    -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+    color: var(--radar-text, #eef5ef);
+  }
+
+  .u-identity { padding: 56px 15px 0; }
+  .u-name { font-size: 27px; letter-spacing: -.055em; line-height: 1; }
+  .u-handle-row { gap: 8px; }
+  .u-bio { margin-top: 15px; font-size: 14px; line-height: 1.46; }
+  .u-links { gap: 12px; }
+  .u-meta { gap: 10px 14px; font-size: 11px; }
+  .u-stats { gap: 18px; font-size: 12px; margin-top: 15px; }
+  .u-stats b { margin-right: 4px; }
+
+  .u-tabs {
+    display: flex;
+    gap: 0;
+    margin: 18px 0 0;
+    padding: 0 15px;
+    border-bottom: 1px solid rgba(151, 183, 166, .15);
+  }
+  .u-tab {
+    flex: 1;
+    text-align: center;
+    padding: 14px 4px 14px;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+    color: var(--radar-muted, #a5b2aa);
+  }
+  .u-tab.active {
+    color: var(--radar-text, #eef5ef);
+    border-bottom-color: var(--radar-accent, #22c55e);
+  }
+
+  .u-panel {
+    padding: 2px 15px 24px;
+    background: transparent;
+  }
+  .u-item {
+    padding: 15px 0;
+    border-bottom: 1px solid rgba(151, 183, 166, .13);
+  }
+  .u-item:last-child { border-bottom: 0; }
+  .u-item-text { font-size: 13px; line-height: 1.48; }
+  .u-status, .u-tag { background: transparent; }
+
+  .u-empty {
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    padding: 34px 8px;
+  }
+  .u-about { padding-inline: 0; }
+
+  /* Let the Radar bottom navigation keep its own capsule treatment. */
+  .mobile-bottom-nav { z-index: 45; }
+}
+
+@media (min-width: 768px) {
+  .u-mobile-context { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .u-mobile-context { -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+/* <<< users-page-mobile-blend 2026-12-12 <<< */

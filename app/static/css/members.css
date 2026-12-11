@@ -979,3 +979,33 @@ body:has(.profile-body[data-users-page]) > header {
   }
 }
 /* <<< users-page-rich-cover 2026-12-12 <<< */
+
+/* >>> users-page-default-cover 2026-12-12 >>> */
+/* ==========================================================================
+   Fix pass 9 (2026-12-12): restore the Radar default cover.
+   Appended to members.css by apply_users_page.py. Marker-guarded.
+   The moonlit replacement was rejected; until users can upload custom covers,
+   the default is the Radar sweep. The existing mobile cover uses the same
+   composition as before, lifted nearer the contextual back bar, with tighter
+   sizing. Desktop is unchanged.
+   ========================================================================== */
+
+@media (max-width: 767.98px) {
+  .u-banner {
+    height: 132px;
+    background: #0d1613;
+  }
+  .u-avatar {
+    width: 104px;
+    height: 104px;
+    top: -56px;
+  }
+  .u-more-wrap { top: 10px; }
+  .u-identity {
+    padding-top: 50px;
+  }
+  .u-bio {
+    margin-top: 13px;
+  }
+}
+/* <<< users-page-default-cover 2026-12-12 <<< */

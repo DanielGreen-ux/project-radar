@@ -689,3 +689,50 @@ a.u-item:hover .u-item-title { color: var(--radar-text, #e5f2ec); }
   }
 }
 /* <<< users-page-sticky-header 2026-12-11 <<< */
+
+/* >>> users-page-rail-1024 2026-12-12 >>> */
+/* ==========================================================================
+   Fix pass 5 (2026-12-12): rail visible ≥1024 CSS px + un-sticky the header.
+   Appended to members.css by apply_users_page.py. Marker-guarded.
+
+   (a) The rail (.profile-rail) was display:none below 1280 CSS px, so at
+       common zoom/DPI settings (effective width < 1280) the whole right
+       side disappeared. The users-page two-column layout now engages at
+       ≥1024 CSS px instead — matching the profile's own 1024px conventions.
+
+   (b) Reverts the fix-4 sticky header back to mode A (static header)
+       per owner decision 2026-12-12: the header scrolls away like a normal
+       page element; the rail stays pinned beneath it. Overrides fix-4
+       wherever fix-4 was already applied (same selector, later in the file).
+   ========================================================================== */
+
+@media (min-width: 1024px) {
+  .profile-body { display: block; }
+  .u-card { margin-right: 324px; } /* 300px rail + 24px gap */
+
+  .profile-rail {
+    display: block;          /* was display:none below 1280px */
+    position: fixed;
+    top: 84px;
+    right: max(24px, calc((100vw - 1280px) / 2 + 24px));
+    width: 300px;
+    max-height: none;
+    overflow: visible;
+    z-index: 5;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    align-self: auto;
+  }
+}
+
+/* mode A: header is a normal, static page element again */
+body:has(.profile-body[data-users-page]) > header {
+  position: static;
+  top: auto;
+  z-index: auto;
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+/* <<< users-page-rail-1024 2026-12-12 <<< */

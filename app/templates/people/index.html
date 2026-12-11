@@ -3,39 +3,63 @@
 {% block description %}People sharing what actually happened on the online opportunities they tried. Browse Radar contributors.{% endblock %}
 
 {% block content %}
-<div class="members-page">
-    <div class="members-kicker">Community</div>
-    <h1 class="members-title">Members</h1>
-    <p class="members-sub">People sharing what actually happened on the platforms they tried. Profiles show outcome-neutral counts — no rankings, no endorsements.</p>
+<div class="dir-page">
+    <p class="dir-kicker">Community</p>
+    <h1 class="dir-title">Members</h1>
+    <p class="dir-sub">People sharing what actually happened on the platforms they tried. Profiles show outcome-neutral counts — no rankings, no endorsements.</p>
 
     {% if members %}
-    <div class="member-search">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
-        <input id="member-search" type="search" autocomplete="off" placeholder="Search members by name or handle…" aria-label="Search members" />
-    </div>
-    <div class="member-filters" role="group" aria-label="Filter members">
-        <button type="button" class="mchip" data-filter="all" aria-pressed="true">All members</button>
-        <button type="button" class="mchip" data-filter="publisher" aria-pressed="false">Publishers</button>
+    <div class="dir-controls">
+        <label class="dir-search" for="member-search">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+            <input id="member-search" type="search" autocomplete="off" spellcheck="false" placeholder="Search members by name or handle…" aria-label="Search members" />
+        </label>
+        <div class="dir-chips" role="group" aria-label="Filter members">
+            <button type="button" class="dir-chip" data-filter="all" aria-pressed="true">All members</button>
+            <button type="button" class="dir-chip" data-filter="publisher" aria-pressed="false">Publishers</button>
+            <button type="button" class="dir-chip" data-filter="member" aria-pressed="false">Members</button>
+        </div>
     </div>
 
-    <div class="member-grid" id="member-grid">
+    <div class="dir-grid" id="dir-grid">
         {% for m in members %}
-        <a class="member-card" href="/people/{{ m.handle }}"
+        <a class="dir-card" href="/people/{{ m.handle }}"
            data-search="{{ (m.name ~ ' @' ~ m.handle) | lower }}"
-           data-publisher="{{ 1 if m.is_publisher else 0 }}">
-            <span class="member-avatar">
-                {% if m.avatar_image_key %}<img src="{{ avatar_photo_url(m.avatar_image_key) }}" alt="" width="62" height="62">{% else %}{{ m.initials }}{% endif %}
-            </span>
-            <span class="member-name">{{ m.name }}</span>
-            <span class="member-handle">@{{ m.handle }}</span>
-            <span class="member-badge{% if not m.is_publisher %} member{% endif %}">{{ 'Publisher' if m.is_publisher else 'Member' }}</span>
-            <span class="member-stats"><b>{{ m.publishes if m.publishes else '—' }}</b> {{ 'publishes' if m.publishes else '' }}</span>
+           data-role="{{ 'publisher' if m.is_publisher else 'member' }}">
+            <div class="dir-banner dir-b{{ loop.index0 % 5 }}" aria-hidden="true"></div>
+            <div class="dir-card-body">
+                <span class="dir-avatar dir-hue-{{ loop.index0 % 5 }}">
+                    {% if m.avatar_image_key %}<img src="{{ avatar_photo_url(m.avatar_image_key) }}" alt="" width="64" height="64">{% else %}{{ m.initials }}{% endif %}
+                </span>
+                <span class="dir-name">{{ m.name }}</span>
+                <span class="dir-handle-row">
+                    <span class="dir-handle">@{{ m.handle }}</span>
+                    <span class="dir-role{% if m.is_publisher %} dir-role-pub{% else %} dir-role-mem{% endif %}">{{ 'Publisher' if m.is_publisher else 'Member' }}</span>
+                </span>
+                {% if m.bio %}
+                <span class="dir-bio">{{ m.bio }}</span>
+                {% elif m.joined %}
+                <span class="dir-bio dir-bio-fallback">On Radar since {{ m.joined }}.</span>
+                {% endif %}
+                <span class="dir-stats">
+                    <span><b>{{ m.publishes if m.publishes else '—' }}</b> Publishes</span>
+                    <span><b>{{ m.reports if m.reports else '—' }}</b> Reports</span>
+                </span>
+            </div>
         </a>
         {% endfor %}
     </div>
-    <p class="member-empty" id="member-empty" hidden>No members match “<span id="member-empty-q"></span>”. Try a different name or handle.</p>
+
+    <div class="dir-empty" id="member-empty" hidden>
+        <h2 class="dir-empty-title">No members match</h2>
+        <p class="dir-empty-sub">Nothing for “<span id="member-empty-q"></span>”. Try a different name or handle.</p>
+        <button type="button" class="dir-empty-clear" id="dir-clear">Clear search</button>
+    </div>
     {% else %}
-    <p class="member-empty">No public profiles yet. Be the first — <a href="/account/register">create an account</a> and publish an opportunity you have actually used.</p>
+    <div class="dir-empty">
+        <h2 class="dir-empty-title">Be the first on Radar</h2>
+        <p class="dir-empty-sub">No public profiles yet. <a href="/account/register">Create an account</a> and publish an opportunity you have actually used.</p>
+    </div>
     {% endif %}
 </div>
 
@@ -43,10 +67,11 @@
 (function () {
     var input = document.getElementById('member-search');
     if (!input) return;
-    var cards = Array.prototype.slice.call(document.querySelectorAll('.member-card'));
-    var chips = Array.prototype.slice.call(document.querySelectorAll('.mchip'));
+    var cards = Array.prototype.slice.call(document.querySelectorAll('.dir-card'));
+    var chips = Array.prototype.slice.call(document.querySelectorAll('.dir-chip'));
     var empty = document.getElementById('member-empty');
     var emptyQ = document.getElementById('member-empty-q');
+    var clearBtn = document.getElementById('dir-clear');
     var filter = 'all';
 
     // Pre-fill from ?q= when arriving from the profile rail's "Search people…" form.
@@ -60,8 +85,8 @@
         var shown = 0;
         cards.forEach(function (c) {
             var okText = !q || (c.getAttribute('data-search') || '').indexOf(q) !== -1;
-            var okPub = filter === 'all' || c.getAttribute('data-publisher') === '1';
-            var show = okText && okPub;
+            var okRole = filter === 'all' || c.getAttribute('data-role') === filter;
+            var show = okText && okRole;
             c.style.display = show ? '' : 'none';
             if (show) shown += 1;
         });
@@ -80,6 +105,15 @@
             apply();
         });
     });
+    if (clearBtn) {
+        clearBtn.addEventListener('click', function () {
+            input.value = '';
+            filter = 'all';
+            chips.forEach(function (c) { c.setAttribute('aria-pressed', c.getAttribute('data-filter') === 'all' ? 'true' : 'false'); });
+            apply();
+            input.focus();
+        });
+    }
 })();
 </script>
 {% endblock %}

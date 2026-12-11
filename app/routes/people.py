@@ -602,16 +602,30 @@ async def fetch_members(session, limit: int = 8):
         .group_by(Opportunity.created_by_user_id)
         .subquery()
     )
+    posts = (
+        select(DiscussionPost.user_id.label("uid"), func.count().label("n"))
+        .where(DiscussionPost.moderation_state == DiscussionModeration.APPROVED)
+        .group_by(DiscussionPost.user_id)
+        .subquery()
+    )
+    reports = (
+        select(CommunityReport.user_id.label("uid"), func.count().label("n"))
+        .where(CommunityReport.moderation_state == ReportModeration.APPROVED)
+        .group_by(CommunityReport.user_id)
+        .subquery()
+    )
     rows = await session.execute(
-        select(User, func.coalesce(publishes.c.n, 0).label("publishes"))
+        select(User, func.coalesce(publishes.c.n, 0).label("publishes"), (func.coalesce(posts.c.n, 0) + func.coalesce(reports.c.n, 0)).label("reports"))
         .outerjoin(publishes, publishes.c.uid == User.id)
+        .outerjoin(posts, posts.c.uid == User.id)
+        .outerjoin(reports, reports.c.uid == User.id)
         .where(User.handle.isnot(None))
         .where(User.is_active.is_(True))
         .order_by(desc(func.coalesce(publishes.c.n, 0)), desc(User.created_at))
         .limit(limit)
     )
     members = []
-    for user, n in rows.all():
+    for user, n, r in rows.all():
         name = (user.display_name or user.handle or "").strip() or user.handle
         parts = [p for p in name.replace("_", " ").split() if p]
         initials = "".join(p[0] for p in parts[:2]).upper() or (user.handle[:2] or "?").upper()
@@ -624,6 +638,8 @@ async def fetch_members(session, limit: int = 8):
             "is_publisher": bool(n),
             "joined": user.created_at.strftime("%B %Y") if user.created_at else None,
             "avatar_image_key": user.avatar_image_key,
+            "bio": user.bio,
+            "reports": int(r or 0),
         })
     return members
 

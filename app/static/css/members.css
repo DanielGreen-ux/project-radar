@@ -935,3 +935,47 @@ body:has(.profile-body[data-users-page]) > header {
   .u-mobile-context { -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 /* <<< users-page-mobile-blend 2026-12-12 <<< */
+
+/* >>> users-page-rich-cover 2026-12-12 >>> */
+/* ==========================================================================
+   Fix pass 8 (2026-12-12): richer, taller mobile cover + tighter identity.
+   Appended to members.css by apply_users_page.py. Marker-guarded.
+   The owner's X reference has a bright, full-composition cover and the
+   avatar/name block sits closer to it. This enlarges the mobile cover,
+   uses the moonlit Radar cover asset, and pulls the identity block upward.
+   Desktop is unchanged.
+   ========================================================================== */
+
+@media (max-width: 767.98px) {
+  .u-banner {
+    height: 148px;
+    overflow: hidden;
+    background: #050b09;
+  }
+  .u-cover-image {
+    width: 100%;
+    height: 100%;
+    display: block;
+    object-fit: cover;
+    object-position: center 38%;
+  }
+  .u-avatar {
+    width: 104px;
+    height: 104px;
+    top: -58px;
+  }
+  .u-more-wrap { top: 12px; }
+  .u-identity {
+    padding-top: 52px;
+  }
+  .u-name {
+    line-height: .98;
+  }
+  .u-bio {
+    margin-top: 14px;
+  }
+  .u-stats {
+    margin-top: 14px;
+  }
+}
+/* <<< users-page-rich-cover 2026-12-12 <<< */

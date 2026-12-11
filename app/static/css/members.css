@@ -615,3 +615,33 @@ a.u-item:hover .u-item-title { color: var(--radar-text, #e5f2ec); }
 
 @media (prefers-reduced-motion: reduce) { .dir-card { transition: none; } }
 /* <<< directory-desktop 2026-12-10 <<< */
+
+/* >>> users-page-fixed-rail 2026-12-11 >>> */
+/* ==========================================================================
+   Fix pass 2b (2026-12-11): the right rail is PINNED — no internal scroll.
+   Appended to members.css by apply_users_page.py. Marker-guarded; bumps the
+   fix-2 marker so trees that already carry fix-2 get these overrides.
+   The main window scroll moves the profile column only. The rail (search +
+   Find members + Latest from members) never moves and needs no scroll of
+   its own — it is always fully displayed, however long the page scrolls.
+   ========================================================================== */
+
+@media (min-width: 1280px) {
+  .profile-body { display: block; }
+  .u-card { margin-right: 324px; } /* 300px rail + 24px gap */
+
+  .profile-rail {
+    position: fixed;
+    top: 84px;
+    right: max(24px, calc((100vw - 1280px) / 2 + 24px)); /* aligns with the main column's right edge (max-w-7xl, px-6) */
+    width: 300px;
+    max-height: none;      /* cancel fix-2's internal scroll */
+    overflow: visible;     /* the page scrolls, the rail stays */
+    z-index: 5;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    align-self: auto;
+  }
+}
+/* <<< users-page-fixed-rail 2026-12-11 <<< */

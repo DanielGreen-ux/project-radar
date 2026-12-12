@@ -1009,3 +1009,20 @@ body:has(.profile-body[data-users-page]) > header {
   }
 }
 /* <<< users-page-default-cover 2026-12-12 <<< */
+
+/* >>> pinned-header 2026-12-12 >>> */
+/* Pinned global header, desktop + mobile. The site header is now sticky on
+   every page (base.html). On the mobile users page this re-shows the header
+   that fix7 hid, and parks the profile context bar flush directly beneath it. */
+html { scroll-padding-top: var(--radar-header-h, 77px); }
+@media (max-width: 767.98px) {
+  body:has(.profile-body[data-users-page]) > header { display: block; }
+  .u-mobile-context {
+    top: var(--radar-header-h, 77px);
+    z-index: 35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .u-mobile-context { -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+/* <<< pinned-header 2026-12-12 <<< */

@@ -206,6 +206,25 @@
             ]
         }
     </script>
+<!-- >>> radar-pinned-header 2026-12-12 >>> -->
+<style id="radar-pinned-header">
+  /* Pinned site header: desktop + mobile, all pages. */
+  body > header {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    background: rgba(10, 15, 13, .82);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+  }
+  @supports (color: color-mix(in srgb, red 50%, blue)) {
+    body > header { background: color-mix(in srgb, var(--radar-bg, #0a0f0d) 84%, transparent); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    body > header { -webkit-backdrop-filter: none; backdrop-filter: none; }
+  }
+</style>
+<!-- <<< radar-pinned-header 2026-12-12 <<< -->
 </head>
 <body class="bg-radar-bg text-radar-text font-sans min-h-screen flex flex-col overflow-x-clip pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-0">
     <header class="border-b border-radar-border">
@@ -565,5 +584,18 @@
         sync(current());
     })();
     </script>
+<!-- >>> radar-pinned-header-js 2026-12-12 >>> -->
+<script>
+(function () {
+  function setHeaderHeight() {
+    var h = document.querySelector('body > header');
+    if (h) document.documentElement.style.setProperty('--radar-header-h', h.offsetHeight + 'px');
+  }
+  setHeaderHeight();
+  window.addEventListener('resize', setHeaderHeight, { passive: true });
+  window.addEventListener('load', setHeaderHeight);
+})();
+</script>
+<!-- <<< radar-pinned-header-js 2026-12-12 <<< -->
 </body>
 </html>

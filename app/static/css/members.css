@@ -1026,3 +1026,31 @@ html { scroll-padding-top: var(--radar-header-h, 77px); }
   .u-mobile-context { -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 /* <<< pinned-header 2026-12-12 <<< */
+
+/* >>> pinned-header-fix 2026-12-12 >>> */
+/* Pinned header, users page — corrects the 2026-12-12 pinned-header build.
+   fix5 set the users-page header to position: static with a (0,2,3) :has()
+   selector, which beat the app-wide sticky rule; fix7 set body overflow-x:
+   hidden on this route, making body the sticky scroll container so nothing
+   pinned. This re-pins the header here (same specificity, later in file),
+   restores overflow-x: clip, and makes .profile-body a block on mobile so
+   the context bar's sticky offset cannot inflate a grid track (void fix). */
+body:has(.profile-body[data-users-page]) > header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: rgba(10, 15, 13, .82);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+@supports (color: color-mix(in srgb, red 50%, blue)) {
+  body:has(.profile-body[data-users-page]) > header { background: color-mix(in srgb, var(--radar-bg, #0a0f0d) 84%, transparent); }
+}
+@media (max-width: 767.98px) {
+  body:has(.profile-body[data-users-page]) { overflow-x: clip; }
+  .profile-body[data-users-page] { display: block; }
+}
+@media (prefers-reduced-motion: reduce) {
+  body:has(.profile-body[data-users-page]) > header { -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+/* <<< pinned-header-fix 2026-12-12 <<< */
